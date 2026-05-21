@@ -5,25 +5,25 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
-} from "typeorm";
-import { Session } from "./Session";
-import { AuditLog } from "./AuditLog";
+} from 'typeorm';
+import { Session } from './Session';
+import { AuditLog } from './AuditLog';
 
 export enum UserStatus {
-  ACTIVE = "active",
-  INACTIVE = "inactive",
-  SUSPENDED = "suspended",
+  ACTIVE = 'active',
+  INACTIVE = 'inactive',
+  SUSPENDED = 'suspended',
 }
 
 export enum UserRole {
-  USER = "user",
-  ADMIN = "admin",
-  MODERATOR = "moderator",
+  USER = 'user',
+  ADMIN = 'admin',
+  MODERATOR = 'moderator',
 }
 
-@Entity("user_profiles")
+@Entity('user_profiles')
 export class UserProfile {
-  @PrimaryGeneratedColumn("uuid")
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ unique: true })
@@ -47,27 +47,27 @@ export class UserProfile {
   @Column({ nullable: true })
   phone?: string;
 
-  @Column({ type: "text", nullable: true })
+  @Column({ type: 'text', nullable: true })
   bio?: string;
 
   @Column({
-    type: "enum",
+    type: 'enum',
     enum: UserStatus,
     default: UserStatus.ACTIVE,
   })
   status!: UserStatus;
 
   @Column({
-    type: "enum",
+    type: 'enum',
     enum: UserRole,
     default: UserRole.USER,
   })
   role!: UserRole;
 
-  @Column({ type: "jsonb", nullable: true })
+  @Column({ type: 'jsonb', nullable: true })
   preferences?: Record<string, any>; // User preferences/settings
 
-  @Column({ type: "jsonb", nullable: true })
+  @Column({ type: 'jsonb', nullable: true })
   metadata?: Record<string, any>; // Additional metadata
 
   @Column({ default: false })
@@ -91,9 +91,7 @@ export class UserProfile {
 
   // Virtual properties
   get fullName(): string {
-    return (
-      [this.firstName, this.lastName].filter(Boolean).join(" ") || this.username
-    );
+    return [this.firstName, this.lastName].filter(Boolean).join(' ') || this.username;
   }
 
   get isActive(): boolean {

@@ -1,8 +1,8 @@
-import { Repository } from "typeorm";
-import { AppDataSource } from "../database/config";
-import { Session, SessionStatus } from "../entities/Session";
-import { UserProfile } from "../entities/UserProfile";
-import crypto from "crypto";
+import { Repository } from 'typeorm';
+import { AppDataSource } from '../database/config';
+import { Session, SessionStatus } from '../entities/Session';
+import { UserProfile } from '../entities/UserProfile';
+import crypto from 'crypto';
 
 export class SessionService {
   private sessionRepository: Repository<Session>;
@@ -22,7 +22,7 @@ export class SessionService {
     refreshTokenExpiresAt: Date,
     ipAddress?: string,
     userAgent?: string,
-    metadata?: Record<string, any>
+    metadata?: Record<string, any>,
   ): Promise<Session> {
     // Hash tokens for secure storage and lookup
     const accessTokenHash = this.hashToken(accessToken);
@@ -51,7 +51,7 @@ export class SessionService {
   async findByAccessTokenHash(accessTokenHash: string): Promise<Session | null> {
     return await this.sessionRepository.findOne({
       where: { accessTokenHash, status: SessionStatus.ACTIVE },
-      relations: ["user"],
+      relations: ['user'],
     });
   }
 
@@ -61,7 +61,7 @@ export class SessionService {
   async findByRefreshTokenHash(refreshTokenHash: string): Promise<Session | null> {
     return await this.sessionRepository.findOne({
       where: { refreshTokenHash, status: SessionStatus.ACTIVE },
-      relations: ["user"],
+      relations: ['user'],
     });
   }
 
@@ -71,7 +71,7 @@ export class SessionService {
   async getUserSessions(userId: string): Promise<Session[]> {
     return await this.sessionRepository.find({
       where: { userId, status: SessionStatus.ACTIVE },
-      order: { createdAt: "DESC" },
+      order: { createdAt: 'DESC' },
     });
   }
 
@@ -92,10 +92,10 @@ export class SessionService {
       .createQueryBuilder()
       .update(Session)
       .set({ status: SessionStatus.REVOKED })
-      .where("userId = :userId", { userId });
+      .where('userId = :userId', { userId });
 
     if (exceptSessionId) {
-      query.andWhere("id != :exceptSessionId", { exceptSessionId });
+      query.andWhere('id != :exceptSessionId', { exceptSessionId });
     }
 
     await query.execute();
@@ -109,7 +109,7 @@ export class SessionService {
       .createQueryBuilder()
       .update(Session)
       .set({ status: SessionStatus.EXPIRED })
-      .where("status = :activeStatus AND refreshTokenExpiresAt < :now", {
+      .where('status = :activeStatus AND refreshTokenExpiresAt < :now', {
         activeStatus: SessionStatus.ACTIVE,
         now: new Date(),
       })
@@ -173,7 +173,7 @@ export class SessionService {
     accessToken: string,
     refreshToken: string,
     accessTokenExpiresAt: Date,
-    refreshTokenExpiresAt: Date
+    refreshTokenExpiresAt: Date,
   ): Promise<void> {
     const accessTokenHash = this.hashToken(accessToken);
     const refreshTokenHash = this.hashToken(refreshToken);
@@ -192,7 +192,7 @@ export class SessionService {
    * Hash token for secure storage
    */
   private hashToken(token: string): string {
-    return crypto.createHash("sha256").update(token).digest("hex");
+    return crypto.createHash('sha256').update(token).digest('hex');
   }
 
   /**
@@ -201,8 +201,8 @@ export class SessionService {
   private encryptToken(token: string): string {
     // In production, use proper encryption with a secret key
     // This is a basic example - implement proper encryption
-    const secret = process.env.ENCRYPTION_SECRET || "default-secret-key";
-    return Buffer.from(token).toString("base64");
+    const secret = process.env.ENCRYPTION_SECRET || 'default-secret-key';
+    return Buffer.from(token).toString('base64');
   }
 
   /**
@@ -210,6 +210,6 @@ export class SessionService {
    */
   decryptToken(encryptedToken: string): string {
     // In production, use proper decryption
-    return Buffer.from(encryptedToken, "base64").toString();
+    return Buffer.from(encryptedToken, 'base64').toString();
   }
 }

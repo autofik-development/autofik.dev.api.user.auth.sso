@@ -1,6 +1,6 @@
-import { Repository } from "typeorm";
-import { AppDataSource } from "../database/config";
-import { UserProfile, UserStatus, UserRole } from "../entities/UserProfile";
+import { Repository } from 'typeorm';
+import { AppDataSource } from '../database/config';
+import { UserProfile, UserStatus, UserRole } from '../entities/UserProfile';
 
 export class UserService {
   private userRepository: Repository<UserProfile>;
@@ -18,7 +18,7 @@ export class UserService {
     email: string,
     firstName?: string,
     lastName?: string,
-    metadata?: Record<string, any>
+    metadata?: Record<string, any>,
   ): Promise<UserProfile> {
     const userProfile = this.userRepository.create({
       authentikId,
@@ -41,7 +41,7 @@ export class UserService {
   async findByAuthentikId(authentikId: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { authentikId },
-      relations: ["sessions", "auditLogs"],
+      relations: ['sessions', 'auditLogs'],
     });
   }
 
@@ -51,7 +51,7 @@ export class UserService {
   async findByUsername(username: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { username },
-      relations: ["sessions", "auditLogs"],
+      relations: ['sessions', 'auditLogs'],
     });
   }
 
@@ -61,7 +61,7 @@ export class UserService {
   async findByEmail(email: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { email },
-      relations: ["sessions", "auditLogs"],
+      relations: ['sessions', 'auditLogs'],
     });
   }
 
@@ -71,17 +71,14 @@ export class UserService {
   async findById(id: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { id },
-      relations: ["sessions", "auditLogs"],
+      relations: ['sessions', 'auditLogs'],
     });
   }
 
   /**
    * Update user profile
    */
-  async updateUserProfile(
-    id: string,
-    updates: Partial<UserProfile>
-  ): Promise<UserProfile | null> {
+  async updateUserProfile(id: string, updates: Partial<UserProfile>): Promise<UserProfile | null> {
     await this.userRepository.update(id, updates);
     return await this.findById(id);
   }
@@ -101,10 +98,10 @@ export class UserService {
   async getActiveUsers(limit?: number, offset?: number): Promise<UserProfile[]> {
     return await this.userRepository.find({
       where: { status: UserStatus.ACTIVE },
-      relations: ["sessions"],
+      relations: ['sessions'],
       take: limit,
       skip: offset,
-      order: { createdAt: "DESC" },
+      order: { createdAt: 'DESC' },
     });
   }
 

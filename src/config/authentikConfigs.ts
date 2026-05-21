@@ -1,5 +1,5 @@
-import axios, { AxiosInstance, AxiosRequestConfig } from "axios";
-import qs from "qs";
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
+import qs from 'qs';
 
 interface AuthentikError {
   response?: {
@@ -10,7 +10,7 @@ interface AuthentikError {
 }
 
 function parseAuthentikError(error: AuthentikError): string {
-  if (!error) return "Unknown Authentik error";
+  if (!error) return 'Unknown Authentik error';
 
   const data = error.response?.data;
 
@@ -19,16 +19,14 @@ function parseAuthentikError(error: AuthentikError): string {
     if (data.error_description) return data.error_description;
     if (data.error) return data.error;
 
-    if (typeof data === "object") {
+    if (typeof data === 'object') {
       return Object.entries(data)
-        .map(([k, v]) =>
-          Array.isArray(v) ? `${k}: ${v.join(", ")}` : `${k}: ${v}`,
-        )
-        .join(" | ");
+        .map(([k, v]) => (Array.isArray(v) ? `${k}: ${v.join(', ')}` : `${k}: ${v}`))
+        .join(' | ');
     }
   }
 
-  return error.message || "Unknown Authentik error";
+  return error.message || 'Unknown Authentik error';
 }
 
 export interface AuthentikConfig {
@@ -44,9 +42,9 @@ export class AuthentikClient {
 
   constructor(private config: AuthentikConfig) {
     this.client = axios.create({
-      baseURL: config.baseUrl.replace(/\/$/, ""), // normalize
+      baseURL: config.baseUrl.replace(/\/$/, ''), // normalize
       headers: {
-        "Content-Type": "application/json",
+        'Content-Type': 'application/json',
       },
     });
 
@@ -54,7 +52,7 @@ export class AuthentikClient {
     this.client.interceptors.response.use(
       (res) => res,
       (err) => {
-        console.error("Authentik API Error:", parseAuthentikError(err));
+        console.error('Authentik API Error:', parseAuthentikError(err));
         return Promise.reject(err);
       },
     );
@@ -62,7 +60,7 @@ export class AuthentikClient {
 
   private getAuthHeader() {
     if (!this.config.apiToken) {
-      throw new Error("Missing AUTHENTIK_API_TOKEN");
+      throw new Error('Missing AUTHENTIK_API_TOKEN');
     }
 
     return {
@@ -77,14 +75,14 @@ export class AuthentikClient {
     lastName?: string,
   ) {
     try {
-      const name = `${firstName || ""} ${lastName || ""}`.trim();
+      const name = `${firstName || ''} ${lastName || ''}`.trim();
 
       let user;
 
       try {
         // Try create
         const userRes = await this.client.post(
-          "/api/v3/core/users/",
+          '/api/v3/core/users/',
           {
             username,
             email,
@@ -108,19 +106,18 @@ export class AuthentikClient {
         const parsed = parseAuthentikError(error);
 
         // ✅ HANDLE EXISTING USER
-        if (parsed.includes("must be unique")) {
+        if (parsed.includes('must be unique')) {
           // 🔥 Fetch existing user instead of using null
-          const existing = await this.client.get(
-            `/api/v3/core/users/?username=${username}`,
-            { headers: this.getAuthHeader() },
-          );
+          const existing = await this.client.get(`/api/v3/core/users/?username=${username}`, {
+            headers: this.getAuthHeader(),
+          });
 
           user = existing.data.results?.[0];
 
           if (!user) {
             return {
               success: false,
-              error: "User exists but cannot fetch user data",
+              error: 'User exists but cannot fetch user data',
             };
           }
 
@@ -148,20 +145,18 @@ export class AuthentikClient {
   async getToken(username: string, password: string) {
     try {
       const response = await this.client.post(
-        "/application/o/token/",
+        '/application/o/token/',
         qs.stringify({
-          grant_type: "password",
+          grant_type: 'password',
           username,
           password,
         }),
         {
           headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
+            'Content-Type': 'application/x-www-form-urlencoded',
             Authorization:
-              "Basic " +
-              Buffer.from(
-                `${this.config.clientId}:${this.config.clientSecret}`,
-              ).toString("base64"),
+              'Basic ' +
+              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
           },
         },
       );
@@ -183,19 +178,17 @@ export class AuthentikClient {
   async refreshToken(refreshToken: string) {
     try {
       const response = await this.client.post(
-        "/application/o/token/",
+        '/application/o/token/',
         qs.stringify({
-          grant_type: "refresh_token",
+          grant_type: 'refresh_token',
           refresh_token: refreshToken,
         }),
         {
           headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
+            'Content-Type': 'application/x-www-form-urlencoded',
             Authorization:
-              "Basic " +
-              Buffer.from(
-                `${this.config.clientId}:${this.config.clientSecret}`,
-              ).toString("base64"),
+              'Basic ' +
+              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
           },
         },
       );
@@ -215,7 +208,7 @@ export class AuthentikClient {
   }
   async getUserInfo(accessToken: string) {
     try {
-      const res = await this.client.get("/application/o/userinfo/", {
+      const res = await this.client.get('/application/o/userinfo/', {
         headers: {
           Authorization: `Bearer ${accessToken}`,
         },
@@ -233,7 +226,7 @@ export class AuthentikClient {
   async revokeToken(token: string) {
     try {
       await this.client.post(
-        "/application/o/revoke/",
+        '/application/o/revoke/',
         qs.stringify({
           token,
           client_id: this.config.clientId,
@@ -241,7 +234,7 @@ export class AuthentikClient {
         }),
         {
           headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
+            'Content-Type': 'application/x-www-form-urlencoded',
           },
         },
       );

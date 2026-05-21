@@ -1,6 +1,6 @@
-import { Repository } from "typeorm";
-import { AppDataSource } from "../database/config";
-import { AuditLog, AuditAction, AuditResource } from "../entities/AuditLog";
+import { Repository } from 'typeorm';
+import { AppDataSource } from '../database/config';
+import { AuditLog, AuditAction, AuditResource } from '../entities/AuditLog';
 
 export class AuditLogService {
   private auditLogRepository: Repository<AuditLog>;
@@ -24,7 +24,7 @@ export class AuditLogService {
     ipAddress?: string,
     userAgent?: string,
     success: boolean = true,
-    errorMessage?: string
+    errorMessage?: string,
   ): Promise<AuditLog> {
     const auditLog = this.auditLogRepository.create({
       userId,
@@ -51,20 +51,20 @@ export class AuditLogService {
     userId: string,
     ipAddress?: string,
     userAgent?: string,
-    metadata?: Record<string, any>
+    metadata?: Record<string, any>,
   ): Promise<AuditLog> {
     return await this.logEvent(
       userId,
       AuditAction.LOGIN,
       AuditResource.USER,
       userId,
-      "User logged in",
+      'User logged in',
       undefined,
       undefined,
       metadata,
       ipAddress,
       userAgent,
-      true
+      true,
     );
   }
 
@@ -75,20 +75,20 @@ export class AuditLogService {
     userId: string,
     sessionId?: string,
     ipAddress?: string,
-    userAgent?: string
+    userAgent?: string,
   ): Promise<AuditLog> {
     return await this.logEvent(
       userId,
       AuditAction.LOGOUT,
       AuditResource.SESSION,
       sessionId,
-      "User logged out",
+      'User logged out',
       undefined,
       undefined,
       undefined,
       ipAddress,
       userAgent,
-      true
+      true,
     );
   }
 
@@ -99,20 +99,20 @@ export class AuditLogService {
     userId: string,
     userData: Record<string, any>,
     ipAddress?: string,
-    userAgent?: string
+    userAgent?: string,
   ): Promise<AuditLog> {
     return await this.logEvent(
       userId,
       AuditAction.REGISTER,
       AuditResource.USER,
       userId,
-      "User registered",
+      'User registered',
       undefined,
       userData,
       undefined,
       ipAddress,
       userAgent,
-      true
+      true,
     );
   }
 
@@ -124,20 +124,20 @@ export class AuditLogService {
     oldValues: Record<string, any>,
     newValues: Record<string, any>,
     ipAddress?: string,
-    userAgent?: string
+    userAgent?: string,
   ): Promise<AuditLog> {
     return await this.logEvent(
       userId,
       AuditAction.PROFILE_UPDATE,
       AuditResource.PROFILE,
       userId,
-      "User profile updated",
+      'User profile updated',
       oldValues,
       newValues,
       undefined,
       ipAddress,
       userAgent,
-      true
+      true,
     );
   }
 
@@ -148,20 +148,20 @@ export class AuditLogService {
     userId: string,
     sessionId?: string,
     ipAddress?: string,
-    userAgent?: string
+    userAgent?: string,
   ): Promise<AuditLog> {
     return await this.logEvent(
       userId,
       AuditAction.TOKEN_REFRESH,
       AuditResource.TOKEN,
       sessionId,
-      "Token refreshed",
+      'Token refreshed',
       undefined,
       undefined,
       undefined,
       ipAddress,
       userAgent,
-      true
+      true,
     );
   }
 
@@ -172,13 +172,13 @@ export class AuditLogService {
     username: string,
     ipAddress?: string,
     userAgent?: string,
-    errorMessage?: string
+    errorMessage?: string,
   ): Promise<AuditLog | null> {
     // For failed logins, we might not have a userId yet
     // This is a simplified approach - in production you might want to handle this differently
     try {
       // Try to find user by username to get userId
-      const userService = (await import("./UserService")).UserService;
+      const userService = (await import('./UserService')).UserService;
       const userServiceInstance = new userService();
       const user = await userServiceInstance.findByUsername(username);
 
@@ -188,14 +188,14 @@ export class AuditLogService {
           AuditAction.LOGIN,
           AuditResource.USER,
           user.id,
-          "Failed login attempt",
+          'Failed login attempt',
           undefined,
           undefined,
           { username },
           ipAddress,
           userAgent,
           false,
-          errorMessage
+          errorMessage,
         );
       }
     } catch (error) {
@@ -212,12 +212,12 @@ export class AuditLogService {
   async getUserAuditLogs(
     userId: string,
     limit: number = 50,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<AuditLog[]> {
     return await this.auditLogRepository.find({
       where: { userId },
-      relations: ["user"],
-      order: { createdAt: "DESC" },
+      relations: ['user'],
+      order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,
     });
@@ -229,12 +229,12 @@ export class AuditLogService {
   async getAuditLogsByAction(
     action: AuditAction,
     limit: number = 50,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<AuditLog[]> {
     return await this.auditLogRepository.find({
       where: { action },
-      relations: ["user"],
-      order: { createdAt: "DESC" },
+      relations: ['user'],
+      order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,
     });
@@ -247,7 +247,7 @@ export class AuditLogService {
     resource: AuditResource,
     resourceId?: string,
     limit: number = 50,
-    offset: number = 0
+    offset: number = 0,
   ): Promise<AuditLog[]> {
     const where: any = { resource };
     if (resourceId) {
@@ -256,8 +256,8 @@ export class AuditLogService {
 
     return await this.auditLogRepository.find({
       where,
-      relations: ["user"],
-      order: { createdAt: "DESC" },
+      relations: ['user'],
+      order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,
     });
@@ -280,10 +280,10 @@ export class AuditLogService {
 
     // Get action breakdown
     const actionStats = await this.auditLogRepository
-      .createQueryBuilder("audit_log")
-      .select("action")
-      .addSelect("COUNT(*)", "count")
-      .groupBy("action")
+      .createQueryBuilder('audit_log')
+      .select('action')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('action')
       .getRawMany();
 
     const byAction: Record<string, number> = {};
@@ -305,7 +305,7 @@ export class AuditLogService {
       .createQueryBuilder()
       .delete()
       .from(AuditLog)
-      .where("createdAt < :cutoffDate", { cutoffDate })
+      .where('createdAt < :cutoffDate', { cutoffDate })
       .execute();
 
     return result.affected || 0;
