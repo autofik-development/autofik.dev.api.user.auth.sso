@@ -14,7 +14,6 @@ export default [
     },
     plugins: {
       '@typescript-eslint': require('@typescript-eslint/eslint-plugin'),
-      import: require('eslint-plugin-import'),
       prettier: require('eslint-plugin-prettier'),
     },
     settings: {
