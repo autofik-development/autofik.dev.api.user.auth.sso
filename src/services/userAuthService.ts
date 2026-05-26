@@ -6,6 +6,8 @@ import { UserAuthRepository } from '../repositories/userAuthRepository';
 import { AuthentikClient } from '../config/authentikConfigs';
 import { OtpService } from './otpService';
 import { UserProfile } from '../entities/userProfile';
+import { verifyTelegramLoginPayload } from '../utils/telegramAuth';
+import { AuthError } from '../utils/errors';
 
 const ACCESS_TOKEN_EXP = process.env.ACCESS_TOKEN_EXP || '15m';
 const REFRESH_TOKEN_EXP = process.env.REFRESH_TOKEN_EXP || '7d';
@@ -24,6 +26,17 @@ export interface OtpLoginResult {
   sessionId?: string;
 }
 
+export interface TelegramLoginResult {
+  isNewUser: boolean;
+  authentikSub: string;
+  user: UserProfile;
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresAt: Date;
+  refreshTokenExpiresAt: Date;
+  sessionId: string;
+}
+
 export class UserAuthService {
   private userService: UserService;
   private sessionService: SessionService;
@@ -39,43 +52,141 @@ export class UserAuthService {
   }
 
   /**
-   * Login or register user via Telegram payload
-   * telegramPayload should contain at least: id, username, first_name, last_name, photo_url, email (optional)
+   * Login or register user via Telegram Login Widget payload.
+   * Provisions/links user in Authentik (same as OTP) and returns app JWTs.
    */
-  async loginWithTelegram(telegramPayload: any, ipAddress?: string, userAgent?: string) {
-    const provider = 'telegram';
-    const providerUserId = String(telegramPayload.id);
+  async loginWithTelegram(
+    telegramPayload: any,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<TelegramLoginResult> {
+    const botToken = process.env.TELEGRAM_BOT_TOKEN;
+    if (!botToken) {
+      throw new AuthError(
+        'TELEGRAM_BOT_TOKEN_MISSING',
+        500,
+        'Server missing TELEGRAM_BOT_TOKEN configuration',
+      );
+    }
 
-    // Try to find existing mapping
+    const maxAgeRaw = process.env.TELEGRAM_LOGIN_MAX_AGE_SECONDS;
+    const maxAgeSeconds = maxAgeRaw ? Number(maxAgeRaw) : undefined;
+
+    const { normalized } = verifyTelegramLoginPayload(telegramPayload, botToken, {
+      maxAgeSeconds: Number.isFinite(maxAgeSeconds) ? maxAgeSeconds : undefined,
+    });
+
+    const provider = 'telegram';
+    const providerUserId = String(normalized.id || '');
+    if (!providerUserId) {
+      throw new AuthError('TELEGRAM_MISSING_ID', 400, 'Telegram payload missing id');
+    }
+
+    const usernameBase = normalized.username || `tg_${providerUserId}`;
+    const emailBase = normalized.email || `${providerUserId}@telegram.local`;
+
     let mapping = await this.userAuthRepository.findByProvider(provider, providerUserId);
     let user = mapping?.user || null;
+    let isNewUser = false;
 
     if (!user) {
-      // Create a new user profile
-      const usernameBase = telegramPayload.username || `tg_${providerUserId}`;
-      const email = telegramPayload.email || `${providerUserId}@telegram.local`;
+      const username = await this.ensureUniqueUsername(usernameBase);
+      const email = await this.ensureUniqueEmail(emailBase);
+      const tempPassword = this.generateTempPassword();
+
+      const authResult = await this.getAuthentikClient().registerUser(
+        username,
+        email,
+        tempPassword,
+        normalized.first_name,
+        normalized.last_name,
+      );
+
+      if (!authResult.success || !authResult.user) {
+        throw new AuthError(
+          'AUTHENTIK_PROVISION_FAILED',
+          503,
+          authResult.error || 'Failed to create Authentik user',
+        );
+      }
+
+      const authentikId = this.extractAuthentikId(authResult.user);
+      if (!authentikId) {
+        throw new AuthError(
+          'AUTHENTIK_PROVISION_FAILED',
+          503,
+          'Authentik user created but id could not be extracted',
+        );
+      }
 
       user = await this.userService.createUserProfile({
-        authentikId: `telegram:${providerUserId}`,
-        username: usernameBase,
+        authentikId,
+        username,
         email,
-        firstName: telegramPayload.first_name,
-        lastName: telegramPayload.last_name,
-        avatar: telegramPayload.photo_url,
-        metadata: { avatar: telegramPayload.photo_url },
+        firstName: normalized.first_name,
+        lastName: normalized.last_name,
+        avatar: normalized.photo_url,
+        metadata: {
+          avatar: normalized.photo_url,
+          telegramId: providerUserId,
+          authentikUserId: authentikId,
+        },
       });
 
-      // Link provider mapping
-      mapping = await this.userAuthRepository.create({
+      await this.userAuthRepository.create({
         provider,
         providerUserId,
         userId: user.id,
-        providerUsername: telegramPayload.username,
+        providerUsername: normalized.username,
         providerDisplayName:
-          `${telegramPayload.first_name || ''} ${telegramPayload.last_name || ''}`.trim(),
-        providerEmail: telegramPayload.email,
-        metadata: telegramPayload,
+          `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim(),
+        providerEmail: normalized.email,
+        metadata: normalized,
       });
+
+      isNewUser = true;
+    } else {
+      await this.userAuthRepository.createOrUpdate(provider, providerUserId, {
+        providerUsername: normalized.username,
+        providerDisplayName:
+          `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim(),
+        providerEmail: normalized.email,
+        metadata: normalized,
+        userId: user.id,
+      });
+
+      if (user.authentikId.startsWith('telegram:')) {
+        const username = await this.ensureUniqueUsername(usernameBase);
+        const email = await this.ensureUniqueEmail(emailBase);
+        const tempPassword = this.generateTempPassword();
+
+        const authResult = await this.getAuthentikClient().registerUser(
+          username,
+          email,
+          tempPassword,
+          normalized.first_name,
+          normalized.last_name,
+        );
+
+        if (authResult.success && authResult.user) {
+          const authentikId = this.extractAuthentikId(authResult.user);
+          if (authentikId) {
+            const updated = await this.userService.updateUserProfile(user.id, {
+              authentikId,
+              firstName: normalized.first_name || user.firstName,
+              lastName: normalized.last_name || user.lastName,
+              avatar: normalized.photo_url || user.avatar,
+              metadata: {
+                ...(user.metadata || {}),
+                avatar: normalized.photo_url,
+                telegramId: providerUserId,
+                authentikUserId: authentikId,
+              },
+            });
+            if (updated) user = updated;
+          }
+        }
+      }
     }
 
     const sessionPayload = await this.createSessionTokens(
@@ -86,6 +197,8 @@ export class UserAuthService {
     );
 
     return {
+      isNewUser,
+      authentikSub: user.authentikId,
       user,
       ...sessionPayload,
     };
