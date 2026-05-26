@@ -204,8 +204,21 @@ export class UserAuthService {
     };
   }
 
-  async requestOtp(phone: string, ipAddress?: string, userAgent?: string) {
-    return await this.otpService.requestOtp(phone, 'login', ipAddress, userAgent);
+  async requestOtp(
+    phone: string,
+    ipAddress?: string,
+    userAgent?: string,
+    telegramChatId?: string | number,
+    delivery: 'auto' | 'sms' | 'telegram' = 'auto',
+  ) {
+    return await this.otpService.requestOtp(
+      phone,
+      'login',
+      ipAddress,
+      userAgent,
+      telegramChatId,
+      delivery,
+    );
   }
 
   async verifyOtp(

@@ -40,7 +40,7 @@ router.post('/telegram/login', async (req, res) => {
 
 router.post('/otp/request', async (req, res) => {
   try {
-    const { phone } = req.body || {};
+    const { phone, telegramChatId, delivery } = req.body || {};
     if (!phone) {
       return res.status(400).json({ error: 'phone is required' });
     }
@@ -48,7 +48,16 @@ router.post('/otp/request', async (req, res) => {
     const ip = req.ip || (req.headers['x-forwarded-for'] as string) || undefined;
     const userAgent = req.get('user-agent') || undefined;
 
-    const result = await authService.requestOtp(String(phone), ip, userAgent);
+    const deliveryValue =
+      delivery === 'sms' || delivery === 'telegram' || delivery === 'auto' ? delivery : 'auto';
+
+    const result = await authService.requestOtp(
+      String(phone),
+      ip,
+      userAgent,
+      telegramChatId,
+      deliveryValue,
+    );
 
     if (!result.success) {
       const status = result.cooldownSeconds ? 429 : 400;

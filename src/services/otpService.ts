@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
 import { OtpVerification } from '../entities/otpVerification';
 import { SmsService } from './smsService';
+import { TelegramOtpService } from './telegramOtpService';
 
 export interface OtpRequestResult {
   success: boolean;
@@ -21,10 +22,12 @@ export interface OtpVerifyResult {
 export class OtpService {
   private repo: Repository<OtpVerification>;
   private smsService: SmsService;
+  private telegramOtpService: TelegramOtpService;
 
   constructor() {
     this.repo = AppDataSource.getRepository(OtpVerification);
     this.smsService = new SmsService();
+    this.telegramOtpService = new TelegramOtpService();
   }
 
   async requestOtp(
@@ -32,6 +35,8 @@ export class OtpService {
     purpose: string = 'login',
     ipAddress?: string,
     userAgent?: string,
+    telegramChatId?: string | number,
+    delivery: 'auto' | 'sms' | 'telegram' = 'auto',
   ): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
 
@@ -69,7 +74,49 @@ export class OtpService {
     });
 
     const saved = await this.repo.save(record);
-    await this.smsService.sendOtp(phone, code);
+
+    // Delivery selection:
+    // - `delivery=telegram` => always try Telegram (chatId may come from env fallback)
+    // - `delivery=auto` => use `OTP_DELIVERY` env (sms|telegram). If it's `telegram`,
+    //   we use chatId from request or `TELEGRAM_OTP_DEFAULT_CHAT_ID`.
+    // - `delivery=sms` => always SMS
+    const envDeliveryRaw = process.env.OTP_DELIVERY;
+    const envDelivery = envDeliveryRaw === 'telegram' || envDeliveryRaw === 'sms' ? envDeliveryRaw : undefined;
+
+    const useTelegram =
+      delivery === 'telegram' ||
+      (delivery === 'auto' ? envDelivery === 'telegram' : false) ||
+      (delivery === 'auto' && telegramChatId !== undefined && telegramChatId !== null);
+
+    if (useTelegram) {
+      const botToken = process.env.TELEGRAM_BOT_TOKEN;
+      if (!botToken) {
+        return { success: false, error: 'Server missing TELEGRAM_BOT_TOKEN' };
+      }
+
+      const defaultChatId = process.env.TELEGRAM_OTP_DEFAULT_CHAT_ID;
+      const effectiveChatId =
+        telegramChatId !== undefined && telegramChatId !== null && telegramChatId !== ''
+          ? telegramChatId
+          : defaultChatId;
+
+      if (effectiveChatId === undefined || effectiveChatId === null || effectiveChatId === '') {
+        return {
+          success: false,
+          error: 'telegramChatId is required for telegram OTP delivery (or set TELEGRAM_OTP_DEFAULT_CHAT_ID)',
+        };
+      }
+
+      await this.telegramOtpService.sendOtp({
+        botToken,
+        chatId: effectiveChatId,
+        code,
+        phone,
+        purpose,
+      });
+    } else {
+      await this.smsService.sendOtp(phone, code);
+    }
 
     return {
       success: true,
