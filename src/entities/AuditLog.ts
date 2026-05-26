@@ -7,7 +7,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { UserProfile } from './UserProfile';
+import { UserProfile } from './userProfile';
 
 export enum AuditAction {
   LOGIN = 'login',

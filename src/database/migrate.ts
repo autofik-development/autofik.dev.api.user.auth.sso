@@ -1,4 +1,7 @@
+import dotenv from 'dotenv';
 import { AppDataSource } from './config';
+
+dotenv.config();
 
 async function runMigrations() {
   try {

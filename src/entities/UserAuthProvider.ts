@@ -8,7 +8,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { UserProfile } from './UserProfile';
+import { UserProfile } from './userProfile';
 
 @Entity('user_auth_providers')
 @Index(['provider', 'providerUserId'])

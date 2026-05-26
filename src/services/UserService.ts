@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { UserProfile, UserStatus, UserRole } from '../entities/UserProfile';
+import { UserProfile, UserStatus, UserRole } from '../entities/userProfile';
 
 export class UserService {
   private userRepository: Repository<UserProfile>;
@@ -12,24 +12,29 @@ export class UserService {
   /**
    * Create a new user profile linked to Authentik
    */
-  async createUserProfile(
-    authentikId: string,
-    username: string,
-    email: string,
-    firstName?: string,
-    lastName?: string,
-    metadata?: Record<string, any>,
-  ): Promise<UserProfile> {
+  async createUserProfile(params: {
+    authentikId: string;
+    username: string;
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    phone?: string;
+    avatar?: string;
+    emailVerified?: boolean;
+    metadata?: Record<string, any>;
+  }): Promise<UserProfile> {
     const userProfile = this.userRepository.create({
-      authentikId,
-      username,
-      email,
-      firstName,
-      lastName,
+      authentikId: params.authentikId,
+      username: params.username,
+      email: params.email,
+      firstName: params.firstName,
+      lastName: params.lastName,
+      phone: params.phone,
+      avatar: params.avatar,
       status: UserStatus.ACTIVE,
       role: UserRole.USER,
-      emailVerified: false,
-      metadata,
+      emailVerified: params.emailVerified ?? false,
+      metadata: params.metadata,
     });
 
     return await this.userRepository.save(userProfile);
@@ -41,7 +46,7 @@ export class UserService {
   async findByAuthentikId(authentikId: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { authentikId },
-      relations: ['sessions', 'auditLogs'],
+      relations: { sessions: true, auditLogs: true },
     });
   }
 
@@ -51,7 +56,7 @@ export class UserService {
   async findByUsername(username: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { username },
-      relations: ['sessions', 'auditLogs'],
+      relations: { sessions: true, auditLogs: true },
     });
   }
 
@@ -61,7 +66,17 @@ export class UserService {
   async findByEmail(email: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { email },
-      relations: ['sessions', 'auditLogs'],
+      relations: { sessions: true, auditLogs: true },
+    });
+  }
+
+  /**
+   * Find user by phone
+   */
+  async findByPhone(phone: string): Promise<UserProfile | null> {
+    return await this.userRepository.findOne({
+      where: { phone },
+      relations: { sessions: true, auditLogs: true },
     });
   }
 
@@ -71,7 +86,7 @@ export class UserService {
   async findById(id: string): Promise<UserProfile | null> {
     return await this.userRepository.findOne({
       where: { id },
-      relations: ['sessions', 'auditLogs'],
+      relations: { sessions: true, auditLogs: true },
     });
   }
 
@@ -98,7 +113,7 @@ export class UserService {
   async getActiveUsers(limit?: number, offset?: number): Promise<UserProfile[]> {
     return await this.userRepository.find({
       where: { status: UserStatus.ACTIVE },
-      relations: ['sessions'],
+      relations: { sessions: true },
       take: limit,
       skip: offset,
       order: { createdAt: 'DESC' },

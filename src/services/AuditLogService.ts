@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { AuditLog, AuditAction, AuditResource } from '../entities/AuditLog';
+import { AuditLog, AuditAction, AuditResource } from '../entities/auditLog';
 
 export class AuditLogService {
   private auditLogRepository: Repository<AuditLog>;
@@ -178,7 +178,7 @@ export class AuditLogService {
     // This is a simplified approach - in production you might want to handle this differently
     try {
       // Try to find user by username to get userId
-      const userService = (await import('./UserService')).UserService;
+      const userService = (await import('./userService')).UserService;
       const userServiceInstance = new userService();
       const user = await userServiceInstance.findByUsername(username);
 
@@ -216,7 +216,7 @@ export class AuditLogService {
   ): Promise<AuditLog[]> {
     return await this.auditLogRepository.find({
       where: { userId },
-      relations: ['user'],
+      relations: { user: true },
       order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,
@@ -233,7 +233,7 @@ export class AuditLogService {
   ): Promise<AuditLog[]> {
     return await this.auditLogRepository.find({
       where: { action },
-      relations: ['user'],
+      relations: { user: true },
       order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,
@@ -256,7 +256,7 @@ export class AuditLogService {
 
     return await this.auditLogRepository.find({
       where,
-      relations: ['user'],
+      relations: { user: true },
       order: { createdAt: 'DESC' },
       take: limit,
       skip: offset,

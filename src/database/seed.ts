@@ -1,6 +1,6 @@
 import { AppDataSource } from './config';
-import { UserService } from '../services/UserService';
-import { UserRole } from '../entities/UserProfile';
+import { UserService } from '../services/userService';
+import { UserRole } from '../entities/userProfile';
 
 async function seedDatabase() {
   try {
