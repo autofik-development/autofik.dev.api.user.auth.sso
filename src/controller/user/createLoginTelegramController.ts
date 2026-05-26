@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { UserAuthService } from '../../services/userAuthService';
 import { SessionService } from '../../services/sessionService';
 import { UserService } from '../../services/userService';
+import { AuthError } from '../../utils/errors';
 
 const router = express.Router();
 const authService = new UserAuthService();
@@ -18,7 +19,9 @@ router.post('/telegram/login', async (req, res) => {
 
     const result = await authService.loginWithTelegram(payload, ip, userAgent);
 
-    res.json({
+    return res.json({
+      isNewUser: result.isNewUser,
+      authentikSub: result.authentikSub,
       user: result.user,
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
@@ -28,7 +31,10 @@ router.post('/telegram/login', async (req, res) => {
     });
   } catch (err: any) {
     console.error('Telegram login error:', err);
-    res.status(500).json({ error: err?.message || 'Internal server error' });
+    if (err instanceof AuthError) {
+      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+    }
+    return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
 });
 
@@ -42,7 +48,13 @@ router.post('/otp/request', async (req, res) => {
     const ip = req.ip || (req.headers['x-forwarded-for'] as string) || undefined;
     const userAgent = req.get('user-agent') || undefined;
 
-    const result = await authService.requestOtp(String(phone), ip, userAgent);
+    const result = await authService.requestOtp(
+      String(phone),
+      ip,
+      userAgent,
+      undefined,
+      'auto',
+    );
 
     if (!result.success) {
       const status = result.cooldownSeconds ? 429 : 400;
