@@ -1,6 +1,9 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
-import { Session } from '../entities/Session';
-import { AuditLog } from '../entities/AuditLog';
+import { UserProfile } from '../entities/userProfile';
+import { Session } from '../entities/session';
+import { AuditLog } from '../entities/auditLog';
+import { UserAuthProvider } from '../entities/userAuthProvider';
+import { OtpVerification } from '../entities/otpVerification';
 
 export interface DatabaseConfig {
   host: string;
@@ -39,7 +42,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.NODE_ENV !== 'production',
-    entities: ['/entities/**/*{.js,.ts}'],
+    entities: [UserProfile, Session, AuditLog, UserAuthProvider, OtpVerification],
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {

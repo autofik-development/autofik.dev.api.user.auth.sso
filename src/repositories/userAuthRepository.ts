@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { UserAuthProvider } from '../entities/UserAuthProvider';
+import { UserAuthProvider } from '../entities/userAuthProvider';
 
 export class UserAuthRepository {
   private repo: Repository<UserAuthProvider>;
@@ -12,7 +12,7 @@ export class UserAuthRepository {
   async findByProvider(provider: string, providerUserId: string) {
     return await this.repo.findOne({
       where: { provider, providerUserId },
-      relations: ['user'],
+      relations: { user: true },
     });
   }
 

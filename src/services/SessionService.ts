@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { Session, SessionStatus } from '../entities/Session';
-import { UserProfile } from '../entities/UserProfile';
+import { Session, SessionStatus } from '../entities/session';
+import { UserProfile } from '../entities/userProfile';
 import crypto from 'crypto';
 
 export class SessionService {
@@ -51,7 +51,7 @@ export class SessionService {
   async findByAccessTokenHash(accessTokenHash: string): Promise<Session | null> {
     return await this.sessionRepository.findOne({
       where: { accessTokenHash, status: SessionStatus.ACTIVE },
-      relations: ['user'],
+      relations: { user: true },
     });
   }
 
@@ -61,7 +61,7 @@ export class SessionService {
   async findByRefreshTokenHash(refreshTokenHash: string): Promise<Session | null> {
     return await this.sessionRepository.findOne({
       where: { refreshTokenHash, status: SessionStatus.ACTIVE },
-      relations: ['user'],
+      relations: { user: true },
     });
   }
 

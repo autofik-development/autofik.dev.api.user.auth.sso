@@ -6,8 +6,8 @@ import {
   UpdateDateColumn,
   OneToMany,
 } from 'typeorm';
-import { Session } from './Session';
-import { AuditLog } from './AuditLog';
+import { Session } from './session';
+import { AuditLog } from './auditLog';
 
 export enum UserStatus {
   ACTIVE = 'active',

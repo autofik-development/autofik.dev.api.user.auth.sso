@@ -1,7 +1,9 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
-import { UserProfile } from '../entities/UserProfile';
-import { Session } from '../entities/Session';
-import { AuditLog } from '../entities/AuditLog';
+import { UserProfile } from '../entities/userProfile';
+import { Session } from '../entities/session';
+import { AuditLog } from '../entities/auditLog';
+import { UserAuthProvider } from '../entities/userAuthProvider';
+import { OtpVerification } from '../entities/otpVerification';
 
 export interface DatabaseConfig {
   host: string;
@@ -19,8 +21,8 @@ export const getDatabaseConfig = (): DatabaseConfig => ({
   host: process.env.DB_HOST || 'localhost',
   port: parseInt(process.env.DB_PORT || '5432'),
   database: process.env.DB_NAME || 'sso_db',
-  username: process.env.DB_USER || 'sso_user',
-  password: process.env.DB_PASSWORD || 'sso_password',
+  username: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || 'root123',
   ssl: process.env.DB_SSL === 'true',
   maxConnections: parseInt(process.env.DB_MAX_CONNECTIONS || '20'),
   idleTimeoutMillis: parseInt(process.env.DB_IDLE_TIMEOUT || '30000'),
@@ -40,7 +42,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     // logging: process.env.NODE_ENV !== "production",
-    entities: ['/entities/**/*{.js,.ts}'],
+    entities: [UserProfile, Session, AuditLog, UserAuthProvider, OtpVerification],
     migrations: ['src/database/migrations/*.ts'],
     logging: process.env.TYPEORM_LOGGING === 'true',
     subscribers: [],
