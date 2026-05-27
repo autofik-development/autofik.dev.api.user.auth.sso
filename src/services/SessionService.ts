@@ -1,7 +1,6 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
 import { Session, SessionStatus } from '../entities/session';
-import { UserProfile } from '../entities/userProfile';
 import crypto from 'crypto';
 
 export class SessionService {

@@ -2,10 +2,12 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { UserService } from './userService';
 import { SessionService } from './sessionService';
-import { UserAuthRepository } from '../repositories/userAuthRepository';
+import { AuthIdentityRepository } from '../repositories/userAuthRepository';
 import { AuthentikClient } from '../config/authentikConfigs';
 import { OtpService } from './otpService';
-import { UserProfile } from '../entities/userProfile';
+import { User } from '../entities/user';
+import { AuthProvider } from '../entities/authIdentity';
+import { TelegramLinkService } from './telegramLinkService';
 import { verifyTelegramLoginPayload } from '../utils/telegramAuth';
 import { AuthError } from '../utils/errors';
 
@@ -18,7 +20,7 @@ export interface OtpLoginResult {
   error?: string;
   isNewUser?: boolean;
   authentikSub?: string;
-  user?: UserProfile;
+  user?: User;
   accessToken?: string;
   refreshToken?: string;
   accessTokenExpiresAt?: Date;
@@ -29,7 +31,7 @@ export interface OtpLoginResult {
 export interface TelegramLoginResult {
   isNewUser: boolean;
   authentikSub: string;
-  user: UserProfile;
+  user: User;
   accessToken: string;
   refreshToken: string;
   accessTokenExpiresAt: Date;
@@ -40,15 +42,17 @@ export interface TelegramLoginResult {
 export class UserAuthService {
   private userService: UserService;
   private sessionService: SessionService;
-  private userAuthRepository: UserAuthRepository;
+  private authIdentityRepository: AuthIdentityRepository;
   private otpService: OtpService;
+  private telegramLinkService: TelegramLinkService;
   private authentikClient?: AuthentikClient;
 
   constructor() {
     this.userService = new UserService();
     this.sessionService = new SessionService();
-    this.userAuthRepository = new UserAuthRepository();
+    this.authIdentityRepository = new AuthIdentityRepository();
     this.otpService = new OtpService();
+    this.telegramLinkService = new TelegramLinkService();
   }
 
   /**
@@ -76,7 +80,7 @@ export class UserAuthService {
       maxAgeSeconds: Number.isFinite(maxAgeSeconds) ? maxAgeSeconds : undefined,
     });
 
-    const provider = 'telegram';
+    const provider = AuthProvider.TELEGRAM;
     const providerUserId = String(normalized.id || '');
     if (!providerUserId) {
       throw new AuthError('TELEGRAM_MISSING_ID', 400, 'Telegram payload missing id');
@@ -85,7 +89,7 @@ export class UserAuthService {
     const usernameBase = normalized.username || `tg_${providerUserId}`;
     const emailBase = normalized.email || `${providerUserId}@telegram.local`;
 
-    let mapping = await this.userAuthRepository.findByProvider(provider, providerUserId);
+    let mapping = await this.authIdentityRepository.findByProvider(provider, providerUserId);
     let user = mapping?.user || null;
     let isNewUser = false;
 
@@ -119,43 +123,32 @@ export class UserAuthService {
         );
       }
 
-      user = await this.userService.createUserProfile({
-        authentikId,
+      user = await this.userService.createUserWithProfile({
+        authentikUserId: authentikId,
         username,
         email,
         firstName: normalized.first_name,
         lastName: normalized.last_name,
-        avatar: normalized.photo_url,
-        metadata: {
-          avatar: normalized.photo_url,
-          telegramId: providerUserId,
-          authentikUserId: authentikId,
-        },
+        profileImage: normalized.photo_url,
       });
 
-      await this.userAuthRepository.create({
+      await this.authIdentityRepository.create({
         provider,
         providerUserId,
         userId: user.id,
         providerUsername: normalized.username,
-        providerDisplayName:
-          `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim(),
-        providerEmail: normalized.email,
-        metadata: normalized,
+        isVerified: true,
       });
 
       isNewUser = true;
     } else {
-      await this.userAuthRepository.createOrUpdate(provider, providerUserId, {
+      await this.authIdentityRepository.createOrUpdate(provider, providerUserId, {
         providerUsername: normalized.username,
-        providerDisplayName:
-          `${normalized.first_name || ''} ${normalized.last_name || ''}`.trim(),
-        providerEmail: normalized.email,
-        metadata: normalized,
+        isVerified: true,
         userId: user.id,
       });
 
-      if (user.authentikId.startsWith('telegram:')) {
+      if (user.authentikUserId && user.authentikUserId.startsWith('telegram:')) {
         const username = await this.ensureUniqueUsername(usernameBase);
         const email = await this.ensureUniqueEmail(emailBase);
         const tempPassword = this.generateTempPassword();
@@ -171,19 +164,14 @@ export class UserAuthService {
         if (authResult.success && authResult.user) {
           const authentikId = this.extractAuthentikId(authResult.user);
           if (authentikId) {
-            const updated = await this.userService.updateUserProfile(user.id, {
-              authentikId,
-              firstName: normalized.first_name || user.firstName,
-              lastName: normalized.last_name || user.lastName,
-              avatar: normalized.photo_url || user.avatar,
-              metadata: {
-                ...(user.metadata || {}),
-                avatar: normalized.photo_url,
-                telegramId: providerUserId,
-                authentikUserId: authentikId,
-              },
+            await this.userService.updateUser(user.id, { authentikUserId: authentikId });
+            await this.userService.updateUserProfile(user.id, {
+              firstName: normalized.first_name || user.profile?.firstName,
+              lastName: normalized.last_name || user.profile?.lastName,
+              profileImage: normalized.photo_url || user.profile?.profileImage,
             });
-            if (updated) user = updated;
+            const refreshed = await this.userService.findById(user.id);
+            if (refreshed) user = refreshed;
           }
         }
       }
@@ -198,7 +186,7 @@ export class UserAuthService {
 
     return {
       isNewUser,
-      authentikSub: user.authentikId,
+      authentikSub: user.authentikUserId || '',
       user,
       ...sessionPayload,
     };
@@ -258,18 +246,28 @@ export class UserAuthService {
 
       const authentikId = this.extractAuthentikId(authResult.user);
 
-      user = await this.userService.createUserProfile({
-        authentikId,
+      user = await this.userService.createUserWithProfile({
+        authentikUserId: authentikId,
         username,
         email,
-        phone: normalizedPhone,
-        metadata: {
-          phone: normalizedPhone,
-          authentikUserId: authentikId,
-        },
+        phoneNumber: normalizedPhone,
       });
 
       isNewUser = true;
+    }
+
+    const linked = await this.telegramLinkService.getVerifiedLinkByPhone(normalizedPhone);
+    if (linked?.telegramUserId) {
+      await this.authIdentityRepository.createOrUpdate(
+        AuthProvider.TELEGRAM,
+        linked.telegramUserId,
+        {
+          userId: user.id,
+          providerChatId: linked.telegramChatId,
+          providerUsername: linked.telegramUsername,
+          isVerified: true,
+        },
+      );
     }
 
     const sessionPayload = await this.createSessionTokens(
@@ -282,7 +280,7 @@ export class UserAuthService {
     return {
       success: true,
       isNewUser,
-      authentikSub: user.authentikId,
+      authentikSub: user.authentikUserId || '',
       user,
       ...sessionPayload,
     };

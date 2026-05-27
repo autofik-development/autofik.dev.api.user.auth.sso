@@ -138,6 +138,10 @@ export class OtpService {
       return { success: false, error: 'Invalid phone number' };
     }
 
+    if (!this.isUuid(requestId)) {
+      return { success: false, error: 'Invalid requestId' };
+    }
+
     const record = await this.repo.findOne({
       where: { id: requestId, phone, purpose },
     });
@@ -170,6 +174,12 @@ export class OtpService {
     await this.repo.save(record);
 
     return { success: true };
+  }
+
+  private isUuid(value: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value,
+    );
   }
 
   private getOtpCode(): string {

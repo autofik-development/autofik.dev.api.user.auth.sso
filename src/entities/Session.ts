@@ -8,7 +8,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { UserProfile } from './userProfile';
+import { User } from './user';
 
 export enum SessionStatus {
   ACTIVE = 'active',
@@ -68,9 +68,9 @@ export class Session {
   updatedAt!: Date;
 
   // Relations
-  @ManyToOne(() => UserProfile, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, (user) => user.sessions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
-  user!: UserProfile;
+  user!: User;
 
   // Virtual properties
   get isActive(): boolean {
