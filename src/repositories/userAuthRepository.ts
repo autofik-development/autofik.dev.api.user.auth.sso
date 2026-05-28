@@ -1,15 +1,15 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { UserAuthProvider } from '../entities/userAuthProvider';
+import { AuthIdentity, AuthProvider } from '../entities/authIdentity';
 
-export class UserAuthRepository {
-  private repo: Repository<UserAuthProvider>;
+export class AuthIdentityRepository {
+  private repo: Repository<AuthIdentity>;
 
   constructor() {
-    this.repo = AppDataSource.getRepository(UserAuthProvider);
+    this.repo = AppDataSource.getRepository(AuthIdentity);
   }
 
-  async findByProvider(provider: string, providerUserId: string) {
+  async findByProvider(provider: AuthProvider, providerUserId: string) {
     return await this.repo.findOne({
       where: { provider, providerUserId },
       relations: { user: true },
@@ -20,12 +20,16 @@ export class UserAuthRepository {
     return await this.repo.find({ where: { userId } });
   }
 
-  async create(mapping: Partial<UserAuthProvider>) {
+  async create(mapping: Partial<AuthIdentity>) {
     const entity = this.repo.create(mapping);
     return await this.repo.save(entity);
   }
 
-  async createOrUpdate(provider: string, providerUserId: string, data: Partial<UserAuthProvider>) {
+  async createOrUpdate(
+    provider: AuthProvider,
+    providerUserId: string,
+    data: Partial<AuthIdentity>,
+  ) {
     const existing = await this.findByProvider(provider, providerUserId);
     if (existing) {
       await this.repo.update(existing.id, { ...data });
@@ -35,7 +39,7 @@ export class UserAuthRepository {
     return await this.create({ provider, providerUserId, ...data });
   }
 
-  async linkToUser(provider: string, providerUserId: string, userId: string) {
+  async linkToUser(provider: AuthProvider, providerUserId: string, userId: string) {
     return await this.createOrUpdate(provider, providerUserId, { userId });
   }
 }

@@ -1,161 +1,158 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
-import { UserProfile, UserStatus, UserRole } from '../entities/userProfile';
+import { User, UserStatus, UserRole } from '../entities/user';
+import { UserProfile } from '../entities/userProfile';
 
 export class UserService {
-  private userRepository: Repository<UserProfile>;
+  private userRepository: Repository<User>;
+  private profileRepository: Repository<UserProfile>;
 
   constructor() {
-    this.userRepository = AppDataSource.getRepository(UserProfile);
+    this.userRepository = AppDataSource.getRepository(User);
+    this.profileRepository = AppDataSource.getRepository(UserProfile);
   }
 
-  /**
-   * Create a new user profile linked to Authentik
-   */
-  async createUserProfile(params: {
-    authentikId: string;
-    username: string;
-    email: string;
+  async createUserWithProfile(params: {
+    authentikUserId?: string;
+    username?: string;
+    email?: string;
+    phoneNumber?: string;
     firstName?: string;
     lastName?: string;
-    phone?: string;
-    avatar?: string;
-    emailVerified?: boolean;
-    metadata?: Record<string, any>;
-  }): Promise<UserProfile> {
-    const userProfile = this.userRepository.create({
-      authentikId: params.authentikId,
-      username: params.username,
+    profileImage?: string;
+    role?: UserRole;
+    serviceCode?: string;
+    userStatus?: UserStatus;
+    referralCode?: string;
+  }): Promise<User> {
+    const user = this.userRepository.create({
+      authentikUserId: params.authentikUserId,
       email: params.email,
-      firstName: params.firstName,
-      lastName: params.lastName,
-      phone: params.phone,
-      avatar: params.avatar,
-      status: UserStatus.ACTIVE,
-      role: UserRole.USER,
-      emailVerified: params.emailVerified ?? false,
-      metadata: params.metadata,
+      phoneNumber: params.phoneNumber,
+      role: params.role || UserRole.USER,
+      serviceCode: params.serviceCode || 'USC',
+      userStatus: params.userStatus || UserStatus.ACTIVE,
+      referralCode: params.referralCode,
     });
 
-    return await this.userRepository.save(userProfile);
+    const savedUser = await this.userRepository.save(user);
+
+    if (
+      params.username ||
+      params.firstName ||
+      params.lastName ||
+      params.profileImage
+    ) {
+      const profile = this.profileRepository.create({
+        userId: savedUser.id,
+        username: params.username,
+        firstName: params.firstName,
+        lastName: params.lastName,
+        profileImage: params.profileImage,
+      });
+      await this.profileRepository.save(profile);
+    }
+
+    const hydrated = await this.findById(savedUser.id);
+    return hydrated || savedUser;
   }
 
-  /**
-   * Find user by Authentik ID
-   */
-  async findByAuthentikId(authentikId: string): Promise<UserProfile | null> {
+  async findByAuthentikId(authentikUserId: string): Promise<User | null> {
     return await this.userRepository.findOne({
-      where: { authentikId },
-      relations: { sessions: true, auditLogs: true },
+      where: { authentikUserId },
+      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
     });
   }
 
-  /**
-   * Find user by username
-   */
-  async findByUsername(username: string): Promise<UserProfile | null> {
+  async findByUsername(username: string): Promise<User | null> {
     return await this.userRepository.findOne({
-      where: { username },
-      relations: { sessions: true, auditLogs: true },
+      where: { profile: { username } },
+      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
     });
   }
 
-  /**
-   * Find user by email
-   */
-  async findByEmail(email: string): Promise<UserProfile | null> {
+  async findByEmail(email: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { email },
-      relations: { sessions: true, auditLogs: true },
+      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
     });
   }
 
-  /**
-   * Find user by phone
-   */
-  async findByPhone(phone: string): Promise<UserProfile | null> {
+  async findByPhone(phoneNumber: string): Promise<User | null> {
     return await this.userRepository.findOne({
-      where: { phone },
-      relations: { sessions: true, auditLogs: true },
+      where: { phoneNumber },
+      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
     });
   }
 
-  /**
-   * Find user by ID
-   */
-  async findById(id: string): Promise<UserProfile | null> {
+  async findById(id: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { id },
-      relations: { sessions: true, auditLogs: true },
+      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
     });
   }
 
-  /**
-   * Update user profile
-   */
-  async updateUserProfile(id: string, updates: Partial<UserProfile>): Promise<UserProfile | null> {
+  async updateUser(id: string, updates: Partial<User>): Promise<User | null> {
     await this.userRepository.update(id, updates);
     return await this.findById(id);
   }
 
-  /**
-   * Update last login timestamp
-   */
-  async updateLastLogin(id: string): Promise<void> {
-    await this.userRepository.update(id, {
-      lastLoginAt: new Date(),
+  async updateUserProfile(
+    userId: string,
+    updates: Partial<UserProfile>,
+  ): Promise<UserProfile | null> {
+    const existing = await this.profileRepository.findOne({ where: { userId } });
+    if (existing) {
+      await this.profileRepository.update(existing.id, updates);
+      return await this.profileRepository.findOne({ where: { userId } });
+    }
+
+    const created = this.profileRepository.create({
+      userId,
+      ...updates,
     });
+
+    return await this.profileRepository.save(created);
   }
 
-  /**
-   * Get all active users
-   */
-  async getActiveUsers(limit?: number, offset?: number): Promise<UserProfile[]> {
+  async updateLastLogin(id: string): Promise<void> {
+    await this.userRepository.update(id, { lastLogin: new Date() });
+  }
+
+  async getActiveUsers(limit?: number, offset?: number): Promise<User[]> {
     return await this.userRepository.find({
-      where: { status: UserStatus.ACTIVE },
-      relations: { sessions: true },
+      where: { userStatus: UserStatus.ACTIVE },
+      relations: { profile: true, sessions: true },
       take: limit,
       skip: offset,
       order: { createdAt: 'DESC' },
     });
   }
 
-  /**
-   * Get user statistics
-   */
   async getUserStats(): Promise<{
     total: number;
     active: number;
-    inactive: number;
+    pending: number;
     suspended: number;
   }> {
-    const [total, active, inactive, suspended] = await Promise.all([
+    const [total, active, pending, suspended] = await Promise.all([
       this.userRepository.count(),
-      this.userRepository.count({ where: { status: UserStatus.ACTIVE } }),
-      this.userRepository.count({ where: { status: UserStatus.INACTIVE } }),
-      this.userRepository.count({ where: { status: UserStatus.SUSPENDED } }),
+      this.userRepository.count({ where: { userStatus: UserStatus.ACTIVE } }),
+      this.userRepository.count({ where: { userStatus: UserStatus.PENDING } }),
+      this.userRepository.count({ where: { userStatus: UserStatus.SUSPENDED } }),
     ]);
 
-    return { total, active, inactive, suspended };
+    return { total, active, pending, suspended };
   }
 
-  /**
-   * Soft delete user (mark as inactive)
-   */
   async deactivateUser(id: string): Promise<void> {
-    await this.userRepository.update(id, { status: UserStatus.INACTIVE });
+    await this.userRepository.update(id, { userStatus: UserStatus.SUSPENDED });
   }
 
-  /**
-   * Reactivate user
-   */
   async reactivateUser(id: string): Promise<void> {
-    await this.userRepository.update(id, { status: UserStatus.ACTIVE });
+    await this.userRepository.update(id, { userStatus: UserStatus.ACTIVE });
   }
 
-  /**
-   * Permanently delete user
-   */
   async deleteUser(id: string): Promise<void> {
     await this.userRepository.delete(id);
   }

@@ -7,7 +7,7 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { UserProfile } from './userProfile';
+import { User } from './user';
 
 export enum AuditAction {
   LOGIN = 'login',
@@ -82,7 +82,7 @@ export class AuditLog {
   createdAt!: Date;
 
   // Relations
-  @ManyToOne(() => UserProfile, { nullable: true, onDelete: 'CASCADE' })
+  @ManyToOne(() => User, (user) => user.auditLogs, { nullable: true, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'userId' })
-  user?: UserProfile;
+  user?: User;
 }

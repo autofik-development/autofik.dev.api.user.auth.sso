@@ -4,21 +4,22 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany,
+  OneToOne,
+  JoinColumn,
 } from 'typeorm';
-import { Session } from './session';
-import { AuditLog } from './auditLog';
+import { User } from './user';
 
-export enum UserStatus {
-  ACTIVE = 'active',
-  INACTIVE = 'inactive',
-  SUSPENDED = 'suspended',
+export enum UserGender {
+  MALE = 'male',
+  FEMALE = 'female',
+  OTHER = 'other',
 }
 
-export enum UserRole {
-  USER = 'user',
-  ADMIN = 'admin',
-  MODERATOR = 'moderator',
+export enum FuelType {
+  PETROL = 'petrol',
+  DIESEL = 'diesel',
+  HYBRID = 'hybrid',
+  ELECTRIC = 'electric',
 }
 
 @Entity('user_profiles')
@@ -26,79 +27,52 @@ export class UserProfile {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ unique: true })
-  authentikId!: string; // Links to Authentik user ID
-
-  @Column({ unique: true })
-  username!: string;
-
-  @Column({ unique: true })
-  email!: string;
+  @Column({ type: 'uuid', name: 'user_id' })
+  userId!: string;
 
   @Column({ nullable: true })
+  username?: string;
+
+  @Column({ name: 'first_name', nullable: true })
   firstName?: string;
 
-  @Column({ nullable: true })
+  @Column({ name: 'last_name', nullable: true })
   lastName?: string;
 
-  @Column({ nullable: true })
-  avatar?: string;
-
-  @Column({ nullable: true })
-  phone?: string;
-
-  @Column({ type: 'text', nullable: true })
-  bio?: string;
+  @Column({ type: 'text', name: 'profile_image', nullable: true })
+  profileImage?: string;
 
   @Column({
     type: 'enum',
-    enum: UserStatus,
-    default: UserStatus.ACTIVE,
+    enum: UserGender,
+    nullable: true,
   })
-  status!: UserStatus;
+  gender?: UserGender;
+
+  @Column({ type: 'text', name: 'car_brand', nullable: true })
+  carBrand?: string;
+
+  @Column({ type: 'text', name: 'car_model', nullable: true })
+  carModel?: string;
+
+  @Column({ type: 'text', name: 'car_model_year', nullable: true })
+  carModelYear?: string;
 
   @Column({
     type: 'enum',
-    enum: UserRole,
-    default: UserRole.USER,
+    enum: FuelType,
+    name: 'fuel_type',
+    nullable: true,
   })
-  role!: UserRole;
+  fuelType?: FuelType;
 
-  @Column({ type: 'jsonb', nullable: true })
-  preferences?: Record<string, any>; // User preferences/settings
-
-  @Column({ type: 'jsonb', nullable: true })
-  metadata?: Record<string, any>; // Additional metadata
-
-  @Column({ default: false })
-  emailVerified!: boolean;
-
-  @Column({ nullable: true })
-  lastLoginAt?: Date;
-
-  @CreateDateColumn()
+  @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
 
-  // Relations
-  @OneToMany(() => Session, (session) => session.user)
-  sessions!: Session[];
-
-  @OneToMany(() => AuditLog, (auditLog) => auditLog.user)
-  auditLogs!: AuditLog[];
-
-  // Virtual properties
-  get fullName(): string {
-    return [this.firstName, this.lastName].filter(Boolean).join(' ') || this.username;
-  }
-
-  get isActive(): boolean {
-    return this.status === UserStatus.ACTIVE;
-  }
-
-  get isAdmin(): boolean {
-    return this.role === UserRole.ADMIN;
-  }
+  @OneToOne(() => User, (user) => user.profile, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'user_id' })
+  user!: User;
 }

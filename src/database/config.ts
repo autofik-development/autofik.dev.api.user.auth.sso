@@ -1,9 +1,14 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
+import dotenv from 'dotenv';
+import { User } from '../entities/user';
 import { UserProfile } from '../entities/userProfile';
 import { Session } from '../entities/session';
 import { AuditLog } from '../entities/auditLog';
-import { UserAuthProvider } from '../entities/userAuthProvider';
+import { AuthIdentity } from '../entities/authIdentity';
 import { OtpVerification } from '../entities/otpVerification';
+import { TelegramLink } from '../entities/telegramLink';
+
+dotenv.config();
 
 export interface DatabaseConfig {
   host: string;
@@ -42,7 +47,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     // logging: process.env.NODE_ENV !== "production",
-    entities: [UserProfile, Session, AuditLog, UserAuthProvider, OtpVerification],
+    entities: [User, UserProfile, Session, AuditLog, AuthIdentity, OtpVerification, TelegramLink],
     migrations: ['src/database/migrations/*.ts'],
     logging: process.env.TYPEORM_LOGGING === 'true',
     subscribers: [],
