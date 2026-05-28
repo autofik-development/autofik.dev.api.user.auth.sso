@@ -1,22 +1,16 @@
-# Authentik SSO GraphQL API
+# Authentik SSO REST API
 
-A modern Single Sign-On (SSO) service built with GraphQL, Express, Authentik, and PostgreSQL.
+A modern Single Sign-On (SSO) user authentication service built with REST, Express, Authentik, and PostgreSQL.
 
 ## Features
 
-- ✅ User Registration with Authentik
-- ✅ User Login/Authentication
-- ✅ Token Refresh
-- ✅ User Logout
-- ✅ Get Current User Information
-- ✅ GraphQL API with Type-GraphQL
-- ✅ OAuth2 Password Flow Support
-- ✅ Bearer Token Authentication
-- ✅ PostgreSQL Database Integration
-- ✅ User Profile Management
-- ✅ Session Management
-- ✅ Audit Logging
-- ✅ Docker Support
+- Telegram OTP login flow
+- Phone OTP login flow
+- Telegram account linking
+- User profile updates
+- Session management
+- Audit logging
+- Docker support
 
 ## Prerequisites
 
@@ -67,8 +61,8 @@ GRANT ALL PRIVILEGES ON DATABASE sso_db TO sso_user;
 1. Navigate to your Authentik instance
 2. Go to **Applications** → **Create Application**
 3. Fill in the following:
-   - **Name**: SSO GraphQL API
-   - **Slug**: sso-graphql-api
+   - **Name**: SSO REST API
+   - **Slug**: sso-rest-api
    - **Protocol**: OAuth2/OpenID Connect
    - **Client type**: Confidential
 
@@ -97,6 +91,7 @@ AUTHENTIK_URL=http://localhost:9000
 AUTHENTIK_CLIENT_ID=your_client_id
 AUTHENTIK_CLIENT_SECRET=your_client_secret
 AUTHENTIK_REDIRECT_URI=http://localhost:4000/auth/callback
+AUTHENTIK_API_TOKEN=your_api_token
 
 # Application Configuration
 PORT=4000
@@ -112,6 +107,10 @@ DB_SSL=false
 DB_MAX_CONNECTIONS=20
 DB_IDLE_TIMEOUT=30000
 DB_CONNECTION_TIMEOUT=60000
+
+# Telegram Bot Configuration
+TELEGRAM_BOT_TOKEN=telegram bot token
+TELEGRAM_BOT_USERNAME=telegram bot user name
 ```
 
 ## Installation
@@ -156,7 +155,7 @@ npm start
 ```
 
 The server will start at `http://localhost:4000`
-GraphQL endpoint: `http://localhost:4000/graphql`
+Local API base: `http://localhost:4000/api/user/{feature}`
 
 ## Docker Deployment
 
@@ -177,7 +176,6 @@ GraphQL endpoint: `http://localhost:4000/graphql`
 
 4. **Access the services:**
    - API: http://localhost:4000
-   - GraphQL Playground: http://localhost:4000/graphql
    - Authentik: http://localhost:9000
 
 ### Docker Commands
@@ -199,162 +197,270 @@ docker-compose down
 docker-compose up --build --force-recreate
 ```
 
-## GraphQL API Documentation
+## Environments and Base URLs
 
-## GraphQL API Documentation
+All user endpoints are mounted under `/api/user` in the service. When deployed behind the gateway, use `/api/v1/user` as the base.
 
-### Mutations
+- Testing: `https://sso.testing.autofik.com/api/v1/user/{feature}`
+- Master: `https://sso.master.autofik.com/api/v1/user/{feature}`
+- Production: `https://sso.autofik.com/api/v1/user/{feature}`
+- Local: `http://localhost:4000/api/user/{feature}`
 
-#### Register User
+## REST API Documentation
 
-```graphql
-mutation Register($input: RegisterInput!) {
-  register(input: $input) {
-    success
-    message
-    error
-    user {
-      id
-      username
-      email
-      firstName
-      lastName
-      isActive
-      dateJoined
-    }
-    token {
-      accessToken
-      refreshToken
-      expiresIn
-      tokenType
-    }
-  }
-}
+### Headers
+
+```
+Content-Type: application/json
+Authorization: Bearer <access_token>
 ```
 
-**Variables:**
+### Flow Overview (Telegram OTP)
+
+1. Request a Telegram link token
+2. Confirm the link token from the bot (webhook or client)
+3. Request OTP
+4. Verify OTP to receive access/refresh tokens
+5. Update user profile (optional)
+
+### Endpoints
+
+#### Request Telegram Link Token
+
+```
+POST /telegram/link/request
+```
+
+**Body:**
 
 ```json
 {
-  "input": {
-    "username": "john_doe",
-    "email": "john@example.com",
-    "password": "SecurePassword123!",
-    "firstName": "John",
-    "lastName": "Doe"
-  }
+   "phone": "+628123456789"
 }
 ```
 
-#### Login
-
-```graphql
-mutation Login($input: LoginInput!) {
-  login(input: $input) {
-    success
-    message
-    error
-    user {
-      id
-      username
-      email
-      firstName
-      lastName
-      isActive
-      dateJoined
-    }
-    token {
-      accessToken
-      refreshToken
-      expiresIn
-      tokenType
-    }
-  }
-}
-```
-
-**Variables:**
+**Response:**
 
 ```json
 {
-  "input": {
-    "username": "john_doe",
-    "password": "SecurePassword123!"
-  }
+   "linkToken": "abc123",
+   "expiresAt": "2026-05-28T10:00:00.000Z",
+   "botLink": "https://t.me/<bot_username>?start=link_abc123"
 }
 ```
 
-#### Refresh Access Token
+#### Confirm Telegram Link Token
 
-```graphql
-mutation RefreshToken($refreshToken: String!) {
-  refreshAccessToken(refreshToken: $refreshToken) {
-    success
-    message
-    error
-    token {
-      accessToken
-      refreshToken
-      expiresIn
-      tokenType
-    }
-  }
+```
+POST /telegram/link/confirm
+```
+
+**Body:**
+
+```json
+{
+   "token": "abc123",
+   "telegramUserId": "123456",
+   "telegramChatId": "987654",
+   "telegramUsername": "john_doe"
 }
 ```
 
-#### Logout
+**Response:**
 
-```graphql
-mutation Logout($token: String!) {
-  logout(token: $token) {
-    success
-    message
-    error
-  }
+```json
+{
+   "success": true
 }
 ```
 
-### Queries
+#### Request Telegram OTP
 
-#### Get Current User
+```
+POST /telegram/otp/request
+```
 
-```graphql
-query GetCurrentUser($accessToken: String!) {
-  getCurrentUser(accessToken: $accessToken) {
-    sub
-    email
-    name
-    given_name
-    family_name
-    email_verified
-  }
+**Body:**
+
+```json
+{
+   "phone": "+628123456789",
+   "telegramChatId": "987654"
 }
+```
+
+**Response:**
+
+```json
+{
+   "requestId": "req_123",
+   "expiresAt": "2026-05-28T10:05:00.000Z",
+   "debugCode": "123456"
+}
+```
+
+#### Verify Telegram OTP
+
+```
+POST /telegram/otp/verify
+```
+
+**Body:**
+
+```json
+{
+   "phone": "+628123456789",
+   "code": "123456",
+   "requestId": "req_123"
+}
+```
+
+**Response:**
+
+```json
+{
+   "isNewUser": false,
+   "authentikSub": "authentik-user-id",
+   "user": {
+      "id": "user_id",
+      "profile": {
+         "firstName": "John",
+         "lastName": "Doe"
+      }
+   },
+   "accessToken": "<access_token>",
+   "refreshToken": "<refresh_token>",
+   "accessTokenExpiresAt": "2026-05-28T10:35:00.000Z",
+   "refreshTokenExpiresAt": "2026-05-29T10:05:00.000Z",
+   "sessionId": "session_id"
+}
+```
+
+#### Request Phone OTP
+
+```
+POST /otp/request
+```
+
+**Body:**
+
+```json
+{
+   "phone": "+628123456789"
+}
+```
+
+**Response:**
+
+```json
+{
+   "requestId": "req_456",
+   "expiresAt": "2026-05-28T10:05:00.000Z",
+   "debugCode": "654321"
+}
+```
+
+#### Verify Phone OTP
+
+```
+POST /otp/verify
+```
+
+**Body:**
+
+```json
+{
+   "phone": "+628123456789",
+   "code": "654321",
+   "requestId": "req_456"
+}
+```
+
+**Response:**
+
+```json
+{
+   "isNewUser": true,
+   "authentikSub": "authentik-user-id",
+   "user": {
+      "id": "user_id",
+      "profile": {
+         "firstName": "John",
+         "lastName": "Doe"
+      }
+   },
+   "accessToken": "<access_token>",
+   "refreshToken": "<refresh_token>",
+   "accessTokenExpiresAt": "2026-05-28T10:35:00.000Z",
+   "refreshTokenExpiresAt": "2026-05-29T10:05:00.000Z",
+   "sessionId": "session_id"
+}
+```
+
+#### Update User Profile
+
+```
+POST /profile
+```
+
+**Body:**
+
+```json
+{
+   "fullName": "John Doe",
+   "gender": "male",
+   "avatarUrl": "https://example.com/avatar.png"
+}
+```
+
+**Response:**
+
+```json
+{
+   "user": {
+      "id": "user_id",
+      "profile": {
+         "firstName": "John",
+         "lastName": "Doe",
+         "profileImage": "https://example.com/avatar.png",
+         "gender": "male"
+      }
+   }
+}
+```
+
+#### Telegram Webhook (Bot)
+
+```
+POST /api/telegram/webhook
+```
+
+**Notes:**
+- Optional header: `x-telegram-bot-api-secret-token`
+- Used to confirm link tokens when a user opens the bot deep link
+
+#### Health Check
+
+```
+GET /health
 ```
 
 ## Project Structure
 
 ```
 src/
-├── app.ts                          # Express app and Apollo server setup
-├── config/
-│   └── authentik.ts               # Authentik client configuration
-├── database/
-│   ├── config.ts                  # Database connection configuration
-│   ├── create.ts                  # Database creation script
-│   ├── migrate.ts                 # Database migration script
-│   └── seed.ts                    # Database seeding script
-├── entities/
-│   ├── UserProfile.ts             # User profile entity
-│   ├── Session.ts                 # Session entity
-│   └── AuditLog.ts                # Audit log entity
-├── services/
-│   ├── UserService.ts             # User profile service
-│   ├── SessionService.ts          # Session management service
-│   └── AuditLogService.ts         # Audit logging service
-└── graphql/
-    ├── types.ts                   # GraphQL types and input types
-    └── resolvers/
-        └── auth.resolver.ts       # Authentication resolvers
+├── app.ts                          # Express app setup
+├── config/                         # Authentik and database configs
+├── controller/
+│   ├── user/                       # User auth and OTP endpoints
+│   └── telegramWebhookController.ts
+├── database/                       # Database scripts and config
+├── entities/                       # TypeORM entities
+├── middleware/                     # Request middleware
+├── repositories/                   # Data access layer
+├── routers/                        # Route registration (if used)
+├── services/                       # Business logic
+└── utils/                          # Shared helpers
 ```
 
 ## Database Schema
@@ -446,7 +552,7 @@ The API returns meaningful error messages in the `error` field:
 3. **Token Storage**: Store tokens securely in your client (httpOnly cookies recommended)
 4. **CORS**: Configure CORS properly for your frontend domain
 5. **Rate Limiting**: Consider adding rate limiting middleware in production
-6. **Database Security**: 
+6. **Database Security**:
    - Use strong passwords for database users
    - Enable SSL connections in production (`DB_SSL=true`)
    - Regularly backup your database
