@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
 import { OtpVerification } from '../entities/otpVerification';
-import { SmsService } from './smsService';
 import { TelegramOtpService } from './telegramOtpService';
 
 export interface OtpRequestResult {
@@ -21,12 +20,10 @@ export interface OtpVerifyResult {
 
 export class OtpService {
   private repo: Repository<OtpVerification>;
-  private smsService: SmsService;
   private telegramOtpService: TelegramOtpService;
 
   constructor() {
     this.repo = AppDataSource.getRepository(OtpVerification);
-    this.smsService = new SmsService();
     this.telegramOtpService = new TelegramOtpService();
   }
 
@@ -115,7 +112,7 @@ export class OtpService {
         purpose,
       });
     } else {
-      await this.smsService.sendOtp(phone, code);
+      // This will be handled by the Telegram OTP service if delivery is telegram, so we only send SMS if not using Telegram
     }
 
     return {

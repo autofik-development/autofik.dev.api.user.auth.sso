@@ -3,7 +3,6 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { AuthentikClient } from './config/authentikConfigs';
 import userRouter from './controller/user';
-import telegramWebhookRouter from './controller/telegramWebhookController';
 import { AppDataSource } from './database/config';
 dotenv.config();
 
@@ -39,11 +38,10 @@ async function startServer() {
       clientId: requireEnvVar('AUTHENTIK_CLIENT_ID'),
       clientSecret: requireEnvVar('AUTHENTIK_CLIENT_SECRET'),
       redirectUri: requireEnvVar('AUTHENTIK_REDIRECT_URI'),
-      apiToken: process.env.AUTHENTIK_API_TOKEN,
+      apiToken: requireEnvVar('AUTHENTIK_API_TOKEN'),
     });
 
     app.use('/api/user', userRouter);
-    app.use('/api', telegramWebhookRouter);
     // Health check endpoint
     app.get('/health', (req, res) => {
       res.json({

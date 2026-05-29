@@ -429,16 +429,6 @@ POST /profile
 }
 ```
 
-#### Telegram Webhook (Bot)
-
-```
-POST /api/telegram/webhook
-```
-
-**Notes:**
-- Optional header: `x-telegram-bot-api-secret-token`
-- Used to confirm link tokens when a user opens the bot deep link
-
 #### Health Check
 
 ```
@@ -453,7 +443,6 @@ src/
 ├── config/                         # Authentik and database configs
 ├── controller/
 │   ├── user/                       # User auth and OTP endpoints
-│   └── telegramWebhookController.ts
 ├── database/                       # Database scripts and config
 ├── entities/                       # TypeORM entities
 ├── middleware/                     # Request middleware
