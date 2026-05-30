@@ -29,7 +29,7 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'uuid', name: 'authentik_user_id', nullable: true })
+  @Column({ type: 'text', name: 'authentik_user_id', nullable: true })
   authentikUserId?: string;
 
   @Column({ name: 'service_code', default: 'USC' })
