@@ -384,7 +384,7 @@ export class UserAuthService {
         clientId: this.requireEnv('AUTHENTIK_CLIENT_ID'),
         clientSecret: this.requireEnv('AUTHENTIK_CLIENT_SECRET'),
         redirectUri: this.requireEnv('AUTHENTIK_REDIRECT_URI'),
-        apiToken: process.env.AUTHENTIK_API_TOKEN,
+        apiToken: this.requireEnv('AUTHENTIK_API_TOKEN'),
       });
     }
 
