@@ -2,7 +2,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { AuthentikClient } from './config/authentikConfigs';
-import userRouter from './controller/user';
+import { userRouter } from './routers';
 import { AppDataSource } from './database/config';
 dotenv.config();
 

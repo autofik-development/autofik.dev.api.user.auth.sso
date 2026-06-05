@@ -1,4 +1,4 @@
-import express from 'express';
+import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { UserAuthService } from '../../services/userAuthService';
 import { SessionService } from '../../services/sessionService';
@@ -6,15 +6,13 @@ import { UserService } from '../../services/userService';
 import { UserGender } from '../../entities/userProfile';
 import { TelegramLinkService } from '../../services/telegramLinkService';
 
-const router = express.Router();
 const authService = new UserAuthService();
 const sessionService = new SessionService();
 const userService = new UserService();
 const telegramLinkService = new TelegramLinkService();
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 
-
-router.post('/telegram/otp/request', async (req, res) => {
+export async function requestTelegramOtp(req: Request, res: Response) {
   try {
     const { phone, telegramChatId } = req.body || {};
     if (!phone) {
@@ -61,9 +59,9 @@ router.post('/telegram/otp/request', async (req, res) => {
     console.error('Telegram OTP request error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/telegram/link/request', async (req, res) => {
+export async function requestTelegramLink(req: Request, res: Response) {
   try {
     const { phone } = req.body || {};
     if (!phone) {
@@ -85,9 +83,9 @@ router.post('/telegram/link/request', async (req, res) => {
     console.error('Telegram link request error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/telegram/link/confirm', async (req, res) => {
+export async function confirmTelegramLink(req: Request, res: Response) {
   try {
     const { token, telegramUserId, telegramChatId, telegramUsername } = req.body || {};
     if (!token || !telegramUserId || !telegramChatId) {
@@ -112,9 +110,9 @@ router.post('/telegram/link/confirm', async (req, res) => {
     console.error('Telegram link confirm error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/telegram/otp/verify', async (req, res) => {
+export async function verifyTelegramOtp(req: Request, res: Response) {
   try {
     const { phone, code, requestId } = req.body || {};
     if (!phone || !code || !requestId) {
@@ -150,9 +148,9 @@ router.post('/telegram/otp/verify', async (req, res) => {
     console.error('Telegram OTP verify error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/otp/request', async (req, res) => {
+export async function requestOtp(req: Request, res: Response) {
   try {
     const { phone } = req.body || {};
     if (!phone) {
@@ -187,9 +185,9 @@ router.post('/otp/request', async (req, res) => {
     console.error('OTP request error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/otp/verify', async (req, res) => {
+export async function verifyOtp(req: Request, res: Response) {
   try {
     const { phone, code, requestId } = req.body || {};
     if (!phone || !code || !requestId) {
@@ -219,9 +217,9 @@ router.post('/otp/verify', async (req, res) => {
     console.error('OTP verify error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
+}
 
-router.post('/profile', async (req, res) => {
+export async function updateProfile(req: Request, res: Response) {
   try {
     const authHeader = req.get('authorization') || '';
     const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
@@ -278,6 +276,4 @@ router.post('/profile', async (req, res) => {
     console.error('Profile setup error:', err);
     return res.status(500).json({ error: err?.message || 'Internal server error' });
   }
-});
-
-export default router;
+}
