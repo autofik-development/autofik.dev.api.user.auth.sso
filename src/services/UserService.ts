@@ -60,35 +60,35 @@ export class UserService {
   async findByAuthentikId(authentikUserId: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { authentikUserId },
-      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
+      relations: { profile: true, sessions: true, authIdentities: true },
     });
   }
 
   async findByUsername(username: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { profile: { username } },
-      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
+      relations: { profile: true, sessions: true, authIdentities: true },
     });
   }
 
   async findByEmail(email: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { email },
-      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
+      relations: { profile: true, sessions: true, authIdentities: true },
     });
   }
 
   async findByPhone(phoneNumber: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { phoneNumber },
-      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
+      relations: { profile: true, sessions: true, authIdentities: true },
     });
   }
 
   async findById(id: string): Promise<User | null> {
     return await this.userRepository.findOne({
       where: { id },
-      relations: { profile: true, sessions: true, auditLogs: true, authIdentities: true },
+      relations: { profile: true, sessions: true, authIdentities: true },
     });
   }
 

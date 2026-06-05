@@ -3,7 +3,6 @@ import dotenv from 'dotenv';
 import { User } from '../entities/user';
 import { UserProfile } from '../entities/userProfile';
 import { Session } from '../entities/session';
-import { AuditLog } from '../entities/auditLog';
 import { AuthIdentity } from '../entities/authIdentity';
 import { OtpVerification } from '../entities/otpVerification';
 import { TelegramLink } from '../entities/telegramLink';
@@ -47,7 +46,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.NODE_ENV !== 'production',
-    entities: [User, UserProfile, Session, AuditLog, AuthIdentity, OtpVerification, TelegramLink],
+    entities: [User, UserProfile, Session, AuthIdentity, OtpVerification, TelegramLink],
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {

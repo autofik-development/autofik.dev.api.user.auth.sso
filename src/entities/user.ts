@@ -8,7 +8,6 @@ import {
   OneToOne,
 } from 'typeorm';
 import { Session } from './session';
-import { AuditLog } from './auditLog';
 import { AuthIdentity } from './authIdentity';
 import { UserProfile } from './userProfile';
 
@@ -70,9 +69,6 @@ export class User {
 
   @OneToMany(() => Session, (session) => session.user)
   sessions!: Session[];
-
-  @OneToMany(() => AuditLog, (auditLog) => auditLog.user)
-  auditLogs!: AuditLog[];
 
   @OneToMany(() => AuthIdentity, (identity) => identity.user)
   authIdentities!: AuthIdentity[];
