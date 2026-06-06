@@ -6,7 +6,7 @@ on:
       - 'dev-v*'
       - 'stg-v*'
       - 'prod-v*'
-  
+
 env:
   REGISTRY: autofikbyslaap/dev.api.sso
 
@@ -46,16 +46,7 @@ jobs:
           https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage \
           -d chat_id=${{ secrets.TELEGRAM_CHAT_ID }} \
           -d parse_mode=HTML \
-          -d text="
-🚀 <b>Build Started</b>
-
-Repository: ${{ github.repository }}
-Environment: ${{ steps.extract.outputs.ENV }}
-Version: ${{ steps.extract.outputs.VERSION }}
-Tag: ${{ github.ref_name }}
-
-Triggered by: ${{ github.actor }}
-"
+          -d text=$'🚀 <b>Build Started</b>\n\nRepository: ${{ github.repository }}\nEnvironment: ${{ steps.extract.outputs.ENV }}\nVersion: ${{ steps.extract.outputs.VERSION }}\nTag: ${{ github.ref_name }}\n\nTriggered by: ${{ github.actor }}'
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -99,17 +90,7 @@ Triggered by: ${{ github.actor }}
           https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage \
           -d chat_id=${{ secrets.TELEGRAM_CHAT_ID }} \
           -d parse_mode=HTML \
-          -d text="
-✅ <b>Build Success</b>
-
-Repository: ${{ github.repository }}
-Environment: ${{ steps.extract.outputs.ENV }}
-Version: ${{ steps.extract.outputs.VERSION }}
-Tag: ${{ github.ref_name }}
-
-Image: $REGISTRY
-"
-
+          -d text=$'✅ <b>Build Success</b>\n\nRepository: ${{ github.repository }}\nEnvironment: ${{ steps.extract.outputs.ENV }}\nVersion: ${{ steps.extract.outputs.VERSION }}\nTag: ${{ github.ref_name }}\n\nImage: $REGISTRY'
       - name: Notify Failed
         if: failure()
         run: |
@@ -117,13 +98,4 @@ Image: $REGISTRY
           https://api.telegram.org/bot${{ secrets.TELEGRAM_BOT_TOKEN }}/sendMessage \
           -d chat_id=${{ secrets.TELEGRAM_CHAT_ID }} \
           -d parse_mode=HTML \
-          -d text="
-❌ <b>Build Failed</b>
-
-Repository: ${{ github.repository }}
-Environment: ${{ steps.extract.outputs.ENV }}
-Version: ${{ steps.extract.outputs.VERSION }}
-Tag: ${{ github.ref_name }}
-
-Check GitHub Actions logs.
-"
+          -d text=$'❌ <b>Build Failed</b>\n\nRepository: ${{ github.repository }}\nEnvironment: ${{ steps.extract.outputs.ENV }}\nVersion: ${{ steps.extract.outputs.VERSION }}\nTag: ${{ github.ref_name }}\n\nCheck GitHub Actions logs.'
