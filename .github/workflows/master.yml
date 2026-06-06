@@ -8,7 +8,7 @@ on:
       - 'prod-v*'
 
 env:
-  REGISTRY: autofik/dev-core-system-medusa
+  REGISTRY: autofikbyslaap/dev.api.sso
 
 jobs:
   build-and-push:

@@ -1,36 +1,53 @@
-FROM node:18-alpine
-
+# ===================================================
+# Stage 1: Install all dependencies (Development + Production)
+# ===================================================
+FROM node:24-alpine AS dependencies
 WORKDIR /app
 
-# Copy package files
+# Copy dependency manifests
 COPY package*.json ./
 
-# Install dependencies (including dev dependencies for building)
-RUN npm ci
+# Install ALL dependencies (including devDependencies for compilation)
+RUN npm ci --omit=dev
 
-# Copy source code
-COPY src ./src
-COPY tsconfig.json ./
+# ===================================================
+# Stage 2: Build / Compile the application
+# ===================================================
+FROM node:24-alpine AS builder
+WORKDIR /app
 
-# Build the application
+# Copy node_modules from the dependencies stage
+COPY --from=dependencies /app/node_modules ./node_modules
+COPY . .
+
+# Compile TypeScript / bundle files (e.g., outputs to a 'dist' folder)
 RUN npm run build
 
-# Install only production dependencies
-RUN npm ci --only=production && npm cache clean --force
+# Remove development dependencies to keep production light
+RUN npm prune --production
 
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001
+# ===================================================
+# Stage 3: Minimal Production Runtime
+# ===================================================
+FROM node:24-alpine AS runner
+WORKDIR /app
 
-# Change ownership of the app directory
-RUN chown -R nodejs:nodejs /app
-USER nodejs
+# Set environment to production
+ENV NODE_ENV=production
 
-# Expose port
+# Create a non-root user for security compliance
+USER node
+
+# Copy ONLY production dependencies and compiled code from previous stages
+COPY --from=builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=builder --chown=node:node /app/dist ./dist
+COPY --from=builder --chown=node:node /app/package*.json ./
+
+# Expose application port
 EXPOSE 4000
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD node -e "require('http').get('http://localhost:4000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
 
 # Start the application
-CMD ["node", "dist/app.js"]
+CMD ["node", "dist/index.js"]

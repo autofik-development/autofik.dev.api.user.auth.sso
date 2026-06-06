@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import { UserAuthService } from '../../services/userAuthService';
 import { SessionService } from '../../services/sessionService';
 import { UserService } from '../../services/userService';
-import { UserGender } from '../../entities/userProfile';
+import { UserGender } from '../../enum';
 import { TelegramLinkService } from '../../services/telegramLinkService';
 
 const authService = new UserAuthService();

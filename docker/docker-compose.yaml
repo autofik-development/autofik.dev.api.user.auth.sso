@@ -1,0 +1,10 @@
+services:
+  web-api:
+    # Build the image using the local Dockerfile
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_HOST=db
