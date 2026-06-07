@@ -8,7 +8,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install ALL dependencies (including devDependencies for compilation)
-RUN npm ci
+RUN npm install
 
 # ===================================================
 # Stage 2: Build / Compile the application
@@ -24,7 +24,7 @@ COPY . .
 RUN npm run build
 
 # Remove development dependencies to keep production light
-RUN npm prune --production
+RUN npm prune --omit=dev
 
 # ===================================================
 # Stage 3: Minimal Production Runtime
@@ -35,9 +35,6 @@ WORKDIR /app
 # Set environment to production
 ENV NODE_ENV=production
 
-# Create a non-root user for security compliance
-USER node
-
 # Copy ONLY production dependencies and compiled code from previous stages
 COPY --from=builder --chown=node:node /app/node_modules ./node_modules
 COPY --from=builder --chown=node:node /app/dist ./dist
@@ -45,6 +42,9 @@ COPY --from=builder --chown=node:node /app/package*.json ./
 
 # Expose application port
 EXPOSE 4000
+
+# Create a non-root user for security compliance
+USER node
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD node -e "require('http').get('http://localhost:4000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
