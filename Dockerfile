@@ -8,7 +8,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Install ALL dependencies (including devDependencies for compilation)
-RUN npm ci --omit=dev
+RUN npm ci
 
 # ===================================================
 # Stage 2: Build / Compile the application
@@ -50,4 +50,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD node -e "require('http').get('http://localhost:4000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"
 
 # Start the application
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/app.js"]
