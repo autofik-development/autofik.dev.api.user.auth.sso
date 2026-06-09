@@ -1,12 +1,12 @@
 import { AppDataSource } from './config';
-import { UserService } from '../services/userService';
+// import { UserService } from '../services/userService';
 
 async function seedDatabase() {
   try {
     await AppDataSource.initialize();
     console.log('📊 Database connection established');
 
-    const userService = new UserService();
+    // const userService = new UserService();
 
     // Create admin user (this would normally be done through Authentik)
     // Note: In production, you would create users through the normal registration flow

@@ -2,10 +2,15 @@ import { DataSource, DataSourceOptions } from 'typeorm';
 import dotenv from 'dotenv';
 import { User } from '../entities/user';
 import { UserProfile } from '../entities/userProfile';
-import { Session } from '../entities/session';
 import { AuthIdentity } from '../entities/authIdentity';
-import { OtpVerification } from '../entities/otpVerification';
-import { TelegramLink } from '../entities/telegramLink';
+import { OtpVerification } from '../entities/verifyOtp';
+import { Vehicle } from '../entities/vehicle';
+import { Device } from '../entities/device';
+import { VerifyProfile } from '../entities/verifyProfile';
+import { VerifyToken } from '../entities/verifyToken';
+import { MechanicProfile } from '../entities/mechanicProfile';
+import { GarageProfile } from '../entities/garageProfile';
+import { GarageOperatingHours } from '../entities/garageOperatingHours';
 
 dotenv.config();
 
@@ -46,7 +51,19 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.NODE_ENV !== 'production',
-    entities: [User, UserProfile, Session, AuthIdentity, OtpVerification, TelegramLink],
+    entities: [
+      User,
+      UserProfile,
+      AuthIdentity,
+      OtpVerification,
+      Vehicle,
+      Device,
+      VerifyProfile,
+      VerifyToken,
+      MechanicProfile,
+      GarageProfile,
+      GarageOperatingHours,
+    ],
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {

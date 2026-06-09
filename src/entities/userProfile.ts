@@ -15,13 +15,6 @@ export enum UserGender {
   OTHER = 'other',
 }
 
-export enum FuelType {
-  PETROL = 'petrol',
-  DIESEL = 'diesel',
-  HYBRID = 'hybrid',
-  ELECTRIC = 'electric',
-}
-
 @Entity('user_profiles')
 export class UserProfile {
   @PrimaryGeneratedColumn('uuid')
@@ -33,38 +26,14 @@ export class UserProfile {
   @Column({ nullable: true })
   username?: string;
 
-  @Column({ name: 'first_name', nullable: true })
-  firstName?: string;
-
-  @Column({ name: 'last_name', nullable: true })
-  lastName?: string;
-
-  @Column({ type: 'text', name: 'profile_image', nullable: true })
+  @Column({ name: 'profile_image', type: 'text', nullable: true })
   profileImage?: string;
 
-  @Column({
-    type: 'enum',
-    enum: UserGender,
-    nullable: true,
-  })
+  @Column({ type: 'enum', enum: UserGender, nullable: true })
   gender?: UserGender;
 
-  @Column({ type: 'text', name: 'car_brand', nullable: true })
-  carBrand?: string;
-
-  @Column({ type: 'text', name: 'car_model', nullable: true })
-  carModel?: string;
-
-  @Column({ type: 'text', name: 'car_model_year', nullable: true })
-  carModelYear?: string;
-
-  @Column({
-    type: 'enum',
-    enum: FuelType,
-    name: 'fuel_type',
-    nullable: true,
-  })
-  fuelType?: FuelType;
+  @Column({ type: 'date', nullable: true })
+  dob?: Date;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

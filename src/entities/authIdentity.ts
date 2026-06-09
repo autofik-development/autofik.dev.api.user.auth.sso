@@ -3,6 +3,7 @@ import {
   PrimaryGeneratedColumn,
   Column,
   CreateDateColumn,
+  UpdateDateColumn,
   ManyToOne,
   JoinColumn,
   Index,
@@ -12,6 +13,7 @@ import { User } from './user';
 export enum AuthProvider {
   TELEGRAM = 'telegram',
   FACEBOOK = 'facebook',
+  PHONE = 'phone',
 }
 
 @Entity('auth_identities')
@@ -20,8 +22,8 @@ export class AuthIdentity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'uuid', name: 'user_id', nullable: true })
-  userId?: string;
+  @Column({ type: 'uuid', name: 'user_id' })
+  userId!: string;
 
   @Column({
     type: 'enum',
@@ -29,22 +31,19 @@ export class AuthIdentity {
   })
   provider!: AuthProvider;
 
-  @Column({ name: 'provider_user_id' })
-  providerUserId!: string;
-
-  @Column({ name: 'provider_chat_id', nullable: true })
-  providerChatId?: string;
+  @Column({ type: 'varchar', name: 'provider_user_id', length: 255, nullable: true })
+  providerUserId?: string;
 
   @Column({ name: 'provider_username', nullable: true })
   providerUsername?: string;
 
-  @Column({ name: 'is_verified', default: false })
-  isVerified!: boolean;
-
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
-  @ManyToOne(() => User, (user) => user.authIdentities, { onDelete: 'SET NULL' })
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt!: Date;
+
+  @ManyToOne(() => User, (user) => user.authIdentities, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: User;
 }
