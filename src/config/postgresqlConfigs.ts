@@ -2,15 +2,15 @@ import { DataSource, DataSourceOptions } from 'typeorm';
 import dotenv from 'dotenv';
 import { User } from '../entities/user';
 import { UserProfile } from '../entities/userProfile';
-import { AuthIdentity } from '../entities/authIdentity';
-import { OtpVerification } from '../entities/verifyOtp';
-import { Vehicle } from '../entities/vehicle';
-import { Device } from '../entities/device';
-import { VerifyProfile } from '../entities/verifyProfile';
-import { VerifyToken } from '../entities/verifyToken';
-import { MechanicProfile } from '../entities/mechanicProfile';
-import { GarageProfile } from '../entities/garageProfile';
-import { GarageOperatingHours } from '../entities/garageOperatingHours';
+import { AuthIdentity } from '../entities/userAuthIdentity';
+import { OtpVerification } from '../entities/userVerifyOtp';
+import { Vehicle } from '../entities/userVehicle';
+import { Device } from '../entities/userDevice';
+import { VerifyProfile } from '../entities/userVerifyProfile';
+import { VerifyToken } from '../entities/userVerifyToken';
+import { MechanicProfile } from '../entities/userMechanicProfile';
+import { GarageProfile } from '../entities/userGarageProfile';
+import { GarageOperatingHours } from '../entities/userGarageOperatingHours';
 
 dotenv.config();
 

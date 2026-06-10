@@ -7,15 +7,15 @@ import {
   OneToMany,
   OneToOne,
 } from 'typeorm';
-import { AuthIdentity } from './authIdentity';
+import { AuthIdentity } from './userAuthIdentity';
 import { UserProfile } from './userProfile';
-import { Vehicle } from './vehicle';
-import { Device } from './device';
-import { OtpVerification } from './verifyOtp';
-import { VerifyProfile } from './verifyProfile';
-import { VerifyToken } from './verifyToken';
-import { MechanicProfile } from './mechanicProfile';
-import { GarageProfile } from './garageProfile';
+import { Vehicle } from './userVehicle';
+import { Device } from './userDevice';
+import { OtpVerification } from './userVerifyOtp';
+import { VerifyProfile } from './userVerifyProfile';
+import { VerifyToken } from './userVerifyToken';
+import { MechanicProfile } from './userMechanicProfile';
+import { GarageProfile } from './userGarageProfile';
 
 export enum UserStatus {
   ACTIVE = 'active',

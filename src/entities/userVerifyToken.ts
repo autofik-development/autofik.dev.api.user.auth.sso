@@ -9,7 +9,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from './user';
-import { Device } from './device';
+import { Device } from './userDevice';
 
 export enum TokenStatus {
   SUCCESS = 'success',

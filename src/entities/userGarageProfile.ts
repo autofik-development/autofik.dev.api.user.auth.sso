@@ -1,6 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { User } from './user';
-import { VerificationStatus } from './mechanicProfile';
+import { VerificationStatus } from './userMechanicProfile';
 
 @Entity('garage_profiles')
 @Index(['userId'])
