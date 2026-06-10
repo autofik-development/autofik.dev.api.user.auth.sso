@@ -1,9 +1,9 @@
-export {
-	confirmTelegramLink,
-	requestOtp,
-	requestTelegramLink,
-	requestTelegramOtp,
-	updateProfile,
-	verifyOtp,
-	verifyTelegramOtp,
-} from './user/createLoginTelegramController';
+// export {
+// 	confirmTelegramLink,
+// 	requestOtp,
+// 	requestTelegramLink,
+// 	requestTelegramOtp,
+// 	updateProfile,
+// 	verifyOtp,
+// 	verifyTelegramOtp,
+// } from './user/createLoginTelegramController';
