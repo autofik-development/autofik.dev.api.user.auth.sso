@@ -1,159 +1,59 @@
-// import { Repository } from 'typeorm';
-// import { AppDataSource } from '../database/config';
-// import { User, UserStatus, UserRole } from '../entities/user';
-// import { UserProfile } from '../entities/userProfile';
+import { Repository } from 'typeorm';
+import { AppDataSource } from '../database/config';
+import { LoginType, User, UserRole, UserStatus } from '../entities/user';
+import { UserProfile } from '../entities/userProfile';
 
-// export class UserService {
-//   private userRepository: Repository<User>;
-//   private profileRepository: Repository<UserProfile>;
+export type UserProfileUpdate = Partial<
+  Pick<UserProfile, 'username' | 'profileImage' | 'gender' | 'dob'>
+>;
 
-//   constructor() {
-//     this.userRepository = AppDataSource.getRepository(User);
-//     this.profileRepository = AppDataSource.getRepository(UserProfile);
-//   }
+export class UserService {
+  private userRepository: Repository<User>;
+  private profileRepository: Repository<UserProfile>;
 
-//   async createUserWithProfile(params: {
-//     authentikUserId?: string;
-//     username?: string;
-//     email?: string;
-//     phoneNumber?: string;
-//     firstName?: string;
-//     lastName?: string;
-//     profileImage?: string;
-//     role?: UserRole;
-//     serviceCode?: string;
-//     userStatus?: UserStatus;
-//     referralCode?: string;
-//   }): Promise<User> {
-//     const user = this.userRepository.create({
-//       authentikUserId: params.authentikUserId,
-//       email: params.email,
-//       phoneNumber: params.phoneNumber,
-//       role: params.role || UserRole.USER,
-//       serviceCode: params.serviceCode || 'USC',
-//       userStatus: params.userStatus || UserStatus.ACTIVE,
-//       referralCode: params.referralCode,
-//     });
+  constructor() {
+    this.userRepository = AppDataSource.getRepository(User);
+    this.profileRepository = AppDataSource.getRepository(UserProfile);
+  }
 
-//     const savedUser = await this.userRepository.save(user);
+  async findByPhone(phoneNumber: string): Promise<User | null> {
+    return await this.userRepository.findOne({
+      where: { phoneNumber },
+      relations: { profile: true },
+    });
+  }
 
-//     if (
-//       params.username ||
-//       params.firstName ||
-//       params.lastName ||
-//       params.profileImage
-//     ) {
-//       const profile = this.profileRepository.create({
-//         userId: savedUser.id,
-//         username: params.username,
-//         firstName: params.firstName,
-//         lastName: params.lastName,
-//         profileImage: params.profileImage,
-//       });
-//       await this.profileRepository.save(profile);
-//     }
+  async findById(id: string): Promise<User | null> {
+    return await this.userRepository.findOne({
+      where: { id },
+      relations: { profile: true },
+    });
+  }
 
-//     const hydrated = await this.findById(savedUser.id);
-//     return hydrated || savedUser;
-//   }
+  async createWithPhone(phoneNumber: string, loginType: LoginType): Promise<User> {
+    const user = this.userRepository.create({
+      phoneNumber,
+      loginType,
+      role: UserRole.USER,
+      userStatus: UserStatus.ACTIVE,
+    });
 
-//   async findByAuthentikId(authentikUserId: string): Promise<User | null> {
-//     return await this.userRepository.findOne({
-//       where: { authentikUserId },
-//       relations: { profile: true, sessions: true, authIdentities: true },
-//     });
-//   }
+    return await this.userRepository.save(user);
+  }
 
-//   async findByUsername(username: string): Promise<User | null> {
-//     return await this.userRepository.findOne({
-//       where: { profile: { username } },
-//       relations: { profile: true, sessions: true, authIdentities: true },
-//     });
-//   }
+  async updateLastLogin(id: string): Promise<void> {
+    await this.userRepository.update(id, { lastLogin: new Date() });
+  }
 
-//   async findByEmail(email: string): Promise<User | null> {
-//     return await this.userRepository.findOne({
-//       where: { email },
-//       relations: { profile: true, sessions: true, authIdentities: true },
-//     });
-//   }
+  async updateProfile(userId: string, updates: UserProfileUpdate): Promise<UserProfile> {
+    const existing = await this.profileRepository.findOne({ where: { userId } });
 
-//   async findByPhone(phoneNumber: string): Promise<User | null> {
-//     return await this.userRepository.findOne({
-//       where: { phoneNumber },
-//       relations: { profile: true, sessions: true, authIdentities: true },
-//     });
-//   }
+    if (existing) {
+      Object.assign(existing, updates);
+      return await this.profileRepository.save(existing);
+    }
 
-//   async findById(id: string): Promise<User | null> {
-//     return await this.userRepository.findOne({
-//       where: { id },
-//       relations: { profile: true, sessions: true, authIdentities: true },
-//     });
-//   }
-
-//   async updateUser(id: string, updates: Partial<User>): Promise<User | null> {
-//     await this.userRepository.update(id, updates);
-//     return await this.findById(id);
-//   }
-
-//   async updateUserProfile(
-//     userId: string,
-//     updates: Partial<UserProfile>,
-//   ): Promise<UserProfile | null> {
-//     const existing = await this.profileRepository.findOne({ where: { userId } });
-//     if (existing) {
-//       await this.profileRepository.update(existing.id, updates);
-//       return await this.profileRepository.findOne({ where: { userId } });
-//     }
-
-//     const created = this.profileRepository.create({
-//       userId,
-//       ...updates,
-//     });
-
-//     return await this.profileRepository.save(created);
-//   }
-
-//   async updateLastLogin(id: string): Promise<void> {
-//     await this.userRepository.update(id, { lastLogin: new Date() });
-//   }
-
-//   async getActiveUsers(limit?: number, offset?: number): Promise<User[]> {
-//     return await this.userRepository.find({
-//       where: { userStatus: UserStatus.ACTIVE },
-//       relations: { profile: true, sessions: true },
-//       take: limit,
-//       skip: offset,
-//       order: { createdAt: 'DESC' },
-//     });
-//   }
-
-//   async getUserStats(): Promise<{
-//     total: number;
-//     active: number;
-//     pending: number;
-//     suspended: number;
-//   }> {
-//     const [total, active, pending, suspended] = await Promise.all([
-//       this.userRepository.count(),
-//       this.userRepository.count({ where: { userStatus: UserStatus.ACTIVE } }),
-//       this.userRepository.count({ where: { userStatus: UserStatus.PENDING } }),
-//       this.userRepository.count({ where: { userStatus: UserStatus.SUSPENDED } }),
-//     ]);
-
-//     return { total, active, pending, suspended };
-//   }
-
-//   async deactivateUser(id: string): Promise<void> {
-//     await this.userRepository.update(id, { userStatus: UserStatus.SUSPENDED });
-//   }
-
-//   async reactivateUser(id: string): Promise<void> {
-//     await this.userRepository.update(id, { userStatus: UserStatus.ACTIVE });
-//   }
-
-//   async deleteUser(id: string): Promise<void> {
-//     await this.userRepository.delete(id);
-//   }
-// }
+    const created = this.profileRepository.create({ userId, ...updates });
+    return await this.profileRepository.save(created);
+  }
+}

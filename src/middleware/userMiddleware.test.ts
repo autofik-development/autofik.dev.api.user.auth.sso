@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+
+const hoisted = vi.hoisted(() => ({
+  mockRepo: {
+    create: vi.fn((x: unknown) => x),
+    save: vi.fn(async (x: unknown) => x),
+    findOne: vi.fn(),
+    update: vi.fn(),
+  },
+}));
+
+vi.mock('../database/config', () => ({
+  AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
+}));
+
+import { requireAuth } from './userMiddleware';
+
+function createReqRes(headers: Record<string, string> = {}) {
+  const req = {
+    get: (name: string) => headers[name.toLowerCase()],
+  } as unknown as Request;
+
+  const json = vi.fn();
+  const status = vi.fn(() => ({ json }));
+  const res = { status } as unknown as Response;
+  const next = vi.fn();
+
+  return { req, res, json, status, next };
+}
+
+describe('requireAuth', () => {
+  it('returns 401 when the Authorization header is missing', () => {
+    const { req, res, next, status, json } = createReqRes();
+
+    requireAuth(req, res, next);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ error: 'Missing bearer token', code: 'INVALID_TOKEN' }),
+    );
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when the bearer token is invalid', () => {
+    const { req, res, next, status, json } = createReqRes({
+      authorization: 'Bearer not-a-real-token',
+    });
+
+    requireAuth(req, res, next);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('attaches the decoded payload to req.auth and calls next() for a valid token', () => {
+    const token = jwt.sign(
+      { sub: 'user-1', deviceId: 'device-1', role: 'user', sessionId: 'session-1' },
+      'test-jwt-secret',
+    );
+    const { req, res, next } = createReqRes({ authorization: `Bearer ${token}` });
+
+    requireAuth(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.auth).toMatchObject({
+      sub: 'user-1',
+      deviceId: 'device-1',
+      role: 'user',
+      sessionId: 'session-1',
+    });
+  });
+});

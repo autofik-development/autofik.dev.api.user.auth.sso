@@ -1,222 +1,118 @@
-// import crypto from 'crypto';
-// import { Repository } from 'typeorm';
-// import { AppDataSource } from '../database/config';
-// import { OtpVerification } from '../entities/verifyOtp';
-// import { TelegramOtpService } from './telegramOtpService';
+import { Repository } from 'typeorm';
+import { TelegramGatewayClient } from '../config/telegramGatewayConfig';
+import { AppDataSource } from '../database/config';
+import { Channel, OtpVerification } from '../entities/userVerifyOtp';
+import { AuthError } from '../utils/errors';
 
-// export interface OtpRequestResult {
-//   success: boolean;
-//   requestId?: string;
-//   expiresAt?: Date;
-//   cooldownSeconds?: number;
-//   debugCode?: string;
-//   error?: string;
-// }
+export interface OtpRequestResult {
+  requestId: string;
+  expiresAt: Date;
+}
 
-// export interface OtpVerifyResult {
-//   success: boolean;
-//   error?: string;
-// }
+export interface OtpVerifyResult {
+  verified: boolean;
+  error?: string;
+}
 
-// export class OtpService {
-//   private repo: Repository<OtpVerification>;
-//   private telegramOtpService: TelegramOtpService;
+const DEFAULT_TTL_SECONDS = 300;
+const MIN_TTL_SECONDS = 30;
+const MAX_TTL_SECONDS = 3600;
+const OTP_CODE_LENGTH = 6;
 
-//   constructor() {
-//     this.repo = AppDataSource.getRepository(OtpVerification);
-//     this.telegramOtpService = new TelegramOtpService();
-//   }
+const VERIFICATION_ERROR_MESSAGES: Record<string, string> = {
+  code_invalid: 'Invalid verification code',
+  code_max_attempts_exceeded: 'Too many attempts, request a new code',
+  expired: 'OTP expired',
+};
 
-//   async requestOtp(
-//     phoneRaw: string,
-//     purpose: string = 'login',
-//     ipAddress?: string,
-//     userAgent?: string,
-//     telegramChatId?: string | number,
-//     delivery: 'auto' | 'sms' | 'telegram' = 'auto',
-//   ): Promise<OtpRequestResult> {
-//     const phone = this.normalizePhone(phoneRaw);
+export class OtpService {
+  private repo: Repository<OtpVerification>;
+  private gatewayClient?: TelegramGatewayClient;
 
-//     if (!phone) {
-//       return { success: false, error: 'Invalid phone number' };
-//     }
+  constructor() {
+    this.repo = AppDataSource.getRepository(OtpVerification);
+  }
 
-//     const cooldownSeconds = this.getCooldownSeconds();
-//     const existing = await this.repo.findOne({
-//       where: { phone, purpose },
-//       order: { createdAt: 'DESC' },
-//     });
+  async requestOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
+    const ttl = this.getTtlSeconds();
 
-//     if (existing && !existing.usedAt) {
-//       const elapsed = (Date.now() - existing.createdAt.getTime()) / 1000;
-//       if (elapsed < cooldownSeconds) {
-//         return {
-//           success: false,
-//           cooldownSeconds: Math.ceil(cooldownSeconds - elapsed),
-//           error: 'OTP recently sent. Please wait before requesting again.',
-//         };
-//       }
-//     }
+    const sent = await this.getGatewayClient().sendVerificationMessage({
+      phone_number: phone,
+      code_length: OTP_CODE_LENGTH,
+      ttl,
+    });
 
-//     const code = this.getOtpCode();
-//     const expiresAt = new Date(Date.now() + this.getExpiryMinutes() * 60 * 1000);
+    if (!sent.success) {
+      throw new AuthError(
+        'TELEGRAM_GATEWAY_ERROR',
+        502,
+        sent.error || 'Failed to send verification code',
+      );
+    }
 
-//     const record = this.repo.create({
-//       phone,
-//       purpose,
-//       codeHash: this.hashOtp(phone, code),
-//       expiresAt,
-//       ipAddress,
-//       userAgent,
-//     });
+    const expiresAt = new Date(Date.now() + ttl * 1000);
 
-//     const saved = await this.repo.save(record);
+    const record = this.repo.create({
+      userId,
+      channel: Channel.OTP_TELEGRAM,
+      verified: false,
+      otpToken: sent.result.request_id,
+      otpTokenExp: expiresAt,
+    });
+    await this.repo.save(record);
 
-//     // Delivery selection:
-//     // - `delivery=telegram` => always try Telegram (chatId may come from env fallback)
-//     // - `delivery=auto` => use `OTP_DELIVERY` env (sms|telegram). If it's `telegram`,
-//     //   we use chatId from request or `TELEGRAM_OTP_DEFAULT_CHAT_ID`.
-//     // - `delivery=sms` => always SMS
-//     const envDeliveryRaw = process.env.OTP_DELIVERY;
-//     const envDelivery = envDeliveryRaw === 'telegram' || envDeliveryRaw === 'sms' ? envDeliveryRaw : undefined;
+    return { requestId: sent.result.request_id, expiresAt };
+  }
 
-//     const useTelegram =
-//       delivery === 'telegram' ||
-//       (delivery === 'auto' ? envDelivery === 'telegram' : false) ||
-//       (delivery === 'auto' && telegramChatId !== undefined && telegramChatId !== null);
+  async verifyOtp(requestId: string, code: string): Promise<OtpVerifyResult> {
+    const record = await this.repo.findOne({ where: { otpToken: requestId } });
+    if (!record) {
+      return { verified: false, error: 'OTP request not found' };
+    }
+    if (record.verified) {
+      return { verified: false, error: 'OTP already used' };
+    }
+    if (record.otpTokenExp && record.otpTokenExp.getTime() < Date.now()) {
+      return { verified: false, error: 'OTP expired' };
+    }
 
-//     if (useTelegram) {
-//       const botToken = process.env.TELEGRAM_BOT_TOKEN;
-//       if (!botToken) {
-//         return { success: false, error: 'Server missing TELEGRAM_BOT_TOKEN' };
-//       }
+    const status = await this.getGatewayClient().checkVerificationStatus(requestId, code);
+    if (!status.success) {
+      throw new AuthError('TELEGRAM_GATEWAY_ERROR', 502, status.error || 'Failed to verify code');
+    }
 
-//       const defaultChatId = process.env.TELEGRAM_OTP_DEFAULT_CHAT_ID;
-//       const effectiveChatId =
-//         telegramChatId !== undefined && telegramChatId !== null && telegramChatId !== ''
-//           ? telegramChatId
-//           : defaultChatId;
+    const verificationStatus = status.result.verification_status?.status;
+    if (verificationStatus !== 'code_valid') {
+      return {
+        verified: false,
+        error: VERIFICATION_ERROR_MESSAGES[verificationStatus || ''] || 'Verification failed',
+      };
+    }
 
-//       if (effectiveChatId === undefined || effectiveChatId === null || effectiveChatId === '') {
-//         return {
-//           success: false,
-//           error: 'telegramChatId is required for telegram OTP delivery (or set TELEGRAM_OTP_DEFAULT_CHAT_ID)',
-//         };
-//       }
+    record.verified = true;
+    await this.repo.save(record);
 
-//       await this.telegramOtpService.sendOtp({
-//         botToken,
-//         chatId: effectiveChatId,
-//         code,
-//         phone,
-//         purpose,
-//       });
-//     } else {
-//       // This will be handled by the Telegram OTP service if delivery is telegram, so we only send SMS if not using Telegram
-//     }
+    return { verified: true };
+  }
 
-//     return {
-//       success: true,
-//       requestId: saved.id,
-//       expiresAt: saved.expiresAt,
-//       debugCode: process.env.OTP_DEBUG === 'true' ? code : undefined,
-//     };
-//   }
+  async linkToUser(requestId: string, userId: string): Promise<void> {
+    await this.repo.update({ otpToken: requestId }, { userId });
+  }
 
-//   async verifyOtp(
-//     phoneRaw: string,
-//     code: string,
-//     requestId: string,
-//     purpose: string = 'login',
-//   ): Promise<OtpVerifyResult> {
-//     const phone = this.normalizePhone(phoneRaw);
+  private getGatewayClient(): TelegramGatewayClient {
+    if (!this.gatewayClient) {
+      const apiToken = process.env.TELEGRAM_GATEWAY_TOKEN;
+      if (!apiToken) {
+        throw new Error('Missing required environment variable: TELEGRAM_GATEWAY_TOKEN');
+      }
+      this.gatewayClient = new TelegramGatewayClient({ apiToken });
+    }
+    return this.gatewayClient;
+  }
 
-//     if (!phone) {
-//       return { success: false, error: 'Invalid phone number' };
-//     }
-
-//     if (!this.isUuid(requestId)) {
-//       return { success: false, error: 'Invalid requestId' };
-//     }
-
-//     const record = await this.repo.findOne({
-//       where: { id: requestId, phone, purpose },
-//     });
-
-//     if (!record) {
-//       return { success: false, error: 'OTP request not found' };
-//     }
-
-//     if (record.usedAt) {
-//       return { success: false, error: 'OTP already used' };
-//     }
-
-//     if (record.expiresAt.getTime() < Date.now()) {
-//       return { success: false, error: 'OTP expired' };
-//     }
-
-//     const maxAttempts = this.getMaxAttempts();
-//     if (record.failedAttempts >= maxAttempts) {
-//       return { success: false, error: 'Too many attempts' };
-//     }
-
-//     const expectedHash = this.hashOtp(phone, code);
-//     if (expectedHash !== record.codeHash) {
-//       record.failedAttempts += 1;
-//       await this.repo.save(record);
-//       return { success: false, error: 'Invalid OTP' };
-//     }
-
-//     record.usedAt = new Date();
-//     await this.repo.save(record);
-
-//     return { success: true };
-//   }
-
-//   private isUuid(value: string): boolean {
-//     return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-//       value,
-//     );
-//   }
-
-//   private getOtpCode(): string {
-//     const fixed = process.env.OTP_FIXED_CODE;
-//     if (fixed && /^\d{4,8}$/.test(fixed)) {
-//       return fixed;
-//     }
-
-//     const value = crypto.randomInt(0, 1000000);
-//     return value.toString().padStart(6, '0');
-//   }
-
-//   private hashOtp(phone: string, code: string): string {
-//     const secret = process.env.OTP_HASH_SECRET || 'otp-secret';
-//     return crypto.createHash('sha256').update(`${secret}:${phone}:${code}`).digest('hex');
-//   }
-
-//   private normalizePhone(phone: string): string {
-//     const trimmed = (phone || '').trim();
-//     if (!trimmed) return '';
-
-//     const leadingPlus = trimmed.startsWith('+');
-//     const digits = trimmed.replace(/\D/g, '');
-//     if (digits.length < 6) return '';
-
-//     return leadingPlus ? `+${digits}` : digits;
-//   }
-
-//   private getExpiryMinutes(): number {
-//     const value = parseInt(process.env.OTP_EXPIRES_MIN || '5', 10);
-//     return Number.isNaN(value) || value <= 0 ? 5 : value;
-//   }
-
-//   private getCooldownSeconds(): number {
-//     const value = parseInt(process.env.OTP_RESEND_COOLDOWN_SEC || '60', 10);
-//     return Number.isNaN(value) || value < 0 ? 60 : value;
-//   }
-
-//   private getMaxAttempts(): number {
-//     const value = parseInt(process.env.OTP_MAX_ATTEMPTS || '5', 10);
-//     return Number.isNaN(value) || value <= 0 ? 5 : value;
-//   }
-// }
+  private getTtlSeconds(): number {
+    const value = parseInt(process.env.TELEGRAM_GATEWAY_TTL || '', 10);
+    if (Number.isNaN(value)) return DEFAULT_TTL_SECONDS;
+    return Math.min(MAX_TTL_SECONDS, Math.max(MIN_TTL_SECONDS, value));
+  }
+}
