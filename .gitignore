@@ -15,6 +15,7 @@ build/
 
 # Local AI session notes
 SESSION_SUMMARY.md
+CLAUDE.md
 
 # Knowledge graph output (generated locally)
 graphify-out/
