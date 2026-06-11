@@ -22,6 +22,36 @@ Before you start, make sure you have:
 - Authentik instance running (local or remote)
 - Authentik OAuth2 Application configured
 - Docker and Docker Compose (for containerized deployment)
+- Telegram Gateway API token (see [Telegram Gateway Setup](#telegram-gateway-setup))
+
+## Telegram Gateway Setup
+
+OTP delivery uses the [Telegram Gateway API](https://core.telegram.org/gateway/api), which sends a verification code directly to the user's Telegram app by phone number — no bot linking or Telegram account required from you.
+
+### 1. Register for Telegram Gateway
+
+1. Open Telegram and start a chat with [@GatewayBot](https://t.me/GatewayBot)
+2. Send `/start` and follow the prompts to register your account
+3. Verify your business phone number when requested
+
+### 2. Create an API Token
+
+1. In the [@GatewayBot](https://t.me/GatewayBot) chat, send `/token`
+2. Select **Create new token**
+3. Choose the verified phone number as the sender
+4. Copy the generated token — this is your `TELEGRAM_GATEWAY_TOKEN`
+
+### 3. Top Up Balance (required before sending)
+
+Telegram Gateway charges per message. Top up your balance via the [@GatewayBot](https://t.me/GatewayBot) before going live. During development you can test with the sandbox (no real messages are sent until balance is added).
+
+### 4. Add to Environment
+
+```env
+TELEGRAM_GATEWAY_TOKEN=your_telegram_gateway_token_here
+# OTP code validity window in seconds (30–3600, default 300)
+TELEGRAM_GATEWAY_TTL=300
+```
 
 ## PostgreSQL Setup
 
@@ -83,21 +113,14 @@ Create a `.env` file in the root directory:
 cp .env.example .env
 ```
 
-Update the `.env` file with your Authentik and PostgreSQL credentials:
+Update the `.env` file with your credentials:
 
 ```env
-# Authentik Configuration
-AUTHENTIK_URL=http://localhost:9000
-AUTHENTIK_CLIENT_ID=your_client_id
-AUTHENTIK_CLIENT_SECRET=your_client_secret
-AUTHENTIK_REDIRECT_URI=http://localhost:4000/auth/callback
-AUTHENTIK_API_TOKEN=your_api_token
-
-# Application Configuration
+# Server
 PORT=4000
 NODE_ENV=development
 
-# PostgreSQL Database Configuration
+# PostgreSQL
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=sso_db
@@ -108,9 +131,24 @@ DB_MAX_CONNECTIONS=20
 DB_IDLE_TIMEOUT=30000
 DB_CONNECTION_TIMEOUT=60000
 
-# Telegram Bot Configuration
-TELEGRAM_BOT_TOKEN=telegram bot token
-TELEGRAM_BOT_USERNAME=telegram bot user name
+# Authentik SSO
+AUTHENTIK_URL=http://localhost:9000
+AUTHENTIK_CLIENT_ID=your_client_id
+AUTHENTIK_CLIENT_SECRET=your_client_secret
+AUTHENTIK_REDIRECT_URI=http://localhost:4000/auth/callback
+AUTHENTIK_API_TOKEN=your_api_token
+
+# Telegram Gateway OTP (https://gateway.telegram.org)
+TELEGRAM_GATEWAY_TOKEN=your_telegram_gateway_token_here
+TELEGRAM_GATEWAY_TTL=300
+
+# JWT Session Tokens
+JWT_SECRET=your_jwt_secret_key_here
+ACCESS_TOKEN_EXP=15m
+REFRESH_TOKEN_EXP=7d
+
+# CORS
+CORS_ORIGIN=http://localhost:3000,http://localhost:5173
 ```
 
 ## Installation
@@ -215,225 +253,246 @@ Content-Type: application/json
 Authorization: Bearer <access_token>
 ```
 
-### Flow Overview (Telegram OTP)
+### Flow Overview (Telegram Gateway OTP)
 
-1. Request a Telegram link token
-2. Confirm the link token from the bot (webhook or client)
-3. Request OTP
-4. Verify OTP to receive access/refresh tokens
-5. Update user profile (optional)
+OTP delivery is handled by the [Telegram Gateway API](https://core.telegram.org/gateway/api),
+which sends a one-time 6-digit verification code directly to the user's Telegram app for a
+given phone number — no bot linking or Telegram account setup is required on your end.
+
+```
+Client                          API Server                  Telegram Gateway
+  |                                 |                               |
+  |-- POST /telegram/otp/request -->|                               |
+  |                                 |-- sendVerificationMessage --->|
+  |                                 |<-- { request_id } ------------|
+  |<-- { requestId, expiresAt } ----|                               |
+  |                                 |               [OTP sent to user's Telegram app]
+  |                                 |                               |
+  |-- POST /telegram/otp/verify --->|                               |
+  |   { phone, code, requestId }    |-- checkVerificationStatus --->|
+  |                                 |<-- { code_valid } ------------|
+  |                                 | [create/find user in DB]      |
+  |<-- { accessToken, ... } --------|                               |
+```
+
+**Happy path:**
+1. Call `POST /telegram/otp/request` with the user's phone number
+2. The user receives a 6-digit code in their Telegram app
+3. Call `POST /telegram/otp/verify` with the code — receive access/refresh tokens
+4. Use `accessToken` as `Authorization: Bearer <token>` for authenticated endpoints
+5. Call `POST /token/refresh` before the access token expires (default 15 min)
 
 ### Endpoints
 
-#### Request Telegram Link Token
+#### Request OTP
 
-```
-POST /telegram/link/request
-```
+`POST /api/user/telegram/otp/request`
 
-**Body:**
+Sends a 6-digit OTP to the user's Telegram app. The code is valid for `TELEGRAM_GATEWAY_TTL` seconds (default 300 s / 5 min).
 
-```json
-{
-   "phone": "+628123456789"
-}
-```
-
-**Response:**
+**Request body:**
 
 ```json
 {
-   "linkToken": "abc123",
-   "expiresAt": "2026-05-28T10:00:00.000Z",
-   "botLink": "https://t.me/<bot_username>?start=link_abc123"
+  "phone": "+628123456789"
 }
 ```
 
-#### Confirm Telegram Link Token
+> Phone must be in **E.164 format** — leading `+`, country code, then number (e.g. `+628123456789`, `+15551234567`).
 
-```
-POST /telegram/link/confirm
-```
-
-**Body:**
+**Response `200`:**
 
 ```json
 {
-   "token": "abc123",
-   "telegramUserId": "123456",
-   "telegramChatId": "987654",
-   "telegramUsername": "john_doe"
+  "requestId": "5e4b...a9c",
+  "expiresAt": "2026-06-11T10:05:00.000Z"
 }
 ```
 
-**Response:**
+Save `requestId` — you must pass it back in the verify step.
+
+**Error responses:**
+
+| Status | Code | Reason |
+|--------|------|--------|
+| `400` | `INVALID_PHONE` | Phone is missing or not in E.164 format |
+| `502` | `TELEGRAM_GATEWAY_ERROR` | Telegram Gateway rejected the request (e.g. invalid phone, insufficient balance) |
+
+---
+
+#### Verify OTP
+
+`POST /api/user/telegram/otp/verify`
+
+Verifies the code the user received. On success, creates a new user account if this is their first login, then issues a session token pair.
+
+**Request body:**
 
 ```json
 {
-   "success": true
+  "phone": "+628123456789",
+  "code": "123456",
+  "requestId": "5e4b...a9c",
+  "deviceId": "client-generated-uuid"
 }
 ```
 
-#### Request Telegram OTP
+| Field | Required | Notes |
+|-------|----------|-------|
+| `phone` | yes | Same number used in the request step |
+| `code` | yes | 6-digit code from Telegram |
+| `requestId` | yes | Value returned by the request step |
+| `deviceId` | no | Stable client-side device ID. Omit to auto-generate (new session each time) |
 
-```
-POST /telegram/otp/request
-```
-
-**Body:**
+**Response `200`:**
 
 ```json
 {
-   "phone": "+628123456789",
-   "telegramChatId": "987654"
+  "isNewUser": true,
+  "authentikSub": "",
+  "user": {
+    "id": "uuid",
+    "phoneNumber": "+628123456789",
+    "profile": null
+  },
+  "accessToken": "<jwt>",
+  "refreshToken": "<opaque-token>",
+  "accessTokenExpiresAt": "2026-06-11T10:20:00.000Z",
+  "refreshTokenExpiresAt": "2026-06-18T10:05:00.000Z",
+  "sessionId": "uuid"
 }
 ```
 
-**Response:**
+| Field | Notes |
+|-------|-------|
+| `isNewUser` | `true` on first login, `false` on subsequent logins |
+| `accessToken` | Short-lived JWT (default 15 min). Include as `Authorization: Bearer <token>` |
+| `refreshToken` | Long-lived opaque token (default 7 days). Store securely; exchange via `/token/refresh` |
+| `sessionId` | ID of the `verify_token` record. Use to identify the session server-side |
+
+**Error responses:**
+
+| Status | Code | Reason |
+|--------|------|--------|
+| `400` | `INVALID_PHONE` | Phone missing or not E.164 |
+| `400` | `INVALID_OTP` | Code is wrong, already used, or expired |
+| `502` | `TELEGRAM_GATEWAY_ERROR` | Gateway returned an error while checking the code |
+
+---
+
+#### Refresh Tokens
+
+`POST /api/user/token/refresh`
+
+Exchanges a valid refresh token for a new access/refresh token pair. The old refresh token is invalidated.
+
+**Request body:**
 
 ```json
 {
-   "requestId": "req_123",
-   "expiresAt": "2026-05-28T10:05:00.000Z",
-   "debugCode": "123456"
+  "refreshToken": "<opaque-token>"
 }
 ```
 
-#### Verify Telegram OTP
-
-```
-POST /telegram/otp/verify
-```
-
-**Body:**
+**Response `200`:**
 
 ```json
 {
-   "phone": "+628123456789",
-   "code": "123456",
-   "requestId": "req_123"
+  "accessToken": "<jwt>",
+  "refreshToken": "<opaque-token>",
+  "accessTokenExpiresAt": "2026-06-11T10:35:00.000Z",
+  "refreshTokenExpiresAt": "2026-06-18T10:05:00.000Z",
+  "sessionId": "uuid"
 }
 ```
 
-**Response:**
+**Error responses:**
 
-```json
-{
-   "isNewUser": false,
-   "authentikSub": "authentik-user-id",
-   "user": {
-      "id": "user_id",
-      "profile": {
-         "firstName": "John",
-         "lastName": "Doe"
-      }
-   },
-   "accessToken": "<access_token>",
-   "refreshToken": "<refresh_token>",
-   "accessTokenExpiresAt": "2026-05-28T10:35:00.000Z",
-   "refreshTokenExpiresAt": "2026-05-29T10:05:00.000Z",
-   "sessionId": "session_id"
-}
-```
+| Status | Code | Reason |
+|--------|------|--------|
+| `400` | — | `refreshToken` field missing from body |
+| `401` | `INVALID_TOKEN` | Token not found, already used, or revoked |
 
-#### Request Phone OTP
-
-```
-POST /otp/request
-```
-
-**Body:**
-
-```json
-{
-   "phone": "+628123456789"
-}
-```
-
-**Response:**
-
-```json
-{
-   "requestId": "req_456",
-   "expiresAt": "2026-05-28T10:05:00.000Z",
-   "debugCode": "654321"
-}
-```
-
-#### Verify Phone OTP
-
-```
-POST /otp/verify
-```
-
-**Body:**
-
-```json
-{
-   "phone": "+628123456789",
-   "code": "654321",
-   "requestId": "req_456"
-}
-```
-
-**Response:**
-
-```json
-{
-   "isNewUser": true,
-   "authentikSub": "authentik-user-id",
-   "user": {
-      "id": "user_id",
-      "profile": {
-         "firstName": "John",
-         "lastName": "Doe"
-      }
-   },
-   "accessToken": "<access_token>",
-   "refreshToken": "<refresh_token>",
-   "accessTokenExpiresAt": "2026-05-28T10:35:00.000Z",
-   "refreshTokenExpiresAt": "2026-05-29T10:05:00.000Z",
-   "sessionId": "session_id"
-}
-```
+---
 
 #### Update User Profile
 
-```
-POST /profile
-```
+`POST /api/user/profile`
 
-**Body:**
+**Headers:** `Authorization: Bearer <access_token>`
 
-```json
-{
-   "fullName": "John Doe",
-   "gender": "male",
-   "avatarUrl": "https://example.com/avatar.png"
-}
-```
+All fields are optional. Only provided fields are updated.
 
-**Response:**
+**Request body:**
 
 ```json
 {
-   "user": {
-      "id": "user_id",
-      "profile": {
-         "firstName": "John",
-         "lastName": "Doe",
-         "profileImage": "https://example.com/avatar.png",
-         "gender": "male"
-      }
-   }
+  "username": "john_doe",
+  "gender": "male",
+  "dob": "1990-01-01",
+  "profileImage": "https://example.com/avatar.png"
 }
 ```
+
+| Field | Type | Values |
+|-------|------|--------|
+| `username` | string | Any string |
+| `gender` | string | `male`, `female`, `other` |
+| `dob` | string | ISO 8601 date (`YYYY-MM-DD`) |
+| `profileImage` | string | URL to avatar |
+
+**Response `200`:**
+
+```json
+{
+  "user": {
+    "id": "uuid",
+    "phoneNumber": "+628123456789",
+    "profile": {
+      "username": "john_doe",
+      "profileImage": "https://example.com/avatar.png",
+      "gender": "male",
+      "dob": "1990-01-01T00:00:00.000Z"
+    }
+  }
+}
+```
+
+**Error responses:**
+
+| Status | Code | Reason |
+|--------|------|--------|
+| `401` | `INVALID_TOKEN` | Missing or invalid `Authorization` header |
+
+---
 
 #### Health Check
 
+`GET /health`
+
+**Response `200`:**
+
+```json
+{
+  "status": "ok",
+  "database": "connected",
+  "timestamp": "2026-06-11T10:00:00.000Z"
+}
 ```
-GET /health
-```
+
+---
+
+### Testing with Postman
+
+A ready-to-use Postman collection is included at `postman/telegram-gateway-auth.postman_collection.json`.
+
+**Import steps:**
+1. Open Postman → **Import** → select the file
+2. Set the `baseUrl` collection variable to your server (default: `http://localhost:4000`)
+3. Set `phone` to a real phone number linked to a Telegram account
+4. Run requests in order: **Health Check → Request OTP → Verify OTP → Update Profile → Refresh Token**
+
+The collection auto-captures `requestId`, `accessToken`, `refreshToken`, and `userId` from responses so later requests work without manual copy-paste.
 
 ## Project Structure
 
@@ -454,73 +513,53 @@ src/
 
 ## Database Schema
 
-### UserProfile
-- `id`: string (UUID) - Primary key
-- `authentikId`: string - Authentik user ID
-- `username`: string - Username
-- `email`: string - Email address
-- `firstName`: string - First name
-- `lastName`: string - Last name
-- `status`: string - User status (active, inactive, suspended)
-- `role`: string - User role (user, admin, moderator)
-- `preferences`: json - User preferences
-- `lastLoginAt`: Date - Last login timestamp
-- `createdAt`: Date - Creation timestamp
-- `updatedAt`: Date - Last update timestamp
+Entities relevant to the auth/Telegram gateway flow (see `src/entities/`):
 
-### Session
-- `id`: string (UUID) - Primary key
-- `userId`: string - Reference to UserProfile
-- `accessToken`: string - JWT access token
-- `refreshToken`: string - Refresh token
-- `expiresAt`: Date - Token expiration
-- `ipAddress`: string - Client IP address
-- `userAgent`: string - Client user agent
-- `isActive`: boolean - Session active status
-- `createdAt`: Date - Creation timestamp
-- `updatedAt`: Date - Last update timestamp
+### users
+- `id`: uuid - Primary key
+- `authentikUserId`: string - Authentik user ID (nullable)
+- `role`: enum (`user`, `admin`, `mechanic`, `garage`)
+- `phoneNumber`: string - E.164 phone number
+- `loginType`: enum (`telegram`, `facebook`, `phone`, `email`)
+- `userStatus`: enum (`active`, `pending`, `suspended`)
+- `lastLogin`: Date
 
-### AuditLog
-- `id`: string (UUID) - Primary key
-- `userId`: string - Reference to UserProfile (nullable)
-- `action`: string - Action performed
-- `resource`: string - Resource affected
-- `resourceId`: string - Resource identifier
-- `details`: json - Additional details
-- `ipAddress`: string - Client IP address
-- `userAgent`: string - Client user agent
-- `timestamp`: Date - Event timestamp
+### user_profiles
+- `id`: uuid - Primary key
+- `userId`: uuid - Reference to `users`
+- `username`: string (nullable)
+- `profileImage`: string (nullable)
+- `gender`: enum (`male`, `female`, `other`)
+- `dob`: date (nullable)
 
-## API Response Format
+### auth_identities
+- `id`: uuid - Primary key
+- `userId`: uuid - Reference to `users`
+- `provider`: enum (`telegram`, `facebook`, `phone`)
+- `providerUserId`: string - For Telegram Gateway logins this is the verified phone number
+- `providerUsername`: string (nullable)
 
-All API responses follow this format:
+### verify_otp
+- `id`: uuid - Primary key
+- `userId`: uuid (nullable until the OTP is linked to a user)
+- `channel`: enum (`otp_telegram`, `otp_sms`)
+- `verified`: boolean
+- `otpToken`: string - Telegram Gateway `request_id`
+- `otpTokenExp`: Date
 
-```typescript
-{
-  success: boolean;
-  user?: User;
-  token?: AuthToken;
-  message?: string;
-  error?: string;
-}
-```
+### devices
+- `id`: uuid - Primary key
+- `userId`: uuid - Reference to `users`
+- `clientDeviceId`: string - Client-supplied device identifier
+- `userAgent`, `lastIp`, `lastSeen`, `status` (`active`, `revoked`)
 
-## Types
-
-### User
-- `id`: string - User ID
-- `username`: string - Username
-- `email`: string - Email address
-- `firstName?`: string - First name
-- `lastName?`: string - Last name
-- `isActive`: boolean - Active status
-- `dateJoined`: Date - Registration date
-
-### AuthToken
-- `accessToken`: string - JWT access token
-- `refreshToken?`: string - Refresh token
-- `expiresIn`: number - Token expiration time (seconds)
-- `tokenType`: string - Token type (usually "Bearer")
+### verify_token
+- `id`: uuid - Primary key (used as `sessionId`)
+- `userId`, `deviceId`: uuid - References to `users` / `devices`
+- `otpVerify`: boolean - Whether the device has completed OTP login
+- `profileVerify`: boolean - Whether the user has completed profile setup
+- `status`: enum (`success`, `unauth`)
+- `refreshToken`: string - SHA-256 hash of the issued refresh token
 
 ## Error Handling
 
