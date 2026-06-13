@@ -15,7 +15,10 @@ build/
 
 # Local AI session notes
 SESSION_SUMMARY.md
+SESSION_SUMMARY_2.md
 CLAUDE.md
+
+# Design docs (local only — telegram-otp-auth-flow.md lives outside the repo root and is not tracked)
 
 # Knowledge graph output (generated locally)
 graphify-out/

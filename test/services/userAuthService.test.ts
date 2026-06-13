@@ -22,19 +22,22 @@ const hoisted = vi.hoisted(() => {
     return repos.get(entity)!;
   });
 
+  const mockProvisionUser = vi.fn(async () => ({ authentikSub: '' }));
+
   return {
     repos,
     getRepository,
     mockSendVerificationMessage: vi.fn(),
     mockCheckVerificationStatus: vi.fn(),
+    mockProvisionUser,
   };
 });
 
-vi.mock('../database/config', () => ({
+vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: hoisted.getRepository },
 }));
 
-vi.mock('../config/telegramGatewayConfig', () => ({
+vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
       sendVerificationMessage: hoisted.mockSendVerificationMessage,
@@ -43,12 +46,18 @@ vi.mock('../config/telegramGatewayConfig', () => ({
   }),
 }));
 
-import { LoginType, User, UserRole, UserStatus } from '../entities/user';
-import { AuthIdentity, AuthProvider } from '../entities/userAuthIdentity';
-import { Device } from '../entities/userDevice';
-import { OtpVerification } from '../entities/userVerifyOtp';
-import { VerifyToken } from '../entities/userVerifyToken';
-import { UserAuthService } from './userAuthService';
+vi.mock('../../src/services/authentikService', () => ({
+  AuthentikService: vi.fn().mockImplementation(function () {
+    return { provisionUser: hoisted.mockProvisionUser };
+  }),
+}));
+
+import { LoginType, User, UserRole, UserStatus } from '../../src/entities/user';
+import { AuthIdentity, AuthProvider } from '../../src/entities/userAuthIdentity';
+import { Device } from '../../src/entities/userDevice';
+import { OtpVerification } from '../../src/entities/userVerifyOtp';
+import { VerifyToken } from '../../src/entities/userVerifyToken';
+import { UserAuthService } from '../../src/services/userAuthService';
 
 function repoFor(entity: unknown) {
   return hoisted.getRepository(entity);
@@ -59,6 +68,8 @@ describe('UserAuthService', () => {
     hoisted.repos.clear();
     hoisted.mockSendVerificationMessage.mockReset();
     hoisted.mockCheckVerificationStatus.mockReset();
+    hoisted.mockProvisionUser.mockReset();
+    hoisted.mockProvisionUser.mockResolvedValue({ authentikSub: '' });
   });
 
   describe('requestOtp', () => {
@@ -126,6 +137,7 @@ describe('UserAuthService', () => {
       repoFor(AuthIdentity).findOne.mockResolvedValue(null);
       repoFor(Device).findOne.mockResolvedValue(null);
       repoFor(VerifyToken).findOne.mockResolvedValue(null);
+      hoisted.mockProvisionUser.mockResolvedValue({ authentikSub: 'new-ak-123' });
 
       const service = new UserAuthService();
       const result = await service.verifyOtp({
@@ -139,9 +151,11 @@ describe('UserAuthService', () => {
 
       expect(result.isNewUser).toBe(true);
       expect(result.user.phoneNumber).toBe('+15551234567');
+      expect(result.authentikSub).toBe('new-ak-123');
       expect(result.accessToken).toEqual(expect.any(String));
       expect(result.refreshToken).toEqual(expect.any(String));
       expect(result.sessionId).toEqual(expect.any(String));
+      expect(hoisted.mockProvisionUser).toHaveBeenCalledWith('+15551234567', expect.any(String));
 
       expect(repoFor(User).save).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -210,6 +224,7 @@ describe('UserAuthService', () => {
       expect(result.authentikSub).toBe('authentik-1');
       expect(result.user.profile?.username).toBe('john');
       expect(repoFor(User).save).not.toHaveBeenCalled();
+      expect(hoisted.mockProvisionUser).not.toHaveBeenCalled();
     });
   });
 });

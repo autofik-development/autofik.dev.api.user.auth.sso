@@ -11,11 +11,11 @@ const hoisted = vi.hoisted(() => ({
   mockCheckVerificationStatus: vi.fn(),
 }));
 
-vi.mock('../database/config', () => ({
+vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
-vi.mock('../config/telegramGatewayConfig', () => ({
+vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
       sendVerificationMessage: hoisted.mockSendVerificationMessage,
@@ -24,8 +24,8 @@ vi.mock('../config/telegramGatewayConfig', () => ({
   }),
 }));
 
-import { Channel } from '../entities/userVerifyOtp';
-import { OtpService } from './otpService';
+import { Channel } from '../../src/entities/userVerifyOtp';
+import { OtpService } from '../../src/services/otpService';
 
 describe('OtpService', () => {
   beforeEach(() => {

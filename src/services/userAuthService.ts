@@ -4,6 +4,7 @@ import { AuthProvider } from '../entities/userAuthIdentity';
 import { LoginType } from '../entities/user';
 import { UserGender } from '../entities/userProfile';
 import { AuthError } from '../utils/errors';
+import { AuthentikService } from './authentikService';
 import { DeviceService } from './deviceService';
 import { OtpRequestResult, OtpService } from './otpService';
 import { SessionService } from './sessionService';
@@ -46,6 +47,7 @@ export class UserAuthService {
   private sessionService = new SessionService();
   private deviceService = new DeviceService();
   private authIdentityRepository = new AuthIdentityRepository();
+  private authentikService = new AuthentikService();
 
   /**
    * Send a Telegram Gateway verification message to the given phone number.
@@ -97,6 +99,12 @@ export class UserAuthService {
 
     await this.otpService.linkToUser(params.requestId, user.id);
 
+    let authentikSub = user.authentikUserId || '';
+    if (!user.authentikUserId) {
+      const provisioned = await this.authentikService.provisionUser(phone, user.id);
+      authentikSub = provisioned.authentikSub;
+    }
+
     const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
     const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
       userAgent: params.userAgent,
@@ -111,7 +119,7 @@ export class UserAuthService {
 
     return {
       isNewUser,
-      authentikSub: user.authentikUserId || '',
+      authentikSub,
       user: {
         id: user.id,
         phoneNumber: user.phoneNumber,
