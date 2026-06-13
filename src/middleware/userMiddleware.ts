@@ -3,7 +3,6 @@ import { AccessTokenPayload, SessionService } from '../services/sessionService';
 import { AuthErrors } from '../utils/errors';
 
 declare global {
-  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       auth?: AccessTokenPayload;

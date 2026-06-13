@@ -1,1 +1,1 @@
-export * from './userAuthRepository'
+export * from './userAuthRepository';

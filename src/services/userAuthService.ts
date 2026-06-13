@@ -97,7 +97,7 @@ export class UserAuthService {
       userId: user.id,
     });
 
-    await this.otpService.linkToUser(params.requestId, user.id);
+    await this.otpService.linkToUser(verification.otpToken!, user.id);
 
     let authentikSub = user.authentikUserId || '';
     if (!user.authentikUserId) {

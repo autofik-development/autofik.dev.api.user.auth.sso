@@ -26,7 +26,9 @@ export class AuthentikService {
       );
 
       if (!result.success) {
-        console.warn(`[AuthentikService] provisionUser failed for userId=${userId}: ${result.error}`);
+        console.warn(
+          `[AuthentikService] provisionUser failed for userId=${userId}: ${result.error}`,
+        );
         return { authentikSub: '' };
       }
 

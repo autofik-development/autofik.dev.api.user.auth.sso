@@ -31,6 +31,9 @@ async function startServer() {
     app.use(cors());
     app.use(express.json());
 
+    // Validate Redis env var at startup (used lazily by OtpService)
+    requireEnvVar('REDIS_URL');
+
     // Validate Authentik env vars at startup (used lazily by AuthentikService)
     requireEnvVar('AUTHENTIK_URL');
     requireEnvVar('AUTHENTIK_CLIENT_ID');

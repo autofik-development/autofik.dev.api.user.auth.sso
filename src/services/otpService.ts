@@ -1,8 +1,12 @@
+import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { TelegramGatewayClient } from '../config/telegramGatewayConfig';
+import { getRedisClient } from '../config/redisConfig';
 import { AppDataSource } from '../database/config';
 import { Channel, OtpVerification } from '../entities/userVerifyOtp';
 import { AuthError } from '../utils/errors';
+
+const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 
 export interface OtpRequestResult {
   requestId: string;
@@ -12,6 +16,13 @@ export interface OtpRequestResult {
 export interface OtpVerifyResult {
   verified: boolean;
   error?: string;
+  otpToken?: string; // generated after verified=true, valid for 30 min (profile setup window)
+}
+
+interface OtpRedisData {
+  phone: string;
+  userId?: string;
+  channel: Channel;
 }
 
 const DEFAULT_TTL_SECONDS = 300;
@@ -50,31 +61,22 @@ export class OtpService {
       );
     }
 
+    const requestId = sent.result.request_id;
     const expiresAt = new Date(Date.now() + ttl * 1000);
 
-    const record = this.repo.create({
-      userId,
-      channel: Channel.OTP_TELEGRAM,
-      verified: false,
-      otpToken: sent.result.request_id,
-      otpTokenExp: expiresAt,
-    });
-    await this.repo.save(record);
+    const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM };
+    await getRedisClient().set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
 
-    return { requestId: sent.result.request_id, expiresAt };
+    return { requestId, expiresAt };
   }
 
   async verifyOtp(requestId: string, code: string): Promise<OtpVerifyResult> {
-    const record = await this.repo.findOne({ where: { otpToken: requestId } });
-    if (!record) {
-      return { verified: false, error: 'OTP request not found' };
+    const raw = await getRedisClient().get(`otp:${requestId}`);
+    if (!raw) {
+      return { verified: false, error: 'OTP request not found or expired' };
     }
-    if (record.verified) {
-      return { verified: false, error: 'OTP already used' };
-    }
-    if (record.otpTokenExp && record.otpTokenExp.getTime() < Date.now()) {
-      return { verified: false, error: 'OTP expired' };
-    }
+
+    const data: OtpRedisData = JSON.parse(raw);
 
     const status = await this.getGatewayClient().checkVerificationStatus(requestId, code);
     if (!status.success) {
@@ -89,14 +91,32 @@ export class OtpService {
       };
     }
 
-    record.verified = true;
+    // Delete from Redis — single-use, prevents replay attacks
+    await getRedisClient().del(`otp:${requestId}`);
+
+    // Generate a new token for the profile-setup window (30 min TTL)
+    const otpToken = crypto.randomUUID();
+    const otpTokenExp = new Date(Date.now() + OTP_TOKEN_TTL_MS);
+
+    const record = this.repo.create({
+      userId: data.userId,
+      channel: data.channel,
+      verified: true,
+      otpToken,
+      otpTokenExp,
+    });
     await this.repo.save(record);
 
-    return { verified: true };
+    return { verified: true, otpToken };
   }
 
-  async linkToUser(requestId: string, userId: string): Promise<void> {
-    await this.repo.update({ otpToken: requestId }, { userId });
+  async linkToUser(otpToken: string, userId: string): Promise<void> {
+    await this.repo.update({ otpToken }, { userId });
+    await getRedisClient().set(`profile_setup:${userId}`, otpToken, 'EX', 1800);
+  }
+
+  async clearSetupToken(userId: string): Promise<void> {
+    await getRedisClient().del(`profile_setup:${userId}`);
   }
 
   private getGatewayClient(): TelegramGatewayClient {

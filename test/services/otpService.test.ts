@@ -7,12 +7,21 @@ const hoisted = vi.hoisted(() => ({
     findOne: vi.fn(),
     update: vi.fn(),
   },
+  mockRedis: {
+    set: vi.fn(async () => 'OK'),
+    get: vi.fn(async (): Promise<string | null> => null),
+    del: vi.fn(async () => 1),
+  },
   mockSendVerificationMessage: vi.fn(),
   mockCheckVerificationStatus: vi.fn(),
 }));
 
 vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
+}));
+
+vi.mock('../../src/config/redisConfig', () => ({
+  getRedisClient: vi.fn(() => hoisted.mockRedis),
 }));
 
 vi.mock('../../src/config/telegramGatewayConfig', () => ({
@@ -50,7 +59,7 @@ describe('OtpService', () => {
       });
     });
 
-    it('persists a verification record and returns the gateway request id', async () => {
+    it('stores OTP state in Redis and returns the gateway request id', async () => {
       hoisted.mockSendVerificationMessage.mockResolvedValue({
         success: true,
         result: { request_id: 'req_123', phone_number: '+15551234567' },
@@ -61,18 +70,13 @@ describe('OtpService', () => {
 
       expect(result.requestId).toBe('req_123');
       expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
-      expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledWith(
-        expect.objectContaining({ phone_number: '+15551234567', code_length: 6, ttl: 300 }),
+      expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
+        'otp:req_123',
+        expect.stringContaining('+15551234567'),
+        'EX',
+        300,
       );
-      expect(hoisted.mockRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: 'user-1',
-          channel: Channel.OTP_TELEGRAM,
-          verified: false,
-          otpToken: 'req_123',
-        }),
-      );
-      expect(hoisted.mockRepo.save).toHaveBeenCalled();
+      expect(hoisted.mockRepo.save).not.toHaveBeenCalled();
     });
 
     it('clamps TELEGRAM_GATEWAY_TTL to the 30-3600 second range', async () => {
@@ -88,49 +92,30 @@ describe('OtpService', () => {
       expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledWith(
         expect.objectContaining({ ttl: 30 }),
       );
+      expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(String),
+        'EX',
+        30,
+      );
     });
   });
 
   describe('verifyOtp', () => {
-    it('returns an error when the request id is unknown', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue(null);
+    it('returns an error when the request id is not in Redis (not found or expired)', async () => {
+      hoisted.mockRedis.get.mockResolvedValue(null);
 
       const service = new OtpService();
       const result = await service.verifyOtp('req_missing', '123456');
 
-      expect(result).toEqual({ verified: false, error: 'OTP request not found' });
+      expect(result).toEqual({ verified: false, error: 'OTP request not found or expired' });
       expect(hoisted.mockCheckVerificationStatus).not.toHaveBeenCalled();
     });
 
-    it('returns an error when the OTP was already used', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue({
-        verified: true,
-        otpTokenExp: new Date(Date.now() + 60_000),
-      });
-
-      const service = new OtpService();
-      const result = await service.verifyOtp('req_used', '123456');
-
-      expect(result).toEqual({ verified: false, error: 'OTP already used' });
-    });
-
-    it('returns an error when the OTP has expired', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue({
-        verified: false,
-        otpTokenExp: new Date(Date.now() - 1_000),
-      });
-
-      const service = new OtpService();
-      const result = await service.verifyOtp('req_expired', '123456');
-
-      expect(result).toEqual({ verified: false, error: 'OTP expired' });
-    });
-
     it('throws an AuthError when the gateway check fails', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue({
-        verified: false,
-        otpTokenExp: new Date(Date.now() + 60_000),
-      });
+      hoisted.mockRedis.get.mockResolvedValue(
+        JSON.stringify({ phone: '+15551234567', channel: Channel.OTP_TELEGRAM }),
+      );
       hoisted.mockCheckVerificationStatus.mockResolvedValue({
         success: false,
         error: 'REQUEST_NOT_FOUND',
@@ -145,10 +130,9 @@ describe('OtpService', () => {
     });
 
     it('maps a non-valid verification status to a friendly error', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue({
-        verified: false,
-        otpTokenExp: new Date(Date.now() + 60_000),
-      });
+      hoisted.mockRedis.get.mockResolvedValue(
+        JSON.stringify({ phone: '+15551234567', channel: Channel.OTP_TELEGRAM }),
+      );
       hoisted.mockCheckVerificationStatus.mockResolvedValue({
         success: true,
         result: { verification_status: { status: 'code_invalid', updated_at: 0 } },
@@ -158,34 +142,68 @@ describe('OtpService', () => {
       const result = await service.verifyOtp('req_1', '000000');
 
       expect(result).toEqual({ verified: false, error: 'Invalid verification code' });
+      expect(hoisted.mockRedis.del).not.toHaveBeenCalled();
     });
 
-    it('marks the record verified when the gateway reports code_valid', async () => {
-      const record = { verified: false, otpTokenExp: new Date(Date.now() + 60_000) };
-      hoisted.mockRepo.findOne.mockResolvedValue(record);
+    it('deletes the Redis key, writes an audit record with a new token (not requestId), and returns verified on code_valid', async () => {
+      hoisted.mockRedis.get.mockResolvedValue(
+        JSON.stringify({ phone: '+15551234567', userId: 'user-1', channel: Channel.OTP_TELEGRAM }),
+      );
       hoisted.mockCheckVerificationStatus.mockResolvedValue({
         success: true,
         result: { verification_status: { status: 'code_valid', updated_at: 0 } },
       });
 
       const service = new OtpService();
+      const before = Date.now();
       const result = await service.verifyOtp('req_1', '123456');
 
-      expect(result).toEqual({ verified: true });
-      expect(record.verified).toBe(true);
-      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(record);
+      expect(result.verified).toBe(true);
+      expect(result.otpToken).toBeTypeOf('string');
+      expect(result.otpToken).not.toBe('req_1'); // must NOT be the gateway requestId
+      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp:req_1');
+      expect(hoisted.mockRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-1',
+          channel: Channel.OTP_TELEGRAM,
+          verified: true,
+          otpToken: result.otpToken,                           // generated UUID
+          otpTokenExp: expect.any(Date),
+        }),
+      );
+      // otpTokenExp must be ~30 min from now
+      const created = (hoisted.mockRepo.create.mock.calls[0][0] as any);
+      const expMs = created.otpTokenExp.getTime() - before;
+      expect(expMs).toBeGreaterThan(29 * 60 * 1000);
+      expect(expMs).toBeLessThanOrEqual(30 * 60 * 1000 + 1000);
+      expect(hoisted.mockRepo.save).toHaveBeenCalled();
     });
   });
 
   describe('linkToUser', () => {
-    it('updates the otp record with the resolved user id', async () => {
+    it('updates the audit record and stores the setup token in Redis', async () => {
       const service = new OtpService();
-      await service.linkToUser('req_1', 'user-1');
+      await service.linkToUser('otp-token-uuid', 'user-1');
 
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith(
-        { otpToken: 'req_1' },
+        { otpToken: 'otp-token-uuid' },
         { userId: 'user-1' },
       );
+      expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
+        'profile_setup:user-1',
+        'otp-token-uuid',
+        'EX',
+        1800,
+      );
+    });
+  });
+
+  describe('clearSetupToken', () => {
+    it('deletes the profile_setup Redis key for the given user', async () => {
+      const service = new OtpService();
+      await service.clearSetupToken('user-1');
+
+      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('profile_setup:user-1');
     });
   });
 });
