@@ -30,11 +30,11 @@ const hoisted = vi.hoisted(() => {
   };
 });
 
-vi.mock('../database/config', () => ({
+vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: hoisted.getRepository },
 }));
 
-vi.mock('../config/telegramGatewayConfig', () => ({
+vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
       sendVerificationMessage: hoisted.mockSendVerificationMessage,
@@ -43,12 +43,12 @@ vi.mock('../config/telegramGatewayConfig', () => ({
   }),
 }));
 
-import { LoginType, User, UserRole, UserStatus } from '../entities/user';
-import { AuthIdentity, AuthProvider } from '../entities/userAuthIdentity';
-import { Device } from '../entities/userDevice';
-import { OtpVerification } from '../entities/userVerifyOtp';
-import { VerifyToken } from '../entities/userVerifyToken';
-import { UserAuthService } from './userAuthService';
+import { LoginType, User, UserRole, UserStatus } from '../../src/entities/user';
+import { AuthIdentity, AuthProvider } from '../../src/entities/userAuthIdentity';
+import { Device } from '../../src/entities/userDevice';
+import { OtpVerification } from '../../src/entities/userVerifyOtp';
+import { VerifyToken } from '../../src/entities/userVerifyToken';
+import { UserAuthService } from '../../src/services/userAuthService';
 
 function repoFor(entity: unknown) {
   return hoisted.getRepository(entity);

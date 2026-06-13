@@ -11,11 +11,11 @@ const hoisted = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../database/config', () => ({
+vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
-import { requireAuth } from './userMiddleware';
+import { requireAuth } from '../../src/middleware/userMiddleware';
 
 function createReqRes(headers: Record<string, string> = {}) {
   const req = {
