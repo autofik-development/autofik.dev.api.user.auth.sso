@@ -40,4 +40,14 @@ export const AuthErrors = {
     statusCode: 503,
     message: 'Failed to connect to Authentik server',
   },
+  VEHICLE_NOT_FOUND: {
+    code: 'VEHICLE_NOT_FOUND',
+    statusCode: 404,
+    message: 'Vehicle not found',
+  },
+  VEHICLE_FORBIDDEN: {
+    code: 'VEHICLE_FORBIDDEN',
+    statusCode: 403,
+    message: 'Access denied',
+  },
 };
