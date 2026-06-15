@@ -9,14 +9,14 @@ const hoisted = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../database/config', () => ({
+vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
 import jwt from 'jsonwebtoken';
-import { UserRole } from '../entities/user';
-import { TokenStatus } from '../entities/userVerifyToken';
-import { SessionService } from './sessionService';
+import { UserRole } from '../../src/entities/user';
+import { TokenStatus } from '../../src/entities/userVerifyToken';
+import { SessionService } from '../../src/services/sessionService';
 
 const baseUser = { id: 'user-1', role: UserRole.USER } as Parameters<
   SessionService['issueTokens']

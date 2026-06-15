@@ -10,7 +10,7 @@ vi.mock('axios', () => ({
   default: { create: hoisted.mockCreate },
 }));
 
-import { TelegramGatewayClient } from './telegramGatewayConfig';
+import { TelegramGatewayClient } from '../../src/config/telegramGatewayConfig';
 
 describe('TelegramGatewayClient', () => {
   beforeEach(() => {
