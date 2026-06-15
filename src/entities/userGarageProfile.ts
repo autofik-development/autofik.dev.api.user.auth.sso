@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
 import { User } from './user';
 import { VerificationStatus } from './userMechanicProfile';
 
@@ -49,7 +58,12 @@ export class GarageProfile {
   @Column({ type: 'text', name: 'business_license_url', nullable: true })
   businessLicenseUrl?: string;
 
-  @Column({ type: 'enum', name: 'verification_status', enum: VerificationStatus, default: VerificationStatus.PENDING })
+  @Column({
+    type: 'enum',
+    name: 'verification_status',
+    enum: VerificationStatus,
+    default: VerificationStatus.PENDING,
+  })
   verificationStatus!: VerificationStatus;
 
   @CreateDateColumn({ name: 'created_at' })

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
 import { LoginType, User, UserRole, UserStatus } from '../entities/user';
@@ -36,9 +37,19 @@ export class UserService {
       loginType,
       role: UserRole.USER,
       userStatus: UserStatus.ACTIVE,
+      referralCode: this.generateReferralCode(),
     });
 
     return await this.userRepository.save(user);
+  }
+
+  private generateReferralCode(): string {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const part1 = Array.from(crypto.randomBytes(3))
+      .map((b) => chars[b % chars.length])
+      .join('');
+    const part2 = String(crypto.randomInt(0, 10000)).padStart(4, '0');
+    return `USC-${part1}-${part2}`;
   }
 
   async updateLastLogin(id: string): Promise<void> {

@@ -1,7 +1,6 @@
 import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { AuthentikClient } from './config/authentikConfigs';
 import { userRouter } from './routers';
 import { AppDataSource } from './database/config';
 dotenv.config();
@@ -32,14 +31,15 @@ async function startServer() {
     app.use(cors());
     app.use(express.json());
 
-    // Initialize Authentik client
-    const authentikClient = new AuthentikClient({
-      baseUrl: requireEnvVar('AUTHENTIK_URL'),
-      clientId: requireEnvVar('AUTHENTIK_CLIENT_ID'),
-      clientSecret: requireEnvVar('AUTHENTIK_CLIENT_SECRET'),
-      redirectUri: requireEnvVar('AUTHENTIK_REDIRECT_URI'),
-      apiToken: requireEnvVar('AUTHENTIK_API_TOKEN'),
-    });
+    // Validate Redis env var at startup (used lazily by OtpService)
+    requireEnvVar('REDIS_URL');
+
+    // Validate Authentik env vars at startup (used lazily by AuthentikService)
+    requireEnvVar('AUTHENTIK_URL');
+    requireEnvVar('AUTHENTIK_CLIENT_ID');
+    requireEnvVar('AUTHENTIK_CLIENT_SECRET');
+    requireEnvVar('AUTHENTIK_REDIRECT_URI');
+    requireEnvVar('AUTHENTIK_API_TOKEN');
 
     app.use('/api/user', userRouter);
     // Health check endpoint

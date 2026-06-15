@@ -28,7 +28,12 @@ export class Vehicle {
   @Column({ type: 'text', name: 'car_model_year', nullable: true })
   carModelYear?: string;
 
-  @Column({ type: 'enum', enum: ['petrol', 'diesel', 'hybrid', 'electric'], name: 'fuel_type', nullable: true })
+  @Column({
+    type: 'enum',
+    enum: ['petrol', 'diesel', 'hybrid', 'electric'],
+    name: 'fuel_type',
+    nullable: true,
+  })
   fuelType?: 'petrol' | 'diesel' | 'hybrid' | 'electric';
 
   @CreateDateColumn({ name: 'created_at' })

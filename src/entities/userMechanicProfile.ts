@@ -1,4 +1,13 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+  Index,
+} from 'typeorm';
 import { User } from './user';
 
 export enum VerificationStatus {
@@ -41,7 +50,12 @@ export class MechanicProfile {
   @Column({ type: 'boolean', name: 'available_status', default: false })
   availableStatus!: boolean;
 
-  @Column({ type: 'enum', name: 'verification_status', enum: VerificationStatus, default: VerificationStatus.PENDING })
+  @Column({
+    type: 'enum',
+    name: 'verification_status',
+    enum: VerificationStatus,
+    default: VerificationStatus.PENDING,
+  })
   verificationStatus!: VerificationStatus;
 
   @CreateDateColumn({ name: 'created_at' })

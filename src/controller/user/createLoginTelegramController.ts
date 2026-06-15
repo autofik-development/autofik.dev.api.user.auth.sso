@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../../entities/userProfile';
+import { OtpService } from '../../services/otpService';
 import { SessionService } from '../../services/sessionService';
 import { UserAuthService } from '../../services/userAuthService';
 import { UserService } from '../../services/userService';
 import { AuthError, AuthErrors } from '../../utils/errors';
 
 const authService = new UserAuthService();
+const otpService = new OtpService();
 const userService = new UserService();
 const sessionService = new SessionService();
 
@@ -127,6 +129,7 @@ export async function updateProfile(req: Request, res: Response) {
     });
 
     await sessionService.setProfileVerified(auth.sessionId);
+    await otpService.clearSetupToken(auth.sub);
 
     const user = await userService.findById(auth.sub);
     return res.json({

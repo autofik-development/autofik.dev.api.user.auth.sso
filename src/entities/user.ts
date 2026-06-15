@@ -63,7 +63,7 @@ export class User {
   })
   loginType!: LoginType;
 
-  @Column({ type: 'varchar', name: 'referral_code', length: 50, nullable: true })
+  @Column({ type: 'varchar', name: 'referral_code', length: 50, nullable: true, unique: true })
   referralCode?: string;
 
   @Column({
