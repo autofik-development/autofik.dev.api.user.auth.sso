@@ -37,7 +37,6 @@ vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: hoisted.getRepository },
 }));
 
-<<<<<<< HEAD
 vi.mock('../../src/config/redisConfig', () => ({
   getRedisClient: vi.fn(() => ({
     set: vi.fn(async () => 'OK'),
@@ -48,8 +47,6 @@ vi.mock('../../src/config/redisConfig', () => ({
   })),
 }));
 
-=======
->>>>>>> cf0de55 (clear test (#29))
 vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
@@ -59,15 +56,13 @@ vi.mock('../../src/config/telegramGatewayConfig', () => ({
   }),
 }));
 
-<<<<<<< HEAD
 vi.mock('../../src/services/authentikService', () => ({
   AuthentikService: vi.fn().mockImplementation(function () {
     return { provisionUser: hoisted.mockProvisionUser };
   }),
 }));
 
-=======
->>>>>>> cf0de55 (clear test (#29))
+
 import { LoginType, User, UserRole, UserStatus } from '../../src/entities/user';
 import { AuthIdentity, AuthProvider } from '../../src/entities/userAuthIdentity';
 import { Device } from '../../src/entities/userDevice';

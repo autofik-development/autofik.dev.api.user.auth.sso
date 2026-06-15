@@ -20,13 +20,10 @@ vi.mock('../../src/database/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
-<<<<<<< HEAD
 vi.mock('../../src/config/redisConfig', () => ({
   getRedisClient: vi.fn(() => hoisted.mockRedis),
 }));
 
-=======
->>>>>>> cf0de55 (clear test (#29))
 vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
