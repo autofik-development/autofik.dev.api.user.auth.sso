@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Autofik SSO — User Auth",
-    "description": "Telegram OTP authentication flow.\n\nRun in order:\n1. GET  /health\n2. POST /telegram/otp/request  → saves {{requestId}}\n3. POST /telegram/otp/verify   → saves {{accessToken}} {{refreshToken}} {{sessionId}} {{authentikSub}}\n4. POST /profile               → uses {{accessToken}}\n5. POST /token/refresh         → rotates {{accessToken}} {{refreshToken}}\n6. Vehicle CRUD               → uses {{accessToken}}, saves {{vehicleId}}",
+    "description": "Authentik SSO API — OTP auth with Telegram-first / Plasgate SMS fallback.\n\nOTP Strategy:\n- Server calls Telegram checkSendAbility first\n- Phone has Telegram → code delivered via Telegram Gateway\n- Phone has no Telegram → 6-digit code sent via Plasgate SMS\n- Same requestId/verify flow for both channels\n\nRun in order:\n1. GET  /health\n2. POST /telegram/otp/request  → saves {{requestId}}\n3. POST /telegram/otp/verify   → saves {{accessToken}} {{refreshToken}} {{sessionId}} {{authentikSub}}\n4. POST /profile               → uses {{accessToken}}\n5. POST /token/refresh         → rotates {{accessToken}} {{refreshToken}}\n6. Vehicle CRUD               → uses {{accessToken}}, saves {{vehicleId}}",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -77,7 +77,8 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
-            }
+            },
+            "description": "Sends an OTP to the given phone number.\n\n1. Server calls Telegram checkSendAbility\n2. Phone has Telegram → code sent via Telegram Gateway\n3. Phone has no Telegram → 6-digit code sent via Plasgate SMS\n\nBoth paths return the same shape: { requestId, expiresAt }.\nrequestId is saved automatically to {{requestId}}."
           },
           "event": [
             {
@@ -146,6 +147,38 @@
                   "pm.test('status 400', () => pm.response.to.have.status(400));",
                   "pm.test('INVALID_PHONE code', () => {",
                   "  pm.expect(pm.response.json().code).to.eql('INVALID_PHONE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /otp/request — generic alias (same as /telegram/otp/request)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/otp/request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "otp", "request"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+            },
+            "description": "Alias for /api/user/telegram/otp/request — identical behaviour including the Telegram-first / SMS fallback logic."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('returns requestId', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('requestId', json.requestId);",
                   "});"
                 ]
               }

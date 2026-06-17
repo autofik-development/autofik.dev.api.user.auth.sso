@@ -48,6 +48,49 @@ export async function requestTelegramOtp(req: Request, res: Response) {
 export const requestOtp = requestTelegramOtp;
 
 /**
+ * Forces OTP delivery via Plasgate SMS, skipping the Telegram check.
+ * Use this endpoint to test the SMS gateway directly.
+ */
+export async function requestSmsOtp(req: Request, res: Response) {
+  try {
+    const { phone } = req.body || {};
+    if (!phone) {
+      return res.status(400).json({ error: 'phone is required' });
+    }
+
+    const result = await authService.requestSmsOtp(String(phone));
+    return res.json(result);
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+/**
+ * Verifies a Plasgate SMS OTP and logs the user in (no requestId needed).
+ */
+export async function verifySmsOtp(req: Request, res: Response) {
+  try {
+    const { phone, code, deviceId } = req.body || {};
+    if (!phone || !code) {
+      return res.status(400).json({ error: 'phone and code are required' });
+    }
+
+    const { ipAddress, userAgent } = getClientInfo(req);
+    const result = await authService.verifySmsOtp({
+      phone: String(phone),
+      code: String(code),
+      clientDeviceId: deviceId ? String(deviceId) : undefined,
+      ipAddress,
+      userAgent,
+    });
+
+    return res.json(result);
+  } catch (err) {
+    return handleError(res, err);
+  }
+}
+
+/**
  * Verifies a Telegram Gateway OTP code and logs the user in (registering a
  * new user/device on first login).
  */

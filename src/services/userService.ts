@@ -52,6 +52,10 @@ export class UserService {
     return `USC-${part1}-${part2}`;
   }
 
+  async updateLoginType(id: string, loginType: LoginType): Promise<void> {
+    await this.userRepository.update(id, { loginType });
+  }
+
   async updateLastLogin(id: string): Promise<void> {
     await this.userRepository.update(id, { lastLogin: new Date() });
   }
