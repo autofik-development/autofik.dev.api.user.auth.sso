@@ -27,6 +27,7 @@ const hoisted = vi.hoisted(() => {
   return {
     repos,
     getRepository,
+    mockCheckSendAbility: vi.fn(),
     mockSendVerificationMessage: vi.fn(),
     mockCheckVerificationStatus: vi.fn(),
     mockProvisionUser,
@@ -50,9 +51,16 @@ vi.mock('../../src/config/redisConfig', () => ({
 vi.mock('../../src/config/telegramGatewayConfig', () => ({
   TelegramGatewayClient: vi.fn().mockImplementation(function () {
     return {
+      checkSendAbility: hoisted.mockCheckSendAbility,
       sendVerificationMessage: hoisted.mockSendVerificationMessage,
       checkVerificationStatus: hoisted.mockCheckVerificationStatus,
     };
+  }),
+}));
+
+vi.mock('../../src/config/smsGatewayConfig', () => ({
+  PlasgateSmsClient: vi.fn().mockImplementation(function () {
+    return { sendOtp: vi.fn() };
   }),
 }));
 
@@ -77,6 +85,8 @@ function repoFor(entity: unknown) {
 describe('UserAuthService', () => {
   beforeEach(() => {
     hoisted.repos.clear();
+    hoisted.mockCheckSendAbility.mockReset();
+    hoisted.mockCheckSendAbility.mockResolvedValue({ success: true });
     hoisted.mockSendVerificationMessage.mockReset();
     hoisted.mockCheckVerificationStatus.mockReset();
     hoisted.mockProvisionUser.mockReset();

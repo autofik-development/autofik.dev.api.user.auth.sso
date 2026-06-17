@@ -50,4 +50,9 @@ export const AuthErrors = {
     statusCode: 403,
     message: 'Access denied',
   },
+  SMS_GATEWAY_ERROR: {
+    code: 'SMS_GATEWAY_ERROR',
+    statusCode: 502,
+    message: 'Failed to send SMS verification code',
+  },
 };
