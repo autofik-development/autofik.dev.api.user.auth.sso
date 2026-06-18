@@ -1,15 +1,12 @@
 import crypto from 'crypto';
-import { AuthIdentityRepository } from '../repositories/userAuthRepository';
-import { AuthProvider } from '../entities/userAuthIdentity';
-import { LoginType } from '../entities/user';
-import { Channel } from '../entities/userVerifyOtp';
-import { UserGender } from '../entities/userProfile';
-import { AuthError } from '../utils/errors';
-import { AuthentikService } from './authentikService';
-import { DeviceService } from './deviceService';
-import { OtpRequestResult, OtpService, SmsOtpRequestResult } from './otpService';
-import { SessionService } from './sessionService';
+import { UserAuthRepository } from '../repositories';
+import { AuthError } from '../utils/errorsUtiles';
+import { AuthentikServiceUtiles } from '../utils';
+import { UserDeviceService } from './userDeviceService';
+import { OtpRequestResult, UserOtpService, SmsOtpRequestResult } from './userOtpService';
+import { SessionServiceUtiles } from '../utils';
 import { UserService } from './userService';
+import { AuthProvider, Channel, LoginType, UserGender } from '../enum';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
@@ -51,12 +48,12 @@ export interface VerifyOtpResult {
 }
 
 export class UserAuthService {
-  private otpService = new OtpService();
+  private otpService = new UserOtpService();
   private userService = new UserService();
-  private sessionService = new SessionService();
-  private deviceService = new DeviceService();
-  private authIdentityRepository = new AuthIdentityRepository();
-  private authentikService = new AuthentikService();
+  private sessionService = new SessionServiceUtiles();
+  private deviceService = new UserDeviceService();
+  private userAuthRepository = new UserAuthRepository();
+  private authentikService = new AuthentikServiceUtiles();
 
   async requestOtp(phoneRaw: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
@@ -110,7 +107,7 @@ export class UserAuthService {
       user.loginType = LoginType.PHONE;
     }
 
-    await this.authIdentityRepository.createOrUpdate(AuthProvider.PHONE, phone, {
+    await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, {
       userId: user.id,
     });
 
@@ -193,7 +190,7 @@ export class UserAuthService {
       user.loginType = loginType;
     }
 
-    await this.authIdentityRepository.createOrUpdate(authProvider, phone, {
+    await this.userAuthRepository.createOrUpdate(authProvider, phone, {
       userId: user.id,
     });
 

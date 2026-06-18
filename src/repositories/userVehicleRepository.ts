@@ -1,8 +1,8 @@
 import { Repository } from 'typeorm';
-import { AppDataSource } from '../database/config';
-import { Vehicle } from '../entities/userVehicle';
+import { AppDataSource } from '../config';
+import { Vehicle } from '../entities';
 
-export class VehicleRepository {
+export class UserVehicleRepository {
   private repo: Repository<Vehicle>;
 
   constructor() {

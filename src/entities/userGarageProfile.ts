@@ -9,7 +9,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from './user';
-import { VerificationStatus } from './userMechanicProfile';
+import { VerificationStatus } from '../enum';
 
 @Entity('garage_profiles')
 @Index(['userId'])

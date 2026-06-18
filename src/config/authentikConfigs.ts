@@ -67,7 +67,82 @@ export class AuthentikClient {
       Authorization: `Bearer ${this.config.apiToken}`,
     };
   }
-  async registerUser(
+  async registerUserByEmailProvider(
+    username: string,
+    email: string,
+    password: string,
+    firstName?: string,
+    lastName?: string,
+  ) {
+    try {
+      const name = `${firstName || ''} ${lastName || ''}`.trim();
+
+      let user;
+
+      try {
+        // Try create
+        const userRes = await this.client.post(
+          '/api/v3/core/users/',
+          {
+            username,
+            email,
+            name,
+            is_active: true,
+          },
+          { headers: this.getAuthHeader() },
+        );
+
+        user = userRes.data;
+
+        // Set password ONLY for new user
+        await this.client.post(
+          `/api/v3/core/users/${user.pk}/set_password/`,
+          { password },
+          { headers: this.getAuthHeader() },
+        );
+
+        return { success: true, user, isNew: true };
+      } catch (error: any) {
+        const parsed = parseAuthentikError(error);
+
+        // ✅ HANDLE EXISTING USER
+        if (parsed.includes('must be unique')) {
+          // 🔥 Fetch existing user instead of using null
+          const existing = await this.client.get(`/api/v3/core/users/?username=${username}`, {
+            headers: this.getAuthHeader(),
+          });
+
+          user = existing.data.results?.[0];
+
+          if (!user) {
+            return {
+              success: false,
+              error: 'User exists but cannot fetch user data',
+            };
+          }
+
+          // 🔥 Optional: auto login
+          const token = await this.getToken(username, password);
+
+          return {
+            success: true,
+            user,
+            token: token.success ? token : null,
+            isNew: false,
+          };
+        }
+
+        throw error;
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+  // login user by phone provider sms getway
+  async loginUserByPhone(
     username: string,
     email: string,
     password: string,

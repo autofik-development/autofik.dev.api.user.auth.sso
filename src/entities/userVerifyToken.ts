@@ -10,11 +10,7 @@ import {
 } from 'typeorm';
 import { User } from './user';
 import { Device } from './userDevice';
-
-export enum TokenStatus {
-  SUCCESS = 'success',
-  UNAUTH = 'unauth',
-}
+import { TokenStatus } from '../enum';
 
 @Entity('verify_token')
 @Index(['userId'])

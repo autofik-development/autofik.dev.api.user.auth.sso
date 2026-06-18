@@ -1,11 +1,12 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { PlasgateSmsClient } from '../config/smsGatewayConfig';
-import { TelegramGatewayClient } from '../config/telegramGatewayConfig';
+import { PlasgateSmsClient } from '../config';
+import { TelegramGatewayClient } from '../config';
 import { getRedisClient } from '../config/redisConfig';
-import { AppDataSource } from '../database/config';
-import { Channel, OtpVerification } from '../entities/userVerifyOtp';
-import { AuthError } from '../utils/errors';
+import { AppDataSource } from '../config';
+import { OtpVerification } from '../entities';
+import { AuthError } from '../utils/';
+import { Channel } from '../enum';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 
@@ -43,7 +44,7 @@ const VERIFICATION_ERROR_MESSAGES: Record<string, string> = {
   expired: 'OTP expired',
 };
 
-export class OtpService {
+export class UserOtpService {
   private repo: Repository<OtpVerification>;
   private gatewayClient?: TelegramGatewayClient;
   private smsClient?: PlasgateSmsClient;
@@ -158,7 +159,11 @@ export class OtpService {
     const sent = await this.getSmsClient().sendOtp(phone, code);
 
     if (!sent.success) {
-      throw new AuthError('SMS_GATEWAY_ERROR', 502, sent.error || 'Failed to send SMS verification code');
+      throw new AuthError(
+        'SMS_GATEWAY_ERROR',
+        502,
+        sent.error || 'Failed to send SMS verification code',
+      );
     }
 
     const expiresAt = new Date(Date.now() + ttl * 1000);
@@ -211,7 +216,11 @@ export class OtpService {
     const sent = await this.getSmsClient().sendOtp(phone, code);
 
     if (!sent.success) {
-      throw new AuthError('SMS_GATEWAY_ERROR', 502, sent.error || 'Failed to send SMS verification code');
+      throw new AuthError(
+        'SMS_GATEWAY_ERROR',
+        502,
+        sent.error || 'Failed to send SMS verification code',
+      );
     }
 
     const requestId = crypto.randomUUID();

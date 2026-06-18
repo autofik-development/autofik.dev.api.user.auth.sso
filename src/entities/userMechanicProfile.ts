@@ -9,12 +9,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from './user';
-
-export enum VerificationStatus {
-  PENDING = 'pending',
-  APPROVED = 'approved',
-  REJECTED = 'rejected',
-}
+import { VerificationStatus } from '../enum';
 
 @Entity('mechanic_profiles')
 @Index(['userId'])

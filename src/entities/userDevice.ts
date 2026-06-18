@@ -9,11 +9,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from './user';
-
-export enum DeviceStatus {
-  ACTIVE = 'active',
-  REVOKED = 'revoked',
-}
+import { DeviceStatus } from '../enum';
 
 @Entity('devices')
 @Index(['userId'])

@@ -50,7 +50,7 @@ export const createDataSource = (): DataSource => {
     password: dbConfig.password,
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
-    logging: process.env.NODE_ENV !== 'production',
+    logging: process.env.DB_LOGGING === 'true',
     entities: [
       User,
       UserProfile,

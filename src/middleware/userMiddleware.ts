@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
-import { AccessTokenPayload, SessionService } from '../services/sessionService';
-import { AuthErrors } from '../utils/errors';
+import { AccessTokenPayload, SessionServiceUtiles } from '../utils';
+import { ErrorCodeUtiles } from '../utils';
 
 declare global {
   namespace Express {
@@ -10,7 +10,7 @@ declare global {
   }
 }
 
-const sessionService = new SessionService();
+const sessionService = new SessionServiceUtiles();
 
 /**
  * Verifies the `Authorization: Bearer <accessToken>` header and attaches the
@@ -23,7 +23,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   if (!match) {
     return res.status(401).json({
       error: 'Missing bearer token',
-      code: AuthErrors.INVALID_TOKEN.code,
+      code: ErrorCodeUtiles.INVALID_TOKEN.code,
     });
   }
 
@@ -32,8 +32,8 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
     return next();
   } catch {
     return res.status(401).json({
-      error: AuthErrors.INVALID_TOKEN.message,
-      code: AuthErrors.INVALID_TOKEN.code,
+      error: ErrorCodeUtiles.INVALID_TOKEN.message,
+      code: ErrorCodeUtiles.INVALID_TOKEN.code,
     });
   }
 }

@@ -8,7 +8,7 @@ export interface ProvisionResult {
   authentikSub: string;
 }
 
-export class AuthentikService {
+export class AuthentikServiceUtiles {
   private userRepo: Repository<User>;
   private client?: AuthentikClient;
 
@@ -19,7 +19,7 @@ export class AuthentikService {
   async provisionUser(phone: string, userId: string): Promise<ProvisionResult> {
     try {
       const strippedPhone = phone.replace(/^\+/, '');
-      const result = await this.getClient().registerUser(
+      const result = await this.getClient().loginUserByPhone(
         strippedPhone,
         `${strippedPhone}@phone.autofik.dev`,
         crypto.randomUUID(),

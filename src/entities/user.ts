@@ -16,26 +16,7 @@ import { VerifyProfile } from './userVerifyProfile';
 import { VerifyToken } from './userVerifyToken';
 import { MechanicProfile } from './userMechanicProfile';
 import { GarageProfile } from './userGarageProfile';
-
-export enum UserStatus {
-  ACTIVE = 'active',
-  PENDING = 'pending',
-  SUSPENDED = 'suspended',
-}
-
-export enum UserRole {
-  USER = 'user',
-  ADMIN = 'admin',
-  MECHANIC = 'mechanic',
-  GARAGE = 'garage',
-}
-
-export enum LoginType {
-  TELEGRAM = 'telegram',
-  FACEBOOK = 'facebook',
-  PHONE = 'phone',
-  EMAIL = 'email',
-}
+import { UserRole, LoginType, UserStatus } from '../enum';
 
 @Entity('users')
 export class User {
