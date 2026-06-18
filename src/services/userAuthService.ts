@@ -1,15 +1,12 @@
 import crypto from 'crypto';
 import { UserAuthRepository } from '../repositories';
-import { AuthProvider } from '../entities';
-import { LoginType } from '../entities/user';
-import { Channel } from '../entities/userVerifyOtp';
-import { UserGender } from '../entities/userProfile';
 import { AuthError } from '../utils/errorsUtiles';
 import { AuthentikServiceUtiles } from '../utils';
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService, SmsOtpRequestResult } from './userOtpService';
 import { SessionServiceUtiles } from '../utils';
 import { UserService } from './userService';
+import { AuthProvider, Channel, LoginType, UserGender } from '../enum';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
