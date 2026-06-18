@@ -1,10 +1,10 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../../entities/userProfile';
-import { OtpService } from '../../services/otpService';
+import { OtpService } from '../../services/userOtpService';
 import { SessionService } from '../../services/sessionService';
 import { UserAuthService } from '../../services/userAuthService';
 import { UserService } from '../../services/userService';
-import { AuthError, AuthErrors } from '../../utils/errors';
+import { AuthError, AuthErrors } from '../../utils/errorsUtiles';
 
 const authService = new UserAuthService();
 const otpService = new OtpService();

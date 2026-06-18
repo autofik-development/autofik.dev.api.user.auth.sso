@@ -1,13 +1,13 @@
 import { Repository } from 'typeorm';
-import { AppDataSource } from '../database/config';
-import { Device, DeviceStatus } from '../entities/userDevice';
+import { AppDataSource } from '../config';
+import { Device, DeviceStatus } from '../entities';
 
 export interface DeviceInfo {
   userAgent?: string;
   ip?: string;
 }
 
-export class DeviceService {
+export class UserDeviceService {
   private repo: Repository<Device>;
 
   constructor() {

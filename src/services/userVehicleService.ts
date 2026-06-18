@@ -1,6 +1,6 @@
-import { Vehicle } from '../entities/userVehicle';
-import { VehicleRepository } from '../repositories/vehicleRepository';
-import { AuthError, AuthErrors } from '../utils/errors';
+import { Vehicle } from '../entities';
+import { UserVehicleRepository } from '../repositories';
+import { AuthError, ErrorServiceUtiles } from '../utils';
 
 const VALID_FUEL_TYPES = ['petrol', 'diesel', 'hybrid', 'electric'] as const;
 type FuelType = (typeof VALID_FUEL_TYPES)[number];
@@ -12,11 +12,11 @@ export type VehicleInput = {
   fuelType?: FuelType;
 };
 
-export class VehicleService {
-  private repo: VehicleRepository;
+export class UserVehicleService {
+  private repo: UserVehicleRepository;
 
   constructor() {
-    this.repo = new VehicleRepository();
+    this.repo = new UserVehicleRepository();
   }
 
   async listVehicles(userId: string): Promise<Vehicle[]> {
@@ -27,16 +27,16 @@ export class VehicleService {
     const vehicle = await this.repo.findById(vehicleId);
     if (!vehicle) {
       throw new AuthError(
-        AuthErrors.VEHICLE_NOT_FOUND.code,
-        AuthErrors.VEHICLE_NOT_FOUND.statusCode,
-        AuthErrors.VEHICLE_NOT_FOUND.message,
+        ErrorServiceUtiles.VEHICLE_NOT_FOUND.code,
+        ErrorServiceUtiles.VEHICLE_NOT_FOUND.statusCode,
+        ErrorServiceUtiles.VEHICLE_NOT_FOUND.message,
       );
     }
     if (vehicle.userId !== userId) {
       throw new AuthError(
-        AuthErrors.VEHICLE_FORBIDDEN.code,
-        AuthErrors.VEHICLE_FORBIDDEN.statusCode,
-        AuthErrors.VEHICLE_FORBIDDEN.message,
+        ErrorServiceUtiles.VEHICLE_FORBIDDEN.code,
+        ErrorServiceUtiles.VEHICLE_FORBIDDEN.statusCode,
+        ErrorServiceUtiles.VEHICLE_FORBIDDEN.message,
       );
     }
     return vehicle;

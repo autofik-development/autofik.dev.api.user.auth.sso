@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { AuthError } from './errors';
+import { AuthError } from './errorsUtiles';
 
 export type TelegramLoginPayload = Record<string, unknown> & {
   id?: string | number;

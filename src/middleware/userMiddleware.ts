@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { AccessTokenPayload, SessionService } from '../services/sessionService';
-import { AuthErrors } from '../utils/errors';
+import { AuthErrors } from '../utils/errorsUtiles';
 
 declare global {
   namespace Express {

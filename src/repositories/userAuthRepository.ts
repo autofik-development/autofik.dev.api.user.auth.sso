@@ -1,8 +1,8 @@
 import { Repository } from 'typeorm';
-import { AppDataSource } from '../database/config';
-import { AuthIdentity, AuthProvider } from '../entities/userAuthIdentity';
+import { AppDataSource } from '../config';
+import { AuthIdentity, AuthProvider } from '../entities';
 
-export class AuthIdentityRepository {
+export class UserAuthRepository {
   private repo: Repository<AuthIdentity>;
 
   constructor() {

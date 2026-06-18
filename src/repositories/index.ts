@@ -1,2 +1,2 @@
 export * from './userAuthRepository';
-export * from './vehicleRepository';
+export * from './userVehicleRepository';

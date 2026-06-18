@@ -24,7 +24,7 @@ export interface IssuedTokens {
   sessionId: string;
 }
 
-export class SessionService {
+export class SessionServiceUtiles {
   private repo: Repository<VerifyToken>;
 
   constructor() {
