@@ -8,12 +8,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { User } from './user';
-
-export enum UserGender {
-  MALE = 'male',
-  FEMALE = 'female',
-  OTHER = 'other',
-}
+import { UserGender } from '../enum';
 
 @Entity('user_profiles')
 export class UserProfile {

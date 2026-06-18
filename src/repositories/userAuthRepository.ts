@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
-import { AuthIdentity, AuthProvider } from '../entities';
-
+import { AuthIdentity } from '../entities';
+import { AuthProvider } from '../enum';
 export class UserAuthRepository {
   private repo: Repository<AuthIdentity>;
 

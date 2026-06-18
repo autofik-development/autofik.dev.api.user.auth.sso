@@ -10,11 +10,7 @@ import {
 } from 'typeorm';
 import { User } from './user';
 
-export enum AuthProvider {
-  TELEGRAM = 'telegram',
-  FACEBOOK = 'facebook',
-  PHONE = 'phone',
-}
+import { AuthProvider } from '../enum';
 
 @Entity('auth_identities')
 @Index(['provider', 'providerUserId'])

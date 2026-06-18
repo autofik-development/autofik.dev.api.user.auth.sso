@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
-import { LoginType, User, UserRole, UserStatus } from '../entities';
+import { User } from '../entities';
 import { UserProfile } from '../entities';
+import { LoginType, UserRole, UserStatus } from '../enum';
 
 export type UserProfileUpdate = Partial<
   Pick<UserProfile, 'username' | 'profileImage' | 'gender' | 'dob'>

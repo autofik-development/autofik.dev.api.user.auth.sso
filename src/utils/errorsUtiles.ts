@@ -9,7 +9,7 @@ export class AuthError extends Error {
   }
 }
 
-export const ErrorServiceUtiles = {
+export const ErrorCodeUtiles = {
   INVALID_CREDENTIALS: {
     code: 'INVALID_CREDENTIALS',
     statusCode: 401,

@@ -9,11 +9,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { User } from './user';
-
-export enum Channel {
-  OTP_TELEGRAM = 'otp_telegram',
-  OTP_SMS = 'otp_sms',
-}
+import { Channel } from '../enum';
 
 @Entity('verify_otp')
 @Index(['userId'])

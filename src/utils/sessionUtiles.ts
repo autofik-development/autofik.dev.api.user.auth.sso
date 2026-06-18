@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../database/config';
 import { User } from '../entities/user';
-import { TokenStatus, VerifyToken } from '../entities/userVerifyToken';
+import { VerifyToken } from '../entities';
+import { TokenStatus } from '../enum';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 const ACCESS_TOKEN_EXP = process.env.ACCESS_TOKEN_EXP || '15m';

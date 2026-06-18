@@ -1,7 +1,7 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
-import { Device, DeviceStatus } from '../entities';
-
+import { Device } from '../entities';
+import { DeviceStatus } from '../enum';
 export interface DeviceInfo {
   userAgent?: string;
   ip?: string;

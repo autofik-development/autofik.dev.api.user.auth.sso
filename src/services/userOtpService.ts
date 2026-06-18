@@ -4,8 +4,9 @@ import { PlasgateSmsClient } from '../config';
 import { TelegramGatewayClient } from '../config';
 import { getRedisClient } from '../config/redisConfig';
 import { AppDataSource } from '../config';
-import { Channel, OtpVerification } from '../entities';
+import { OtpVerification } from '../entities';
 import { AuthError } from '../utils/';
+import { Channel } from '../enum';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 
