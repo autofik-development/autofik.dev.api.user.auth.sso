@@ -13,11 +13,9 @@ const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 export interface OtpRequestResult {
   requestId: string;
   expiresAt: Date;
+  channel: 'telegram' | 'sms';
 }
 
-export interface SmsOtpRequestResult {
-  expiresAt: Date;
-}
 
 export interface OtpVerifyResult {
   verified: boolean;
@@ -61,9 +59,23 @@ export class UserOtpService {
     if (ability.success) {
       try {
         return await this.requestViaTelegram(phone, userId, ttl);
-      } catch {
-        // Telegram send failed (out of budget, rate limited, etc.) — fall back to SMS
+      } catch (err: unknown) {
+        const reason = err instanceof Error ? err.message : String(err);
+
+        const floodMatch = reason.match(/FLOOD_WAIT_(\d+)/);
+        if (floodMatch) {
+          const seconds = parseInt(floodMatch[1], 10);
+          throw new AuthError(
+            'RATE_LIMITED',
+            429,
+            `Too many OTP requests. Please wait ${seconds} second${seconds !== 1 ? 's' : ''} before trying again.`,
+          );
+        }
+
+        console.warn(`[OtpService] Telegram send failed for ${phone}, falling back to SMS: ${reason}`);
       }
+    } else {
+      console.warn(`[OtpService] checkSendAbility failed for ${phone}, falling back to SMS: ${ability.error}`);
     }
 
     return this.requestViaSms(phone, userId, ttl);
@@ -97,7 +109,9 @@ export class UserOtpService {
     }
 
     // Delete from Redis — single-use, prevents replay attacks
-    await getRedisClient().del(`otp:${requestId}`);
+    const redis = getRedisClient();
+    await redis.del(`otp:${requestId}`);
+    await redis.del(`otp_active:${data.phone}`);
 
     // Generate a new token for the profile-setup window (30 min TTL)
     const otpToken = crypto.randomUUID();
@@ -124,11 +138,31 @@ export class UserOtpService {
     await getRedisClient().del(`profile_setup:${userId}`);
   }
 
+  async resendOtpViaTelegram(phone: string, userId?: string): Promise<OtpRequestResult> {
+    return await this.requestViaTelegram(phone, userId, this.getTtlSeconds());
+  }
+
+  async resendOtpViaSms(phone: string, userId?: string): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
+  }
+
+  private async invalidateActiveOtp(phone: string): Promise<void> {
+    const redis = getRedisClient();
+    const activeRequestId = await redis.get(`otp_active:${phone}`);
+    if (activeRequestId) {
+      await redis.del(`otp:${activeRequestId}`);
+    }
+    await redis.del(`otp_active:${phone}`);
+    await redis.del(`sms_otp:${phone}`);
+  }
+
   private async requestViaTelegram(
     phone: string,
     userId: string | undefined,
     ttl: number,
   ): Promise<OtpRequestResult> {
+    await this.invalidateActiveOtp(phone);
+
     const sent = await this.getGatewayClient().sendVerificationMessage({
       phone_number: phone,
       code_length: OTP_CODE_LENGTH,
@@ -147,64 +181,15 @@ export class UserOtpService {
     const expiresAt = new Date(Date.now() + ttl * 1000);
 
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM };
-    await getRedisClient().set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
+    const redis = getRedisClient();
+    await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
+    await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { requestId, expiresAt };
+    return { requestId, expiresAt, channel: 'telegram' };
   }
 
-  // Dedicated SMS path — stores by phone, no requestId needed
-  async sendSmsOtp(phone: string, userId?: string): Promise<SmsOtpRequestResult> {
-    const ttl = this.getTtlSeconds();
-    const code = this.generateCode();
-    const sent = await this.getSmsClient().sendOtp(phone, code);
-
-    if (!sent.success) {
-      throw new AuthError(
-        'SMS_GATEWAY_ERROR',
-        502,
-        sent.error || 'Failed to send SMS verification code',
-      );
-    }
-
-    const expiresAt = new Date(Date.now() + ttl * 1000);
-    await getRedisClient().set(
-      `sms_otp:${phone}`,
-      JSON.stringify({ userId, smsCode: code }),
-      'EX',
-      ttl,
-    );
-
-    return { expiresAt };
-  }
-
-  async verifySmsOtp(phone: string, code: string): Promise<OtpVerifyResult> {
-    const raw = await getRedisClient().get(`sms_otp:${phone}`);
-    if (!raw) {
-      return { verified: false, error: 'OTP request not found or expired' };
-    }
-
-    const data: { userId?: string; smsCode: string } = JSON.parse(raw);
-
-    if (!data.smsCode || data.smsCode !== code) {
-      return { verified: false, error: 'Invalid verification code' };
-    }
-
-    // Delete from Redis — single-use, prevents replay attacks
-    await getRedisClient().del(`sms_otp:${phone}`);
-
-    const otpToken = crypto.randomUUID();
-    const otpTokenExp = new Date(Date.now() + OTP_TOKEN_TTL_MS);
-
-    const record = this.repo.create({
-      userId: data.userId,
-      channel: Channel.OTP_SMS,
-      verified: true,
-      otpToken,
-      otpTokenExp,
-    });
-    await this.repo.save(record);
-
-    return { verified: true, otpToken, channel: Channel.OTP_SMS };
+  async sendSmsOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
   }
 
   private async requestViaSms(
@@ -212,6 +197,8 @@ export class UserOtpService {
     userId: string | undefined,
     ttl: number,
   ): Promise<OtpRequestResult> {
+    await this.invalidateActiveOtp(phone);
+
     const code = this.generateCode();
     const sent = await this.getSmsClient().sendOtp(phone, code);
 
@@ -227,9 +214,11 @@ export class UserOtpService {
     const expiresAt = new Date(Date.now() + ttl * 1000);
 
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_SMS, smsCode: code };
-    await getRedisClient().set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
+    const redis = getRedisClient();
+    await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
+    await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { requestId, expiresAt };
+    return { requestId, expiresAt, channel: 'sms' };
   }
 
   private generateCode(): string {
@@ -245,7 +234,8 @@ export class UserOtpService {
       if (!apiToken) {
         throw new Error('Missing required environment variable: TELEGRAM_GATEWAY_TOKEN');
       }
-      this.gatewayClient = new TelegramGatewayClient({ apiToken });
+      const test = process.env.TELEGRAM_GATEWAY_TEST === 'true';
+      this.gatewayClient = new TelegramGatewayClient({ apiToken, test });
     }
     return this.gatewayClient;
   }

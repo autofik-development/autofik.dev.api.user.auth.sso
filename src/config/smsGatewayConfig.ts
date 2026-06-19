@@ -43,6 +43,11 @@ export class PlasgateSmsClient {
     return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
   }
 
+  async send(phone: string, content: string): Promise<SmsGatewayResult<SmsRequestStatus>> {
+    const to = phone.startsWith('+') ? phone.slice(1) : phone;
+    return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
+  }
+
   private async call<T>(
     endpoint: string,
     body: Record<string, unknown>,
@@ -53,6 +58,7 @@ export class PlasgateSmsClient {
       });
       return { success: true, result: res.data };
     } catch (error: any) {
+      console.error('[Plasgate]', error?.response?.status, JSON.stringify(error?.response?.data));
       const message =
         error?.response?.data?.message ||
         error?.response?.data?.error ||

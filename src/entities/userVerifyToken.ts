@@ -35,7 +35,7 @@ export class VerifyToken {
   @Column({ type: 'enum', enum: TokenStatus, default: TokenStatus.UNAUTH })
   status!: TokenStatus;
 
-  @Column({ type: 'text', name: 'refresh_token', nullable: true })
+  @Column({ type: 'varchar', length: 255, name: 'refresh_token', nullable: true })
   refreshToken?: string;
 
   @CreateDateColumn({ name: 'created_at' })

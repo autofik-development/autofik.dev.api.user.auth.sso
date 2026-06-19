@@ -3,10 +3,10 @@ import { UserAuthRepository } from '../repositories';
 import { AuthError } from '../utils/errorsUtiles';
 import { AuthentikServiceUtiles } from '../utils';
 import { UserDeviceService } from './userDeviceService';
-import { OtpRequestResult, UserOtpService, SmsOtpRequestResult } from './userOtpService';
+import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { SessionServiceUtiles } from '../utils';
 import { UserService } from './userService';
-import { AuthProvider, Channel, LoginType, UserGender } from '../enum';
+import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enum';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
@@ -22,12 +22,14 @@ export interface VerifyOtpParams {
 export interface VerifySmsOtpParams {
   phone: string;
   code: string;
+  requestId: string;
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
 }
 
 export interface VerifyOtpResult {
+  state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
   authentikSub: string;
   user: {
@@ -41,9 +43,7 @@ export interface VerifyOtpResult {
     };
   };
   accessToken: string;
-  refreshToken: string;
   accessTokenExpiresAt: Date;
-  refreshTokenExpiresAt: Date;
   sessionId: string;
 }
 
@@ -68,7 +68,7 @@ export class UserAuthService {
     return await this.otpService.requestOtp(phone, existingUser?.id);
   }
 
-  async requestSmsOtp(phoneRaw: string): Promise<SmsOtpRequestResult> {
+  async requestSmsOtp(phoneRaw: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -91,75 +91,14 @@ export class UserAuthService {
       );
     }
 
-    const verification = await this.otpService.verifySmsOtp(phone, params.code);
+    const verification = await this.otpService.verifyOtp(params.requestId, params.code);
     if (!verification.verified) {
       throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
     }
 
-    let user = await this.userService.findByPhone(phone);
-    let isNewUser = false;
-
-    if (!user) {
-      user = await this.userService.createWithPhone(phone, LoginType.PHONE);
-      isNewUser = true;
-    } else if (user.loginType !== LoginType.PHONE) {
-      await this.userService.updateLoginType(user.id, LoginType.PHONE);
-      user.loginType = LoginType.PHONE;
-    }
-
-    await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, {
-      userId: user.id,
-    });
-
-    await this.otpService.linkToUser(verification.otpToken!, user.id);
-
-    let authentikSub = user.authentikUserId || '';
-    if (!user.authentikUserId) {
-      const provisioned = await this.authentikService.provisionUser(phone, user.id);
-      authentikSub = provisioned.authentikSub;
-      if (!authentikSub) {
-        console.error(
-          `[UserAuthService] Authentik provisioning returned empty sub for userId=${user.id}. ` +
-            'Check AUTHENTIK_URL, AUTHENTIK_API_TOKEN env vars and Authentik service availability.',
-        );
-      }
-    }
-
-    const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
-    const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
-      userAgent: params.userAgent,
-      ip: params.ipAddress,
-    });
-
-    const tokens = await this.sessionService.issueTokens(user, device.id, {
-      profileVerify: Boolean(user.profile?.username),
-    });
-
-    await this.userService.updateLastLogin(user.id);
-
-    return {
-      isNewUser,
-      authentikSub,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        profile: user.profile
-          ? {
-              username: user.profile.username,
-              profileImage: user.profile.profileImage,
-              gender: user.profile.gender,
-              dob: user.profile.dob,
-            }
-          : undefined,
-      },
-      ...tokens,
-    };
+    return await this.finalizeLogin(phone, LoginType.PHONE, AuthProvider.PHONE, verification.otpToken!, params);
   }
 
-  /**
-   * Verify a Telegram Gateway OTP and log the user in, provisioning a new
-   * user/device/session as needed.
-   */
   async verifyOtp(params: VerifyOtpParams): Promise<VerifyOtpResult> {
     const phone = this.normalizePhone(params.phone);
     if (!phone) {
@@ -179,8 +118,68 @@ export class UserAuthService {
     const loginType = isSms ? LoginType.PHONE : LoginType.TELEGRAM;
     const authProvider = isSms ? AuthProvider.PHONE : AuthProvider.TELEGRAM;
 
+    return await this.finalizeLogin(phone, loginType, authProvider, verification.otpToken!, params);
+  }
+
+  async resendOtpViaTelegram(phoneRaw: string): Promise<OtpRequestResult> {
+    const phone = this.normalizePhone(phoneRaw);
+    if (!phone) {
+      throw new AuthError(
+        'INVALID_PHONE',
+        400,
+        'A valid phone number in E.164 format (e.g. +628123456789) is required',
+      );
+    }
+    const existingUser = await this.userService.findByPhone(phone);
+    return await this.otpService.resendOtpViaTelegram(phone, existingUser?.id);
+  }
+
+  async resendOtpViaSms(phoneRaw: string): Promise<OtpRequestResult> {
+    const phone = this.normalizePhone(phoneRaw);
+    if (!phone) {
+      throw new AuthError(
+        'INVALID_PHONE',
+        400,
+        'A valid phone number in E.164 format (e.g. +628123456789) is required',
+      );
+    }
+    const existingUser = await this.userService.findByPhone(phone);
+    return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
+  }
+
+  async refreshSession(sessionId: string): Promise<{ state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
+    const record = await this.sessionService.findById(sessionId);
+    if (!record || !record.user || !record.refreshToken) {
+      throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
+    }
+
+    const phone = record.user.phoneNumber;
+    if (!phone) {
+      throw new AuthError('INVALID_SESSION', 401, 'Session has no associated phone');
+    }
+
+    const { accessToken } = await this.authentikService.refreshAccessToken(record.refreshToken, phone);
+
+    return {
+      state: 'refresh',
+      accessToken,
+      accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
+    };
+  }
+
+  private async finalizeLogin(
+    phone: string,
+    loginType: LoginType,
+    authProvider: AuthProvider,
+    otpToken: string,
+    params: { clientDeviceId?: string; ipAddress?: string; userAgent?: string },
+  ): Promise<VerifyOtpResult> {
     let user = await this.userService.findByPhone(phone);
     let isNewUser = false;
+
+    if (user?.userStatus === UserStatus.SUSPENDED) {
+      throw new AuthError('ACCOUNT_DISABLED', 403, 'This account has been suspended');
+    }
 
     if (!user) {
       user = await this.userService.createWithPhone(phone, loginType);
@@ -190,23 +189,15 @@ export class UserAuthService {
       user.loginType = loginType;
     }
 
-    await this.userAuthRepository.createOrUpdate(authProvider, phone, {
-      userId: user.id,
-    });
+    await this.userAuthRepository.createOrUpdate(authProvider, phone, { userId: user.id });
+    await this.otpService.linkToUser(otpToken, user.id);
 
-    await this.otpService.linkToUser(verification.otpToken!, user.id);
-
-    let authentikSub = user.authentikUserId || '';
-    if (!user.authentikUserId) {
-      const provisioned = await this.authentikService.provisionUser(phone, user.id);
-      authentikSub = provisioned.authentikSub;
-      if (!authentikSub) {
-        console.error(
-          `[UserAuthService] Authentik provisioning returned empty sub for userId=${user.id}. ` +
-            'Check AUTHENTIK_URL, AUTHENTIK_API_TOKEN env vars and Authentik service availability.',
-        );
-      }
-    }
+    const profileVerified = Boolean(user.profile?.username);
+    const state: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileVerified
+        ? 'resume_onboarding'
+        : 'login';
 
     const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
     const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
@@ -214,13 +205,38 @@ export class UserAuthService {
       ip: params.ipAddress,
     });
 
-    const tokens = await this.sessionService.issueTokens(user, device.id, {
-      profileVerify: Boolean(user.profile?.username),
+    let authentikSub = user.authentikUserId || '';
+    let appPasswordIdentifier = '';
+    let appPasswordKey = '';
+
+    if (!user.authentikUserId) {
+      const provisioned = await this.authentikService.provisionUser(phone, user.id, device.id);
+      authentikSub = provisioned.authentikSub;
+      appPasswordIdentifier = provisioned.appPasswordIdentifier;
+      appPasswordKey = provisioned.appPasswordKey;
+    } else {
+      const appPassword = await this.authentikService.getOrCreateAppPassword(authentikSub, device.id);
+      appPasswordIdentifier = appPassword.identifier;
+      appPasswordKey = appPassword.key;
+    }
+
+    let accessToken = '';
+    let accessTokenExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+    if (appPasswordKey) {
+      const minted = await this.authentikService.mintToken(phone, appPasswordKey);
+      accessToken = minted.accessToken;
+      accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+    }
+
+    const tokens = await this.sessionService.issueTokens(user, device.id, accessToken, appPasswordIdentifier, {
+      profileVerify: profileVerified,
     });
 
     await this.userService.updateLastLogin(user.id);
 
     return {
+      state,
       isNewUser,
       authentikSub,
       user: {
@@ -239,7 +255,6 @@ export class UserAuthService {
     };
   }
 
-  /** Normalizes to E.164 (e.g. +628123456789), or '' if invalid. */
   private normalizePhone(phone: string): string {
     const trimmed = (phone || '').trim();
     return E164_PATTERN.test(trimmed) ? trimmed : '';

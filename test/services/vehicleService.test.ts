@@ -5,17 +5,17 @@ const hoisted = vi.hoisted(() => ({
     find: vi.fn(async (): Promise<unknown[]> => []),
     findOne: vi.fn(async (): Promise<unknown> => null),
     create: vi.fn((x: unknown) => x),
-    save: vi.fn(async (x: unknown) => ({ id: 'vehicle-1', ...( x as Record<string, unknown>) })),
+    save: vi.fn(async (x: unknown) => ({ id: 'vehicle-1', ...(x as Record<string, unknown>) })),
     update: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
   },
 }));
 
-vi.mock('../../src/database/config', () => ({
+vi.mock('../../src/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
-import { VehicleService } from '../../src/services/vehicleService';
+import { UserVehicleService } from '../../src/services/userVehicleService';
 
 const USER_ID = 'user-abc';
 const OTHER_USER_ID = 'user-xyz';
@@ -32,12 +32,12 @@ const mockVehicle = {
   updatedAt: new Date(),
 };
 
-describe('VehicleService', () => {
-  let service: VehicleService;
+describe('UserVehicleService', () => {
+  let service: UserVehicleService;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    service = new VehicleService();
+    service = new UserVehicleService();
   });
 
   describe('listVehicles', () => {
@@ -94,13 +94,18 @@ describe('VehicleService', () => {
 
   describe('createVehicle', () => {
     it('creates a vehicle with the correct userId and all provided fields', async () => {
-      hoisted.mockRepo.save.mockResolvedValue({ id: 'new-vehicle', userId: USER_ID, carBrand: 'Honda', fuelType: 'hybrid' });
+      hoisted.mockRepo.save.mockResolvedValue({
+        id: 'new-vehicle',
+        userId: USER_ID,
+        carBrand: 'Honda',
+        fuelType: 'hybrid',
+      });
 
       const result = await service.createVehicle(USER_ID, {
         carBrand: 'Honda',
         carModel: 'Accord',
         carModelYear: '2023',
-        fuelType: 'hybrid',
+        fuelType: 'hybrid' as any,
       });
 
       expect(hoisted.mockRepo.create).toHaveBeenCalledWith(
@@ -110,7 +115,7 @@ describe('VehicleService', () => {
       expect(result.userId).toBe(USER_ID);
     });
 
-    it('creates a vehicle with no optional fields (all undefined)', async () => {
+    it('creates a vehicle with no optional fields', async () => {
       hoisted.mockRepo.save.mockResolvedValue({ id: 'bare-vehicle', userId: USER_ID });
 
       await service.createVehicle(USER_ID, {});
@@ -125,10 +130,12 @@ describe('VehicleService', () => {
     it('updates the vehicle and returns the refreshed record', async () => {
       const updated = { ...mockVehicle, carModelYear: '2024' };
       hoisted.mockRepo.findOne
-        .mockResolvedValueOnce(mockVehicle)  // ownership check
-        .mockResolvedValueOnce(updated);      // fetch after update
+        .mockResolvedValueOnce(mockVehicle)
+        .mockResolvedValueOnce(updated);
 
-      const result = await service.updateVehicle(VEHICLE_ID, USER_ID, { carModelYear: '2024' });
+      const result = await service.updateVehicle(VEHICLE_ID, USER_ID, {
+        carModelYear: '2024',
+      });
 
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith(VEHICLE_ID, { carModelYear: '2024' });
       expect(result.carModelYear).toBe('2024');
@@ -144,7 +151,7 @@ describe('VehicleService', () => {
       expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
     });
 
-    it('throws VEHICLE_FORBIDDEN when updating another user\'s vehicle', async () => {
+    it("throws VEHICLE_FORBIDDEN when updating another user's vehicle", async () => {
       hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, userId: OTHER_USER_ID });
 
       await expect(
@@ -175,7 +182,7 @@ describe('VehicleService', () => {
       expect(hoisted.mockRepo.delete).not.toHaveBeenCalled();
     });
 
-    it('throws VEHICLE_FORBIDDEN when deleting another user\'s vehicle', async () => {
+    it("throws VEHICLE_FORBIDDEN when deleting another user's vehicle", async () => {
       hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, userId: OTHER_USER_ID });
 
       await expect(service.deleteVehicle(VEHICLE_ID, USER_ID)).rejects.toMatchObject({

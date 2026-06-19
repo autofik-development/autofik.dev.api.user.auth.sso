@@ -1,9 +1,7 @@
 import { Vehicle } from '../entities';
+import { FuelType } from '../enum';
 import { UserVehicleRepository } from '../repositories';
 import { AuthError, ErrorCodeUtiles } from '../utils';
-
-const VALID_FUEL_TYPES = ['petrol', 'diesel', 'hybrid', 'electric'] as const;
-type FuelType = (typeof VALID_FUEL_TYPES)[number];
 
 export type VehicleInput = {
   carBrand?: string;

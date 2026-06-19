@@ -1,3 +1,4 @@
 import userRouter from './user';
+import webhookRouter from './webhooks';
 
-export { userRouter };
+export { userRouter, webhookRouter };

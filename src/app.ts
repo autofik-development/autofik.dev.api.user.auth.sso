@@ -1,9 +1,20 @@
+import 'reflect-metadata';
 import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { userRouter } from './routers';
+import { userRouter, webhookRouter } from './routers';
 import { AppDataSource } from './database/config';
 dotenv.config();
+
+process.on('uncaughtException', (err) => {
+  console.error('[FATAL] Uncaught Exception:', err);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[FATAL] Unhandled Rejection:', reason);
+  process.exit(1);
+});
 
 const PORT = process.env.PORT || 4000;
 
@@ -42,6 +53,7 @@ async function startServer() {
     requireEnvVar('AUTHENTIK_API_TOKEN');
 
     app.use('/api/user', userRouter);
+    app.use('/webhook', webhookRouter);
     // Health check endpoint
     app.get('/health', (req, res) => {
       res.json({
