@@ -46,6 +46,11 @@ async function startServer() {
     requireEnvVar('AUTHENTIK_CLIENT_SECRET');
     requireEnvVar('AUTHENTIK_REDIRECT_URI');
     requireEnvVar('AUTHENTIK_API_TOKEN');
+    requireEnvVar('S3_ENDPOINT');
+    requireEnvVar('S3_REGION');
+    requireEnvVar('S3_ACCESS_KEY_ID');
+    requireEnvVar('S3_SECRET_ACCESS_KEY');
+    requireEnvVar('S3_BUCKET_NAME');
 
     // Middleware
     const allowedOrigins = (process.env.CORS_ORIGIN || '')
@@ -54,6 +59,7 @@ async function startServer() {
       .filter(Boolean);
     app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
     app.use(express.json());
+    app.use(express.urlencoded({ extended: true }));
 
     app.use('/api/user', userRouter);
     app.use('/webhook', webhookRouter);

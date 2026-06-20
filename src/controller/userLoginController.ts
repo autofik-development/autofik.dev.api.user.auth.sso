@@ -219,10 +219,7 @@ export class UserLoginController {
     }
   }
 
-  /**
-   * Update profile
-   */
-  async updateProfile(req: Request, res: Response) {
+   async updateProfile(req: Request, res: Response) {
     try {
       const auth = req.auth;
 
@@ -232,16 +229,37 @@ export class UserLoginController {
         });
       }
 
-      const { username, profileImage, gender, dob, role } = req.body || {};
+      const { username, gender, dob, role, profileImage } = req.body || {};
+      const uploadedFile = req.file;
 
       const genderValue =
         typeof gender === 'string' && Object.values(UserGender).includes(gender as UserGender)
           ? (gender as UserGender)
           : undefined;
 
+      let finalProfileImage = profileImage !== undefined && profileImage !== null && profileImage !== ''
+        ? String(profileImage)
+        : undefined;
+
+      if (uploadedFile) {
+        try {
+          finalProfileImage = await this.userService.uploadProfileImage(
+            auth.sub,
+            uploadedFile.buffer,
+            uploadedFile.mimetype,
+            uploadedFile.originalname,
+          );
+        } catch (uploadErr) {
+          console.error('[updateProfile] Minio upload failed:', uploadErr);
+          return res.status(500).json({
+            error: uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+          });
+        }
+      }
+
       const profile = await this.userService.updateProfile(auth.sub, {
         username: username ? String(username) : undefined,
-        profileImage: profileImage ? String(profileImage) : undefined,
+        profileImage: finalProfileImage,
         gender: genderValue,
         dob: dob ? new Date(dob) : undefined,
       });
@@ -256,10 +274,11 @@ export class UserLoginController {
           .catch(() => {});
       }
 
-      await this.otpService.clearSetupToken(auth.sub);
-      await this.sessionService.setProfileVerified(auth.sessionId);
+      const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
 
-      // Mint a fresh 30-min access token and promote sessionId to refreshToken
+      await this.otpService.clearSetupToken(auth.sub);
+      await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+
       let accessToken: string | undefined;
       let accessTokenExpiresAt: Date | undefined;
       const session = await this.sessionService.findById(auth.sessionId);
@@ -272,7 +291,6 @@ export class UserLoginController {
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
         } catch {
-          // non-fatal — client can still use /token/refresh with refreshToken
         }
       }
 

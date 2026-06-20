@@ -60,6 +60,10 @@ export class SessionServiceUtiles {
     await this.repo.update(sessionId, { profileVerify: true });
   }
 
+  async updateProfileVerify(sessionId: string, profileVerify: boolean): Promise<void> {
+    await this.repo.update(sessionId, { profileVerify });
+  }
+
   async revoke(sessionId: string): Promise<void> {
     await this.repo.update(sessionId, { status: TokenStatus.UNAUTH });
   }

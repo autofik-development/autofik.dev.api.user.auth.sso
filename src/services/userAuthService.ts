@@ -202,7 +202,7 @@ export class UserAuthService {
     await this.userAuthRepository.createOrUpdate(authProvider, phone, { userId: user.id });
     await this.otpService.linkToUser(otpToken, user.id);
 
-    const profileVerified = Boolean(user.profile?.username);
+    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
     const state: VerifyOtpResult['state'] = isNewUser
       ? 'register'
       : !profileVerified
