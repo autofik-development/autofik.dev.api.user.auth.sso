@@ -48,11 +48,12 @@ export class AuthentikClient {
       },
     });
 
-    // ✅ Add interceptor for debugging
     this.client.interceptors.response.use(
       (res) => res,
       (err) => {
-        console.error('Authentik API Error:', parseAuthentikError(err));
+        if (err.response?.status !== 404) {
+          console.error('Authentik API Error:', parseAuthentikError(err));
+        }
         return Promise.reject(err);
       },
     );
@@ -121,13 +122,9 @@ export class AuthentikClient {
             };
           }
 
-          // 🔥 Optional: auto login
-          const token = await this.getToken(username, password);
-
           return {
             success: true,
             user,
-            token: token.success ? token : null,
             isNew: false,
           };
         }
@@ -196,13 +193,9 @@ export class AuthentikClient {
             };
           }
 
-          // 🔥 Optional: auto login
-          const token = await this.getToken(username, password);
-
           return {
             success: true,
             user,
-            token: token.success ? token : null,
             isNew: false,
           };
         }
@@ -282,12 +275,14 @@ export class AuthentikClient {
     }
   }
 
-  async mintToken(username: string, appPasswordKey: string): Promise<{ accessToken: string; expiresIn: number }> {
+  async mintToken(
+    username: string,
+    appPasswordKey: string,
+  ): Promise<{ accessToken: string; expiresIn: number }> {
     try {
-      const slug = process.env.AUTHENTIK_APP_SLUG || 'autofik';
       const scope = process.env.AUTHENTIK_SCOPE || 'openid profile';
       const response = await this.client.post(
-        `/application/o/${slug}/token/`,
+        '/application/o/token/',
         qs.stringify({
           grant_type: 'password',
           username,
@@ -366,6 +361,7 @@ export class AuthentikClient {
             identifier,
             intent: 'app_password',
             user: userPk,
+            expiring: false,
           },
           { headers: this.getAuthHeader() },
         );

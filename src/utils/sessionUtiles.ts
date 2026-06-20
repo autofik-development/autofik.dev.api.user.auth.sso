@@ -27,9 +27,9 @@ export class SessionServiceUtiles {
   async issueTokens(
     user: User,
     deviceId: string,
-    authentikAccessToken: string,
     appPasswordIdentifier: string,
-    opts?: { profileVerify?: boolean },
+    authentikToken: string,
+    opts?: { profileVerify?: boolean; expiresIn?: number },
   ): Promise<IssuedTokens> {
     let record = await this.repo.findOne({ where: { userId: user.id, deviceId } });
     if (!record) {
@@ -43,11 +43,10 @@ export class SessionServiceUtiles {
 
     const saved = await this.repo.save(record);
 
-    return {
-      accessToken: authentikAccessToken,
-      accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
-      sessionId: saved.id,
-    };
+    const expiresInSeconds = opts?.expiresIn ?? 30 * 60;
+    const accessTokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+
+    return { accessToken: authentikToken, accessTokenExpiresAt, sessionId: saved.id };
   }
 
   async findById(sessionId: string): Promise<VerifyToken | null> {

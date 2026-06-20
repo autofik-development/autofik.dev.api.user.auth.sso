@@ -67,7 +67,6 @@ export class UserLoginController {
       }
 
       const result = await this.authService.requestOtp(String(phone));
-      console.log(result);
       return res.json(result);
     } catch (err) {
       return this.handleError(res, err);
@@ -260,12 +259,31 @@ export class UserLoginController {
       await this.otpService.clearSetupToken(auth.sub);
       await this.sessionService.setProfileVerified(auth.sessionId);
 
+      // Mint a fresh 30-min access token and promote sessionId to refreshToken
+      let accessToken: string | undefined;
+      let accessTokenExpiresAt: Date | undefined;
+      const session = await this.sessionService.findById(auth.sessionId);
+      if (session?.refreshToken && user?.phoneNumber) {
+        try {
+          const minted = await this.authentikService.refreshAccessToken(
+            session.refreshToken,
+            user.phoneNumber,
+          );
+          accessToken = minted.accessToken;
+          accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+        } catch {
+          // non-fatal — client can still use /token/refresh with refreshToken
+        }
+      }
+
       return res.json({
         user: {
           id: user?.id,
           phoneNumber: user?.phoneNumber,
           profile,
         },
+        ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
+        refreshToken: auth.sessionId,
       });
     } catch (err) {
       return this.handleError(res, err);

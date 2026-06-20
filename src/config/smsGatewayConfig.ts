@@ -7,9 +7,7 @@ export interface PlasgateSmsConfig {
   baseUrl?: string;
 }
 
-export type SmsGatewayResult<T> =
-  | { success: true; result: T }
-  | { success: false; error: string };
+export type SmsGatewayResult<T> = { success: true; result: T } | { success: false; error: string };
 
 export interface SmsRequestStatus {
   to: string;

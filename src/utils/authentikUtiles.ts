@@ -39,7 +39,9 @@ export class AuthentikServiceUtiles {
 
       const appPassword = await this.getClient().createAppPassword(pk, deviceId);
       if (!appPassword.success || !appPassword.identifier || !appPassword.key) {
-        console.warn(`[AuthentikService] createAppPassword failed for userId=${userId}: ${appPassword.success ? 'missing fields' : appPassword.error}`);
+        console.warn(
+          `[AuthentikService] createAppPassword failed for userId=${userId}: ${appPassword.success ? 'missing fields' : appPassword.error}`,
+        );
         return { authentikSub: pk, appPasswordIdentifier: '', appPasswordKey: '' };
       }
 
@@ -55,7 +57,10 @@ export class AuthentikServiceUtiles {
     }
   }
 
-  async getOrCreateAppPassword(authentikPk: string, deviceId: string): Promise<{ identifier: string; key: string }> {
+  async getOrCreateAppPassword(
+    authentikPk: string,
+    deviceId: string,
+  ): Promise<{ identifier: string; key: string }> {
     const identifier = `tg-${authentikPk}-${deviceId}`;
     const existing = await this.getClient().getAppPasswordKey(identifier);
     if (existing.success && existing.key) {
@@ -85,7 +90,10 @@ export class AuthentikServiceUtiles {
     await this.getClient().deleteAppPassword(identifier);
   }
 
-  async refreshAccessToken(identifier: string, phone: string): Promise<{ accessToken: string; expiresIn: number }> {
+  async refreshAccessToken(
+    identifier: string,
+    phone: string,
+  ): Promise<{ accessToken: string; expiresIn: number }> {
     const result = await this.getClient().getAppPasswordKey(identifier);
     if (!result.success || !result.key) {
       throw new Error(`Failed to retrieve app password key for identifier: ${identifier}`);

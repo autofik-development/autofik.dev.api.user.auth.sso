@@ -44,7 +44,7 @@ export interface VerifyOtpResult {
   };
   accessToken: string;
   accessTokenExpiresAt: Date;
-  sessionId: string;
+  refreshToken: string;
 }
 
 export class UserAuthService {
@@ -96,7 +96,13 @@ export class UserAuthService {
       throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
     }
 
-    return await this.finalizeLogin(phone, LoginType.PHONE, AuthProvider.PHONE, verification.otpToken!, params);
+    return await this.finalizeLogin(
+      phone,
+      LoginType.PHONE,
+      AuthProvider.PHONE,
+      verification.otpToken!,
+      params,
+    );
   }
 
   async verifyOtp(params: VerifyOtpParams): Promise<VerifyOtpResult> {
@@ -147,7 +153,9 @@ export class UserAuthService {
     return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
   }
 
-  async refreshSession(sessionId: string): Promise<{ state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
+  async refreshSession(
+    sessionId: string,
+  ): Promise<{ state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
     const record = await this.sessionService.findById(sessionId);
     if (!record || !record.user || !record.refreshToken) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
@@ -158,13 +166,15 @@ export class UserAuthService {
       throw new AuthError('INVALID_SESSION', 401, 'Session has no associated phone');
     }
 
-    const { accessToken } = await this.authentikService.refreshAccessToken(record.refreshToken, phone);
+    let minted: { accessToken: string; expiresIn: number };
+    try {
+      minted = await this.authentikService.refreshAccessToken(record.refreshToken, phone);
+    } catch {
+      throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to refresh with identity provider');
+    }
 
-    return {
-      state: 'refresh',
-      accessToken,
-      accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
-    };
+    const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+    return { state: 'refresh', accessToken: minted.accessToken, accessTokenExpiresAt };
   }
 
   private async finalizeLogin(
@@ -215,23 +225,32 @@ export class UserAuthService {
       appPasswordIdentifier = provisioned.appPasswordIdentifier;
       appPasswordKey = provisioned.appPasswordKey;
     } else {
-      const appPassword = await this.authentikService.getOrCreateAppPassword(authentikSub, device.id);
+      const appPassword = await this.authentikService.getOrCreateAppPassword(
+        authentikSub,
+        device.id,
+      );
       appPasswordIdentifier = appPassword.identifier;
       appPasswordKey = appPassword.key;
     }
 
-    let accessToken = '';
-    let accessTokenExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
-
-    if (appPasswordKey) {
-      const minted = await this.authentikService.mintToken(phone, appPasswordKey);
-      accessToken = minted.accessToken;
-      accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+    if (!appPasswordKey || !appPasswordIdentifier) {
+      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user authentication');
     }
 
-    const tokens = await this.sessionService.issueTokens(user, device.id, accessToken, appPasswordIdentifier, {
-      profileVerify: profileVerified,
-    });
+    let minted: { accessToken: string; expiresIn: number };
+    try {
+      minted = await this.authentikService.mintToken(phone, appPasswordKey);
+    } catch {
+      throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to authenticate with identity provider');
+    }
+
+    const tokens = await this.sessionService.issueTokens(
+      user,
+      device.id,
+      appPasswordIdentifier,
+      minted.accessToken,
+      { profileVerify: profileVerified, expiresIn: minted.expiresIn },
+    );
 
     await this.userService.updateLastLogin(user.id);
 
@@ -251,7 +270,9 @@ export class UserAuthService {
             }
           : undefined,
       },
-      ...tokens,
+      accessToken: tokens.accessToken,
+      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+      refreshToken: tokens.sessionId,
     };
   }
 

@@ -1,9 +1,10 @@
 import express from 'express';
-import { UserLoginController } from '../controller';
+import { UserLoginController, UserVehicleController } from '../controller';
 import { requireAuth } from '../middleware/userMiddleware';
 
 const router = express.Router();
 const controller = new UserLoginController();
+const vehicleController = new UserVehicleController();
 
 router.post('/otp/request', controller.requestTelegramOtp);
 router.post('/otp/verify', controller.verifyTelegramOtp);
@@ -14,5 +15,11 @@ router.post('/otp/resend/sms', controller.resendSmsOtp);
 router.post('/token/refresh', controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
 router.post('/profile', requireAuth, controller.updateProfile);
+
+router.get('/vehicles', requireAuth, vehicleController.listVehicles);
+router.post('/vehicles', requireAuth, vehicleController.createVehicle);
+router.get('/vehicles/:id', requireAuth, vehicleController.getVehicle);
+router.put('/vehicles/:id', requireAuth, vehicleController.updateVehicle);
+router.delete('/vehicles/:id', requireAuth, vehicleController.deleteVehicle);
 
 export default router;
