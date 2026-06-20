@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -41,7 +41,7 @@ const UNEXPECTED_ERROR = 'UNEXPECTED_MULTER_ERROR';
 export function handleUploadError(err: Error, _req: Request, res: Response, _next: NextFunction): void {
   const code = (err as multer.MulterError).code || 'UNEXPECTED_MULTER_ERROR';
 
-  if (code === 'LIMIT_FILE_SIZE') {
+  if (code === LIMIT_ERROR) {
     const sizeMB = (MAX_FILE_SIZE / (1024 * 1024)).toFixed(1);
     res.status(400).json({
       error: `Image too large. Maximum size is ${sizeMB}MB.`,
