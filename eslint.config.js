@@ -1,6 +1,10 @@
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import prettierPlugin from 'eslint-plugin-prettier';
+import { fileURLToPath } from 'url';
+import { dirname } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default [
   {
@@ -14,7 +18,7 @@ export default [
         ecmaVersion: 2020,
         sourceType: 'module',
         project: './tsconfig.eslint.json',
-        tsconfigRootDir: __dirname
+        tsconfigRootDir: __dirname,
       },
     },
     plugins: {

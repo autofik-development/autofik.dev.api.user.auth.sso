@@ -33,7 +33,7 @@ export class Device {
   @Column({ type: 'enum', enum: DeviceStatus, default: DeviceStatus.ACTIVE })
   status!: DeviceStatus;
 
-  @Column({ type: 'timestamp', name: 'last_seen', nullable: true })
+  @Column({ type: 'timestamptz', name: 'last_seen', nullable: true })
   lastSeen?: Date;
 
   @CreateDateColumn({ name: 'created_at' })

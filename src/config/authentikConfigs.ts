@@ -48,11 +48,12 @@ export class AuthentikClient {
       },
     });
 
-    // ✅ Add interceptor for debugging
     this.client.interceptors.response.use(
       (res) => res,
       (err) => {
-        console.error('Authentik API Error:', parseAuthentikError(err));
+        if (err.response?.status !== 404) {
+          console.error('Authentik API Error:', parseAuthentikError(err));
+        }
         return Promise.reject(err);
       },
     );
@@ -121,13 +122,9 @@ export class AuthentikClient {
             };
           }
 
-          // 🔥 Optional: auto login
-          const token = await this.getToken(username, password);
-
           return {
             success: true,
             user,
-            token: token.success ? token : null,
             isNew: false,
           };
         }
@@ -196,13 +193,9 @@ export class AuthentikClient {
             };
           }
 
-          // 🔥 Optional: auto login
-          const token = await this.getToken(username, password);
-
           return {
             success: true,
             user,
-            token: token.success ? token : null,
             isNew: false,
           };
         }
@@ -281,6 +274,37 @@ export class AuthentikClient {
       };
     }
   }
+
+  async mintToken(
+    username: string,
+    appPasswordKey: string,
+  ): Promise<{ accessToken: string; expiresIn: number }> {
+    try {
+      const scope = process.env.AUTHENTIK_SCOPE || 'openid profile';
+      const response = await this.client.post(
+        '/application/o/token/',
+        qs.stringify({
+          grant_type: 'password',
+          username,
+          password: appPasswordKey,
+          client_id: this.config.clientId,
+          client_secret: this.config.clientSecret,
+          scope,
+        }),
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        },
+      );
+
+      return {
+        accessToken: response.data.access_token,
+        expiresIn: response.data.expires_in,
+      };
+    } catch (error: any) {
+      throw new Error(`Failed to mint token: ${parseAuthentikError(error)}`);
+    }
+  }
+
   async getUserInfo(accessToken: string) {
     try {
       const res = await this.client.get('/application/o/userinfo/', {
@@ -320,6 +344,132 @@ export class AuthentikClient {
         success: false,
         error: parseAuthentikError(error),
       };
+    }
+  }
+  // --- App Password Management ---
+
+  /**
+   * Create a device-bound app-password token
+   */
+  async createAppPassword(userPk: string, deviceId: string) {
+    const identifier = `tg-${userPk}-${deviceId}`;
+    try {
+      try {
+        await this.client.post(
+          '/api/v3/core/tokens/',
+          {
+            identifier,
+            intent: 'app_password',
+            user: userPk,
+            expiring: false,
+          },
+          { headers: this.getAuthHeader() },
+        );
+      } catch (createError: any) {
+        const msg = parseAuthentikError(createError);
+        if (!msg.toLowerCase().includes('already exists')) {
+          return { success: false, error: msg };
+        }
+        // Token already exists — fall through to view_key retrieval below
+      }
+
+      const keyRes = await this.client.get(`/api/v3/core/tokens/${identifier}/view_key/`, {
+        headers: this.getAuthHeader(),
+      });
+
+      return {
+        success: true,
+        identifier,
+        key: keyRes.data.key as string,
+      };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
+  /**
+   * Read the key back (needed on refresh)
+   */
+  async getAppPasswordKey(identifier: string) {
+    try {
+      const res = await this.client.get(`/api/v3/core/tokens/${identifier}/view_key/`, {
+        headers: this.getAuthHeader(),
+      });
+
+      return {
+        success: true,
+        key: res.data.key as string,
+      };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
+  /**
+   * Delete the app password on logout
+   */
+  async deleteAppPassword(identifier: string) {
+    try {
+      await this.client.delete(`/api/v3/core/tokens/${identifier}/`, {
+        headers: this.getAuthHeader(),
+      });
+
+      return { success: true };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+  // --- User Management & Groups ---
+  /**
+   * Update custom attributes for a specific user in Authentik.
+   */
+  async setUserAttributes(userPk: string | number, attributes: Record<string, unknown>) {
+    try {
+      const response = await this.client.patch(
+        `/api/v3/core/users/${userPk}/`,
+        { attributes },
+        { headers: this.getAuthHeader() },
+      );
+      return { success: true, user: response.data };
+    } catch (error: unknown) {
+      return { success: false, error: parseAuthentikError(error as AuthentikError) };
+    }
+  }
+  /**
+   * Find a group by name and add a user to it.
+   */
+  async addUserToGroup(userPk: string | number, groupName: string) {
+    try {
+      // 1. Find group by name
+      const groups = await this.client.get(
+        `/api/v3/core/groups/?name=${encodeURIComponent(groupName)}`,
+        { headers: this.getAuthHeader() },
+      );
+
+      const group = groups.data.results?.[0];
+      if (!group) {
+        return { success: false, error: `Group '${groupName}' not found in Authentik` };
+      }
+
+      // 2. Add user to the group (Fixed endpoint from your snippet)
+      await this.client.post(
+        `/api/v3/core/groups/${group.pk}/add_user/`,
+        { pk: userPk },
+        { headers: this.getAuthHeader() },
+      );
+
+      return { success: true };
+    } catch (error: unknown) {
+      return { success: false, error: parseAuthentikError(error as AuthentikError) };
     }
   }
 }

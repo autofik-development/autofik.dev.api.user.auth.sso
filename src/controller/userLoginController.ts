@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../enum';
 import { UserOtpService } from '../services';
-import { SessionServiceUtiles } from '../utils';
+import { AuthentikServiceUtiles, SessionServiceUtiles } from '../utils';
 import { UserAuthService } from '../services';
 import { UserService } from '../services';
 import { AuthError, ErrorCodeUtiles } from '../utils';
@@ -10,19 +10,24 @@ export class UserLoginController {
   private authService: UserAuthService;
   private otpService: UserOtpService;
   private userService: UserService;
+  private authentikService: AuthentikServiceUtiles;
   private sessionService: SessionServiceUtiles;
 
   constructor() {
     this.authService = new UserAuthService();
     this.otpService = new UserOtpService();
     this.userService = new UserService();
+    this.authentikService = new AuthentikServiceUtiles();
     this.sessionService = new SessionServiceUtiles();
 
     this.requestTelegramOtp = this.requestTelegramOtp.bind(this);
     this.requestSmsOtp = this.requestSmsOtp.bind(this);
     this.verifySmsOtp = this.verifySmsOtp.bind(this);
     this.verifyTelegramOtp = this.verifyTelegramOtp.bind(this);
-    this.refreshToken = this.refreshToken.bind(this);
+    this.resendTelegramOtp = this.resendTelegramOtp.bind(this);
+    this.resendSmsOtp = this.resendSmsOtp.bind(this);
+    this.refreshSession = this.refreshSession.bind(this);
+    this.logout = this.logout.bind(this);
     this.updateProfile = this.updateProfile.bind(this);
   }
 
@@ -93,11 +98,11 @@ export class UserLoginController {
    */
   async verifySmsOtp(req: Request, res: Response) {
     try {
-      const { phone, code, deviceId } = req.body || {};
+      const { phone, code, requestId, deviceId } = req.body || {};
 
-      if (!phone || !code) {
+      if (!phone || !code || !requestId) {
         return res.status(400).json({
-          error: 'phone and code are required',
+          error: 'phone, code and requestId are required',
         });
       }
 
@@ -106,6 +111,7 @@ export class UserLoginController {
       const result = await this.authService.verifySmsOtp({
         phone: String(phone),
         code: String(code),
+        requestId: String(requestId),
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
@@ -147,34 +153,67 @@ export class UserLoginController {
     }
   }
 
-  /**
-   * Refresh access token
-   */
-  async refreshToken(req: Request, res: Response) {
+  async resendTelegramOtp(req: Request, res: Response) {
     try {
-      const { refreshToken } = req.body || {};
+      const { phone } = req.body || {};
 
-      if (!refreshToken) {
-        return res.status(400).json({
-          error: 'refreshToken is required',
-        });
+      if (!phone) {
+        return res.status(400).json({ error: 'phone is required' });
       }
 
-      const record = await this.sessionService.findByRefreshToken(String(refreshToken));
+      const result = await this.authService.resendOtpViaTelegram(String(phone));
+      return res.json(result);
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
 
-      if (!record || !record.user) {
-        throw new AuthError(
-          ErrorCodeUtiles.INVALID_TOKEN.code,
-          ErrorCodeUtiles.INVALID_TOKEN.statusCode,
-          ErrorCodeUtiles.INVALID_TOKEN.message,
-        );
+  async resendSmsOtp(req: Request, res: Response) {
+    try {
+      const { phone } = req.body || {};
+
+      if (!phone) {
+        return res.status(400).json({ error: 'phone is required' });
       }
 
-      const tokens = await this.sessionService.issueTokens(record.user, record.deviceId, {
-        profileVerify: record.profileVerify,
-      });
+      const result = await this.authService.resendOtpViaSms(String(phone));
+      return res.json(result);
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
 
-      return res.json(tokens);
+  async refreshSession(req: Request, res: Response) {
+    try {
+      const { sessionId } = req.body || {};
+
+      if (!sessionId) {
+        return res.status(400).json({ error: 'sessionId is required' });
+      }
+
+      const result = await this.authService.refreshSession(String(sessionId));
+      return res.json(result);
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async logout(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      }
+
+      const record = await this.sessionService.findById(auth.sessionId);
+
+      if (record?.refreshToken) {
+        await this.authentikService.deleteAppPassword(record.refreshToken);
+      }
+
+      await this.sessionService.revoke(auth.sessionId);
+      return res.json({ success: true });
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -193,7 +232,7 @@ export class UserLoginController {
         });
       }
 
-      const { username, profileImage, gender, dob } = req.body || {};
+      const { username, profileImage, gender, dob, role } = req.body || {};
 
       const genderValue =
         typeof gender === 'string' && Object.values(UserGender).includes(gender as UserGender)
@@ -207,10 +246,35 @@ export class UserLoginController {
         dob: dob ? new Date(dob) : undefined,
       });
 
-      await this.sessionService.setProfileVerified(auth.sessionId);
-      await this.otpService.clearSetupToken(auth.sub);
-
       const user = await this.userService.findById(auth.sub);
+
+      if (user?.authentikUserId) {
+        await this.authentikService.setProfileVerified(user.authentikUserId);
+        const groupName = role || user.role || 'user';
+        await this.authentikService
+          .assignRoleGroup(user.authentikUserId, groupName)
+          .catch(() => {});
+      }
+
+      await this.otpService.clearSetupToken(auth.sub);
+      await this.sessionService.setProfileVerified(auth.sessionId);
+
+      // Mint a fresh 30-min access token and promote sessionId to refreshToken
+      let accessToken: string | undefined;
+      let accessTokenExpiresAt: Date | undefined;
+      const session = await this.sessionService.findById(auth.sessionId);
+      if (session?.refreshToken && user?.phoneNumber) {
+        try {
+          const minted = await this.authentikService.refreshAccessToken(
+            session.refreshToken,
+            user.phoneNumber,
+          );
+          accessToken = minted.accessToken;
+          accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+        } catch {
+          // non-fatal — client can still use /token/refresh with refreshToken
+        }
+      }
 
       return res.json({
         user: {
@@ -218,6 +282,8 @@ export class UserLoginController {
           phoneNumber: user?.phoneNumber,
           profile,
         },
+        ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
+        refreshToken: auth.sessionId,
       });
     } catch (err) {
       return this.handleError(res, err);

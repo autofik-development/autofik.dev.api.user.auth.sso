@@ -1,0 +1,166 @@
+# Telegram Gateway — Option A vs Option B Comparison
+
+Reference: https://core.telegram.org/gateway/api
+
+---
+
+## What "User Data Lost" Actually Means
+
+When we say Option A loses data, it means specific fields that currently live in your
+`otp_verifications` table move to Telegram's side and are **not exposed back to you**.
+All other user data (User, UserProfile, Session, AuditLog, AuthIdentity) is completely
+unaffected by either option.
+
+---
+
+## Current OtpVerification Fields — Who Owns Them
+
+These are the fields in your `OtpVerification` entity today and what happens to each:
+
+| Field | Current Owner | Option A | Option B |
+|---|---|---|---|
+| `id` | Your DB | Replaced by `request_id` from Gateway | ✅ Your DB |
+| `phone` | Your DB | ✅ Still yours (you send it) | ✅ Your DB |
+| `purpose` | Your DB | ✅ Still yours (store in AuditLog) | ✅ Your DB |
+| `codeHash` | Your DB | ❌ Telegram owns — you never see the code | ✅ Your DB |
+| `expiresAt` | Your DB | ❌ Telegram owns via `ttl` param | ✅ Your DB |
+| `usedAt` | Your DB | ⚠️ Partial — recoverable via webhook only | ✅ Your DB |
+| `failedAttempts` | Your DB | ❌ Telegram owns — not exposed to you | ✅ Your DB |
+| `ipAddress` | Your DB | ✅ Still capturable at your API layer | ✅ Your DB |
+| `userAgent` | Your DB | ✅ Still capturable at your API layer | ✅ Your DB |
+| `createdAt` | Your DB | ✅ Still yours (log when request made) | ✅ Your DB |
+
+---
+
+## Option A — Full Gateway
+
+Telegram generates, delivers, and verifies the code. Your server only orchestrates.
+
+### Flow
+```
+POST /otp/request
+  → checkSendAbility(phone)            confirm user has Telegram
+  → sendVerificationMessage(phone, ttl) get back request_id
+  ← return request_id to client
+
+POST /otp/verify
+  → checkVerificationStatus(request_id, userCode)
+  ← code_valid: true/false
+  → if true: find/create User → issue JWT
+```
+
+### What Telegram Handles For You
+- Code generation (random, cryptographically secure)
+- Code delivery to user's Telegram app (no bot start required)
+- Code storage
+- Code expiry (via `ttl`)
+- Brute-force attempt limiting
+- Code matching on verify
+
+### What You Lose
+- `codeHash` — you never generate or see the code
+- `expiresAt` — you set `ttl` in seconds but don't store the exact timestamp
+- `failedAttempts` — Telegram tracks this internally, never exposed to your API
+- `usedAt` — only recoverable if you implement the webhook callback
+
+### What You Can Still Capture (via AuditLog)
+```
+On OTP request:  phone, ipAddress, userAgent, request_id, createdAt
+On OTP verify:   phone, ipAddress, userAgent, success/fail, userId (if success)
+Via webhook:     delivery timestamp, read timestamp, verification result timestamp
+```
+
+### What Is Removed From Your Codebase
+- `OtpVerification` entity and `otp_verifications` table
+- Code generation (`crypto.randomInt`)
+- Code hashing (`hashOtp`, `codeHash`)
+- Expiry check logic (`expiresAt < Date.now()`)
+- Failed attempt counter and max attempt guard
+- Cooldown check logic (Telegram rate-limits this itself)
+- `telegramOtpService.ts` (bot sendMessage calls)
+
+### What Remains
+- `TelegramGatewayService` (new — two API calls: send + verify)
+- Webhook endpoint (new — receives delivery status callbacks)
+- All user provisioning and JWT issuance logic (unchanged)
+- All other entities: User, UserProfile, Session, AuthIdentity, AuditLog (unchanged)
+
+---
+
+## Option B — Gateway Delivery + Your Own Verification
+
+You generate the code and pass it to Gateway for delivery only. Telegram sends it,
+you verify it yourself against your DB.
+
+### Flow
+```
+POST /otp/request
+  → checkSendAbility(phone)                    confirm user has Telegram
+  → generate code locally (crypto.randomInt)
+  → sendVerificationMessage(phone, code, ttl)  delivery only, you set the code
+  → store codeHash + expiresAt in OtpVerification table
+  ← return request_id to client
+
+POST /otp/verify
+  → lookup OtpVerification by request_id + phone
+  → compare hash(userCode) === codeHash
+  → check expiresAt, failedAttempts
+  → if valid: find/create User → issue JWT
+```
+
+### What Telegram Handles For You
+- Code delivery to user's Telegram app (no bot start required)
+
+### What You Keep
+- Full `OtpVerification` table with all fields
+- `codeHash`, `expiresAt`, `usedAt`, `failedAttempts` — all yours
+- Complete OTP history and audit trail
+- Full control over code format, length, expiry duration
+- Full control over attempt limits and cooldown rules
+
+### What Changes in Your Codebase
+- `telegramOtpService.ts` → replaced with Gateway delivery call (one line change)
+- `otpService.requestOtp()` → swap bot sendMessage for Gateway sendVerificationMessage
+- Everything else in `otpService.ts` stays identical
+
+---
+
+## Side-by-Side Comparison
+
+| | Option A (Full Gateway) | Option B (Gateway Delivery) |
+|---|---|---|
+| Bot start required | ❌ Not required | ❌ Not required |
+| Code generated by | Telegram | Your server |
+| Code verified by | Telegram | Your server |
+| `OtpVerification` table | ❌ Removed | ✅ Kept |
+| `failedAttempts` tracking | ❌ Telegram owns | ✅ Your DB |
+| `expiresAt` tracking | ❌ Telegram owns | ✅ Your DB |
+| Full OTP audit history | ⚠️ Partial (webhook only) | ✅ Complete |
+| Codebase complexity | Low — ~2 API calls | Medium — current logic stays |
+| Code to delete | ~200 lines | ~5 lines changed |
+| Control over OTP rules | ❌ Telegram's rules | ✅ Full control |
+| Cost | $0.01/delivered | $0.01/delivered |
+| Webhook needed | ✅ Recommended | ❌ Optional |
+
+---
+
+## Which to Choose
+
+**Choose Option A if:**
+- You do not need per-user OTP attempt history
+- You want the simplest possible codebase
+- You trust Telegram's rate limiting and expiry management
+- Compliance requirements do not mandate storing OTP request logs
+
+**Choose Option B if:**
+- You need full audit trail of every OTP request and attempt
+- You need custom OTP rules (longer codes, different expiry, stricter attempt limits)
+- Compliance or security policy requires you to own verification data
+- You want minimal code change risk (only delivery layer changes)
+
+**Recommended: Option B** for your current stage.
+
+You solve the core problem (no bot start required) with minimal risk. Your existing
+OTP logic, audit trail, and data ownership stay intact. Option A is the cleaner
+long-term architecture but requires more careful handling of audit/compliance gaps.
+You can migrate from B to A later once webhook-based audit logging is in place.

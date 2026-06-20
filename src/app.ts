@@ -1,9 +1,20 @@
+import 'reflect-metadata';
 import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { userRouter } from './routers';
+import { userRouter, webhookRouter } from './routers';
 import { AppDataSource } from './database/config';
 dotenv.config();
+
+process.on('uncaughtException', (err) => {
+  console.error('[FATAL] Uncaught Exception:', err);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[FATAL] Unhandled Rejection:', reason);
+  process.exit(1);
+});
 
 const PORT = process.env.PORT || 4000;
 
@@ -27,21 +38,25 @@ async function startServer() {
       console.log('🔄 Database schema synchronized');
     }
     const app: Express = express();
-    // Middleware
-    app.use(cors());
-    app.use(express.json());
 
-    // Validate Redis env var at startup (used lazily by OtpService)
+    // Validate env vars at startup
     requireEnvVar('REDIS_URL');
-
-    // Validate Authentik env vars at startup (used lazily by AuthentikService)
     requireEnvVar('AUTHENTIK_URL');
     requireEnvVar('AUTHENTIK_CLIENT_ID');
     requireEnvVar('AUTHENTIK_CLIENT_SECRET');
     requireEnvVar('AUTHENTIK_REDIRECT_URI');
     requireEnvVar('AUTHENTIK_API_TOKEN');
 
+    // Middleware
+    const allowedOrigins = (process.env.CORS_ORIGIN || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
+    app.use(express.json());
+
     app.use('/api/user', userRouter);
+    app.use('/webhook', webhookRouter);
     // Health check endpoint
     app.get('/health', (req, res) => {
       res.json({

@@ -21,16 +21,16 @@ export class OtpVerification {
   @Column({ type: 'uuid', name: 'user_id', nullable: true })
   userId?: string;
 
-  @Column({ type: 'enum', enum: Channel, name: 'channel', nullable: true })
-  channel?: Channel;
+  @Column({ type: 'enum', enum: Channel, name: 'channel' })
+  channel!: Channel;
 
   @Column({ type: 'boolean', name: 'verified', default: false })
   verified!: boolean;
 
-  @Column({ type: 'text', name: 'otp_token', nullable: true })
+  @Column({ type: 'varchar', length: 255, name: 'otp_token', nullable: true })
   otpToken?: string;
 
-  @Column({ type: 'timestamp', name: 'otp_token_exp', nullable: true })
+  @Column({ type: 'timestamptz', name: 'otp_token_exp', nullable: true })
   otpTokenExp?: Date;
 
   @CreateDateColumn({ name: 'created_at' })

@@ -3,6 +3,7 @@ import axios, { AxiosInstance } from 'axios';
 export interface TelegramGatewayConfig {
   apiToken: string;
   baseUrl?: string;
+  test?: boolean;
 }
 
 export interface TelegramGatewayDeliveryStatus {
@@ -41,8 +42,10 @@ const DEFAULT_BASE_URL = 'https://gatewayapi.telegram.org';
 
 export class TelegramGatewayClient {
   private client: AxiosInstance;
+  private test: boolean;
 
   constructor(config: TelegramGatewayConfig) {
+    this.test = config.test ?? false;
     this.client = axios.create({
       baseURL: config.baseUrl || DEFAULT_BASE_URL,
       headers: {
@@ -87,7 +90,8 @@ export class TelegramGatewayClient {
     params: Record<string, unknown>,
   ): Promise<TelegramGatewayResult<T>> {
     try {
-      const res = await this.client.post<TelegramGatewayResponse<T>>(`/${method}`, params);
+      const body = this.test ? { ...params, test: true } : params;
+      const res = await this.client.post<TelegramGatewayResponse<T>>(`/${method}`, body);
       if (!res.data.ok || res.data.result === undefined) {
         return { success: false, error: res.data.error || 'Unknown Telegram Gateway error' };
       }

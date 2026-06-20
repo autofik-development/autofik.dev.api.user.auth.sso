@@ -18,7 +18,7 @@ export class UserProfile {
   @Column({ type: 'uuid', name: 'user_id' })
   userId!: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'varchar', length: 100, nullable: true })
   username?: string;
 
   @Column({ name: 'profile_image', type: 'text', nullable: true })

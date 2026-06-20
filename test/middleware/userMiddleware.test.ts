@@ -18,9 +18,10 @@ vi.mock('../../src/database/config', () => ({
 import { requireAuth } from '../../src/middleware/userMiddleware';
 
 function createReqRes(headers: Record<string, string> = {}) {
-  const req = {
-    get: (name: string) => headers[name.toLowerCase()],
-  } as unknown as Request;
+  const normalizedHeaders = Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]),
+  );
+  const req = { headers: normalizedHeaders } as unknown as Request;
 
   const json = vi.fn();
   const status = vi.fn(() => ({ json }));

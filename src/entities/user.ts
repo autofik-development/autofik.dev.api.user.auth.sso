@@ -33,7 +33,7 @@ export class User {
   })
   role!: UserRole;
 
-  @Column({ type: 'varchar', name: 'phone_number', length: 20, nullable: true })
+  @Column({ type: 'varchar', name: 'phone_number', length: 20, nullable: true, unique: true })
   phoneNumber?: string;
 
   @Column({
@@ -44,7 +44,7 @@ export class User {
   })
   loginType!: LoginType;
 
-  @Column({ type: 'varchar', name: 'referral_code', length: 50, nullable: true, unique: true })
+  @Column({ type: 'varchar', name: 'referral_code', length: 20, nullable: true, unique: true })
   referralCode?: string;
 
   @Column({
@@ -55,7 +55,7 @@ export class User {
   })
   userStatus!: UserStatus;
 
-  @Column({ type: 'timestamp', name: 'last_login', nullable: true })
+  @Column({ type: 'timestamptz', name: 'last_login', nullable: true })
   lastLogin?: Date;
 
   @CreateDateColumn({ name: 'created_at' })

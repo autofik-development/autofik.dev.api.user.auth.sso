@@ -76,4 +76,54 @@ describe('TelegramGatewayClient', () => {
 
     expect(result).toEqual({ success: false, error: 'network down' });
   });
+
+  describe('test mode', () => {
+    it('appends test: true to every request body when constructed with test: true', async () => {
+      hoisted.mockPost.mockResolvedValue({
+        data: { ok: true, result: { request_id: 'req_1', phone_number: '+15551234567' } },
+      });
+
+      const client = new TelegramGatewayClient({ apiToken: 'token', test: true });
+      await client.sendVerificationMessage({ phone_number: '+15551234567', code_length: 6 });
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/sendVerificationMessage',
+        expect.objectContaining({ phone_number: '+15551234567', code_length: 6, test: true }),
+      );
+    });
+
+    it('appends test: true to checkSendAbility calls in test mode', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: { ok: true, result: {} } });
+
+      const client = new TelegramGatewayClient({ apiToken: 'token', test: true });
+      await client.checkSendAbility('+15551234567');
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/checkSendAbility',
+        expect.objectContaining({ phone_number: '+15551234567', test: true }),
+      );
+    });
+
+    it('does NOT include test in the request body when test is false (default)', async () => {
+      hoisted.mockPost.mockResolvedValue({
+        data: { ok: true, result: { request_id: 'req_1', phone_number: '+15551234567' } },
+      });
+
+      const client = new TelegramGatewayClient({ apiToken: 'token' });
+      await client.sendVerificationMessage({ phone_number: '+15551234567', code_length: 6 });
+
+      const body = hoisted.mockPost.mock.calls[0][1] as Record<string, unknown>;
+      expect(body).not.toHaveProperty('test');
+    });
+
+    it('does NOT include test in the request body when test is explicitly false', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: { ok: true, result: {} } });
+
+      const client = new TelegramGatewayClient({ apiToken: 'token', test: false });
+      await client.checkSendAbility('+15551234567');
+
+      const body = hoisted.mockPost.mock.calls[0][1] as Record<string, unknown>;
+      expect(body).not.toHaveProperty('test');
+    });
+  });
 });

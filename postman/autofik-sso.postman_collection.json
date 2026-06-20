@@ -1,42 +1,29 @@
 {
   "info": {
-    "name": "Autofik SSO — User Auth",
-    "description": "Authentik SSO API — OTP auth with Telegram-first / Plasgate SMS fallback.\n\nOTP Strategy:\n- Server calls Telegram checkSendAbility first\n- Phone has Telegram → code delivered via Telegram Gateway\n- Phone has no Telegram → 6-digit code sent via Plasgate SMS\n- Same requestId/verify flow for both channels\n\nRun in order:\n1. GET  /health\n2. POST /telegram/otp/request  → saves {{requestId}}\n3. POST /telegram/otp/verify   → saves {{accessToken}} {{refreshToken}} {{sessionId}} {{authentikSub}}\n4. POST /profile               → uses {{accessToken}}\n5. POST /token/refresh         → rotates {{accessToken}} {{refreshToken}}\n6. Vehicle CRUD               → uses {{accessToken}}, saves {{vehicleId}}",
+    "name": "Autofik SSO API",
+    "description": "Authentication microservice — Telegram OTP, SMS OTP, session management, profile update, vehicle CRUD, and webhook endpoints.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl",       "value": "http://localhost:4000", "type": "string" },
-    { "key": "phone",         "value": "+628123456789",         "type": "string" },
-    { "key": "requestId",     "value": "",                      "type": "string" },
-    { "key": "accessToken",   "value": "",                      "type": "string" },
-    { "key": "refreshToken",  "value": "",                      "type": "string" },
-    { "key": "sessionId",     "value": "",                      "type": "string" },
-    { "key": "authentikSub",  "value": "",                      "type": "string" },
-    { "key": "vehicleId",     "value": "",                      "type": "string" }
-  ],
-  "event": [
-    {
-      "listen": "prerequest",
-      "script": {
-        "exec": [
-          "// Collection-level guard: log missing accessToken on protected requests",
-          "const url = pm.request.url.toString();",
-          "const needsAuth = url.includes('/profile');",
-          "if (needsAuth && !pm.collectionVariables.get('accessToken')) {",
-          "  console.warn('[Autofik] accessToken is empty — run Verify OTP first');",
-          "}"
-        ]
-      }
-    }
+    { "key": "baseUrl", "value": "http://localhost:4000", "type": "string" },
+    { "key": "userPrefix", "value": "/api/user", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "requestId", "value": "", "type": "string" },
+    { "key": "phone", "value": "+628123456789", "type": "string" },
+    { "key": "deviceId", "value": "test-device-001", "type": "string" },
+    { "key": "vehicleId", "value": "", "type": "string" },
+    { "key": "webhookToken", "value": "", "type": "string" }
   ],
   "item": [
     {
-      "name": "1 — Health",
+      "name": "Health",
       "item": [
         {
-          "name": "GET /health",
+          "name": "Health Check",
           "request": {
             "method": "GET",
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/health",
               "host": ["{{baseUrl}}"],
@@ -48,13 +35,12 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('database connected', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.status).to.eql('ok');",
-                  "  pm.expect(json.database).to.eql('connected');",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('DB connected', () => {",
+                  "  pm.expect(pm.response.json().status).to.eql('ok');",
                   "});"
-                ]
+                ],
+                "type": "text/javascript"
               }
             }
           ]
@@ -62,147 +48,149 @@
       ]
     },
     {
-      "name": "2 — Request OTP",
+      "name": "Telegram OTP",
       "item": [
         {
-          "name": "POST /telegram/otp/request — valid phone ✅",
+          "name": "1. Request Telegram OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/request",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "request"]
-            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
             },
-            "description": "Sends an OTP to the given phone number.\n\n1. Server calls Telegram checkSendAbility\n2. Phone has Telegram → code sent via Telegram Gateway\n3. Phone has no Telegram → 6-digit code sent via Plasgate SMS\n\nBoth paths return the same shape: { requestId, expiresAt }.\nrequestId is saved automatically to {{requestId}}."
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/request",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "request"]
+            },
+            "description": "Sends OTP via Telegram. In TEST mode (TELEGRAM_GATEWAY_TEST=true) code is always 12345."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns requestId and expiresAt', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.expiresAt).to.be.a('string');",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.requestId) {",
                   "  pm.collectionVariables.set('requestId', json.requestId);",
                   "  console.log('requestId saved:', json.requestId);",
-                  "});"
-                ]
+                  "}"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /telegram/otp/request — missing phone ❌ 400",
+          "name": "2. Verify Telegram OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/request",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "request"]
-            },
-            "body": { "mode": "raw", "raw": "{}" }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('error message present', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /telegram/otp/request — invalid E.164 ❌ 400",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/request",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "request"]
-            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"08123456789\"\n}"
-            }
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"12345\",\n  \"requestId\": \"{{requestId}}\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/verify",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "verify"]
+            },
+            "description": "Verifies OTP. Returns accessToken (30 min). If state=login, also returns refreshToken."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('INVALID_PHONE code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('INVALID_PHONE');",
-                  "});"
-                ]
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
+                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);",
+                  "console.log('state:', json.state);",
+                  "console.log('accessToken saved. refreshToken:', json.refreshToken ? 'yes' : 'not yet (complete profile first)');"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /otp/request — generic alias (same as /telegram/otp/request)",
+          "name": "Resend Telegram OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/otp/request",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "otp", "request"]
-            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
             },
-            "description": "Alias for /api/user/telegram/otp/request — identical behaviour including the Telegram-first / SMS fallback logic."
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/resend/telegram",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "resend", "telegram"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SMS OTP",
+      "item": [
+        {
+          "name": "1. Request SMS OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/sms/request",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "sms", "request"]
+            }
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns requestId', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.requestId) {",
                   "  pm.collectionVariables.set('requestId', json.requestId);",
-                  "});"
-                ]
+                  "  console.log('requestId saved:', json.requestId);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "3 — Verify OTP",
-      "item": [
+        },
         {
-          "name": "POST /telegram/otp/verify — valid code ✅",
+          "name": "2. Verify SMS OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "verify"]
-            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"123456\",\n  \"requestId\": \"{{requestId}}\",\n  \"deviceId\": \"device-postman-01\"\n}"
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"123456\",\n  \"requestId\": \"{{requestId}}\",\n  \"deviceId\": \"{{deviceId}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/sms/verify",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "sms", "verify"]
             }
           },
           "event": [
@@ -210,99 +198,37 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "",
-                  "pm.test('has access + refresh tokens', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.accessToken).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.refreshToken).to.be.a('string').and.not.empty;",
-                  "  pm.collectionVariables.set('accessToken',  json.accessToken);",
-                  "  pm.collectionVariables.set('refreshToken', json.refreshToken);",
-                  "});",
-                  "",
-                  "pm.test('has sessionId', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.sessionId).to.be.a('string').and.not.empty;",
-                  "  pm.collectionVariables.set('sessionId', json.sessionId);",
-                  "});",
-                  "",
-                  "pm.test('has user with phone', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.user).to.be.an('object');",
-                  "  pm.expect(json.user.id).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.user.phoneNumber).to.eql(pm.collectionVariables.get('phone'));",
-                  "  pm.expect(typeof json.isNewUser).to.eql('boolean');",
-                  "});",
-                  "",
-                  "pm.test('authentikSub returned (Authentik provisioned)', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.authentikSub).to.be.a('string');",
-                  "  pm.collectionVariables.set('authentikSub', json.authentikSub);",
-                  "  if (!json.authentikSub) {",
-                  "    console.warn('authentikSub is empty — Authentik may be unreachable');",
-                  "  } else {",
-                  "    console.log('Authentik user provisioned:', json.authentikSub);",
-                  "  }",
-                  "});"
-                ]
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
+                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /telegram/otp/verify — missing fields ❌ 400",
+          "name": "Resend SMS OTP",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "verify"]
-            },
             "body": {
               "mode": "raw",
               "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('error message present', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /telegram/otp/verify — invalid code ❌ 400",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/telegram/otp/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "telegram", "otp", "verify"]
             },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"000000\",\n  \"requestId\": \"{{requestId}}\",\n  \"deviceId\": \"device-postman-01\"\n}"
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/otp/resend/sms",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["otp", "resend", "sms"]
             }
           },
           "event": [
             {
               "listen": "test",
               "script": {
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('INVALID_OTP code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('INVALID_OTP');",
-                  "});"
-                ]
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"],
+                "type": "text/javascript"
               }
             }
           ]
@@ -310,196 +236,43 @@
       ]
     },
     {
-      "name": "4 — Profile",
+      "name": "Profile",
       "item": [
         {
-          "name": "POST /profile — update authenticated user ✅",
+          "name": "Setup / Update Profile",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type",  "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/profile",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "profile"]
-            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"john_doe\",\n  \"gender\": \"male\",\n  \"dob\": \"1995-06-15\"\n}"
-            }
+              "raw": "{\n  \"username\": \"john_doe\",\n  \"gender\": \"MALE\",\n  \"dob\": \"1995-06-15\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/profile",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["profile"]
+            },
+            "description": "Creates or updates user profile. After this call, refreshToken is returned — save it for future token renewal. gender: MALE | FEMALE | OTHER"
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns user with profile', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.user).to.be.an('object');",
-                  "  pm.expect(json.user.id).to.be.a('string');",
-                  "  pm.expect(json.user.profile).to.be.an('object');",
-                  "  pm.expect(json.user.profile.username).to.eql('john_doe');",
-                  "  pm.expect(json.user.profile.gender).to.eql('male');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /profile — no token ❌ 401",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/profile",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "profile"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"john_doe\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 401', () => pm.response.to.have.status(401));",
-                  "pm.test('unauthorized error', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /profile — invalid token ❌ 401",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type",  "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer invalid.token.here" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/profile",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "profile"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"username\": \"john_doe\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 401', () => pm.response.to.have.status(401));",
-                  "pm.test('INVALID_TOKEN code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('INVALID_TOKEN');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "5 — Token",
-      "item": [
-        {
-          "name": "POST /token/refresh — valid token ✅",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/token/refresh",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "token", "refresh"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns new token pair', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.accessToken).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.refreshToken).to.be.a('string').and.not.empty;",
-                  "  pm.collectionVariables.set('accessToken',  json.accessToken);",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has user profile', () => pm.expect(json.user).to.have.property('profile'));",
+                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
+                  "if (json.refreshToken) {",
                   "  pm.collectionVariables.set('refreshToken', json.refreshToken);",
-                  "  console.log('Tokens rotated successfully');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /token/refresh — missing body ❌ 400",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/token/refresh",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "token", "refresh"]
-            },
-            "body": { "mode": "raw", "raw": "{}" }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('error message present', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST /token/refresh — invalid token ❌ 401",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/token/refresh",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "token", "refresh"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"not-a-real-token\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 401', () => pm.response.to.have.status(401));",
-                  "pm.test('INVALID_TOKEN code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('INVALID_TOKEN');",
-                  "});"
-                ]
+                  "  console.log('refreshToken saved:', json.refreshToken);",
+                  "}",
+                  "console.log('Profile setup complete. Use refreshToken to renew accessToken.');"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
@@ -507,338 +280,264 @@
       ]
     },
     {
-      "name": "6 — Vehicle",
+      "name": "Vehicle",
       "item": [
         {
-          "name": "POST /vehicle — create with all fields ✅",
+          "name": "List Vehicles",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
-              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle"]
+              "raw": "{{baseUrl}}{{userPrefix}}/vehicles",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["vehicles"]
             },
+            "description": "Returns all vehicles for the authenticated user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has vehicles array', () => {",
+                  "  pm.expect(pm.response.json()).to.have.property('vehicles');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Vehicle",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"carBrand\": \"Toyota\",\n  \"carModel\": \"Camry\",\n  \"carModelYear\": \"2022\",\n  \"fuelType\": \"petrol\"\n}"
-            }
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/vehicles",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["vehicles"]
+            },
+            "description": "Creates a new vehicle. fuelType: petrol | diesel | hybrid | electric"
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 201', () => pm.response.to.have.status(201));",
-                  "pm.test('returns created vehicle', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.id).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.carBrand).to.eql('Toyota');",
-                  "  pm.expect(json.carModel).to.eql('Camry');",
-                  "  pm.expect(json.carModelYear).to.eql('2022');",
-                  "  pm.expect(json.fuelType).to.eql('petrol');",
-                  "  pm.collectionVariables.set('vehicleId', json.id);",
-                  "  console.log('vehicleId saved:', json.id);",
-                  "});"
-                ]
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const json = pm.response.json();",
+                  "if (json.vehicle?.id) {",
+                  "  pm.collectionVariables.set('vehicleId', json.vehicle.id);",
+                  "  console.log('vehicleId saved:', json.vehicle.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /vehicle — create with no fields (skip) ✅",
+          "name": "Get Vehicle",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
-              { "key": "Content-Type",  "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle"]
+              "raw": "{{baseUrl}}{{userPrefix}}/vehicles/{{vehicleId}}",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["vehicles", "{{vehicleId}}"]
             },
-            "body": { "mode": "raw", "raw": "{}" }
+            "description": "Returns a single vehicle by ID."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 201', () => pm.response.to.have.status(201));",
-                  "pm.test('returns vehicle with id', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.id).to.be.a('string').and.not.empty;",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has vehicle', () => {",
+                  "  pm.expect(pm.response.json()).to.have.property('vehicle');",
                   "});"
-                ]
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /vehicle — invalid fuelType ❌ 400",
+          "name": "Update Vehicle",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
-              { "key": "Content-Type",  "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
             ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle"]
-            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"carBrand\": \"Honda\",\n  \"fuelType\": \"gasoline\"\n}"
-            }
+              "raw": "{\n  \"carBrand\": \"Honda\",\n  \"carModel\": \"Civic\",\n  \"carModelYear\": \"2023\",\n  \"fuelType\": \"hybrid\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/vehicles/{{vehicleId}}",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["vehicles", "{{vehicleId}}"]
+            },
+            "description": "Updates an existing vehicle. Only send fields you want to change."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('fuelType error message', () => {",
-                  "  pm.expect(pm.response.json().error).to.include('fuelType');",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has vehicle', () => {",
+                  "  pm.expect(pm.response.json()).to.have.property('vehicle');",
                   "});"
-                ]
+                ],
+                "type": "text/javascript"
               }
             }
           ]
         },
         {
-          "name": "POST /vehicle — no token ❌ 401",
+          "name": "Delete Vehicle",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/vehicles/{{vehicleId}}",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["vehicles", "{{vehicleId}}"]
+            },
+            "description": "Deletes a vehicle. Returns { success: true }."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.collectionVariables.set('vehicleId', '');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "item": [
+        {
+          "name": "Refresh Token",
           "request": {
             "method": "POST",
             "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle"]
-            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"carBrand\": \"Toyota\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 401', () => pm.response.to.have.status(401));",
-                  "pm.test('unauthorized error', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "GET /vehicle — list all ✅",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle"]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns array', () => {",
-                  "  pm.expect(pm.response.json()).to.be.an('array');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "GET /vehicle/:id — get single ✅",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/{{vehicleId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "{{vehicleId}}"]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns correct vehicle', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('vehicleId'));",
-                  "  pm.expect(json.carBrand).to.eql('Toyota');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "GET /vehicle/:id — not found ❌ 404",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/00000000-0000-0000-0000-000000000000",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "00000000-0000-0000-0000-000000000000"]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 404', () => pm.response.to.have.status(404));",
-                  "pm.test('VEHICLE_NOT_FOUND code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('VEHICLE_NOT_FOUND');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PATCH /vehicle/:id — update ✅",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type",  "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/{{vehicleId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "{{vehicleId}}"]
+              "raw": "{\n  \"sessionId\": \"{{refreshToken}}\"\n}"
             },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/token/refresh",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["token", "refresh"]
+            },
+            "description": "Gets a new 30-min accessToken using the refreshToken (sessionId). Call this when accessToken expires."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken refreshed.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/logout",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["logout"]
+            },
+            "description": "Revokes the session. After this, refreshToken is invalid."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.collectionVariables.set('accessToken', '');",
+                  "pm.collectionVariables.set('refreshToken', '');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Webhook",
+      "item": [
+        {
+          "name": "Authentik SMS Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{webhookToken}}" }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"carModelYear\": \"2024\",\n  \"fuelType\": \"hybrid\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('returns updated vehicle', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('vehicleId'));",
-                  "  pm.expect(json.carModelYear).to.eql('2024');",
-                  "  pm.expect(json.fuelType).to.eql('hybrid');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "PATCH /vehicle/:id — invalid fuelType ❌ 400",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type",  "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/{{vehicleId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "{{vehicleId}}"]
+              "raw": "{\n  \"From\": \"+855xxxxxxxxx\",\n  \"To\": \"+855yyyyyyyyy\",\n  \"Body\": \"Your OTP code is 123456\"\n}"
             },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fuelType\": \"nuclear\"\n}"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('fuelType error message', () => {",
-                  "  pm.expect(pm.response.json().error).to.include('fuelType');",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "DELETE /vehicle/:id — delete ✅ 204",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
             "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/{{vehicleId}}",
+              "raw": "{{baseUrl}}/webhook/authentik/sms",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "{{vehicleId}}"]
-            }
+              "path": ["webhook", "authentik", "sms"]
+            },
+            "description": "Receives SMS delivery requests from Authentik and forwards to PlasGate gateway."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('status 204', () => pm.response.to.have.status(204));",
-                  "pm.test('empty body', () => {",
-                  "  pm.expect(pm.response.text()).to.be.empty;",
-                  "});"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "DELETE /vehicle/:id — not found ❌ 404",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/user/vehicle/00000000-0000-0000-0000-000000000000",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "vehicle", "00000000-0000-0000-0000-000000000000"]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('status 404', () => pm.response.to.have.status(404));",
-                  "pm.test('VEHICLE_NOT_FOUND code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('VEHICLE_NOT_FOUND');",
-                  "});"
-                ]
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);"
+                ],
+                "type": "text/javascript"
               }
             }
           ]

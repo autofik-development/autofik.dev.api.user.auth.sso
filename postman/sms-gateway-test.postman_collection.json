@@ -1,31 +1,38 @@
 {
   "info": {
-    "name": "SMS Gateway Test — Plasgate",
-    "description": "Focused test collection for the Plasgate SMS OTP flow.\n\nRun in order:\n1. POST /sms/otp/request  → sends SMS code, saves {{requestId}}\n2. POST /sms/otp/verify   → verify code, saves {{accessToken}} {{refreshToken}}\n\nThis bypasses the Telegram checkSendAbility check and forces the SMS path directly.",
+    "name": "Autofik SSO — User Auth",
+    "description": "Full auth flow for autofik.dev.api.user.auth.sso.\n\nBase URL is stored in {{baseUrl}}. Run flows in order:\n\n**Telegram/SMS OTP (auto-fallback)**\n1. POST /otp/request  → saves {{requestId}}, {{channel}}\n2. POST /otp/verify   → saves {{accessToken}}, {{sessionId}}, {{state}}\n\n**SMS OTP (direct)**\n1. POST /otp/sms/request → saves {{requestId}}\n2. POST /otp/sms/verify  → saves {{accessToken}}, {{sessionId}}\n\n**After login**\n- POST /token/refresh → renew accessToken using {{sessionId}}\n- POST /logout       → revoke session\n- POST /profile      → complete profile (required before state=login)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl",      "value": "http://localhost:4000", "type": "string" },
-    { "key": "phone",        "value": "+85577696118",          "type": "string" },
-    { "key": "accessToken",  "value": "",                      "type": "string" },
-    { "key": "refreshToken", "value": "",                      "type": "string" }
+    { "key": "baseUrl",     "value": "http://localhost:4000/api/user", "type": "string" },
+    { "key": "phone",       "value": "+85577696118",                   "type": "string" },
+    { "key": "requestId",   "value": "",                               "type": "string" },
+    { "key": "accessToken", "value": "",                               "type": "string" },
+    { "key": "sessionId",   "value": "",                               "type": "string" },
+    { "key": "state",       "value": "",                               "type": "string" }
   ],
   "item": [
     {
-      "name": "Step 1 — Request OTP via SMS",
+      "name": "Telegram OTP (auto-fallback to SMS)",
+      "description": "Sends OTP via Telegram Gateway. Falls back to SMS automatically if the phone has no Telegram account or Telegram delivery fails.",
       "item": [
         {
-          "name": "POST /sms/otp/request — valid phone ✅",
+          "name": "1. Request OTP ✅",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Returns expiresAt', () => {",
+                  "pm.test('Returns requestId and channel', () => {",
                   "  const json = pm.response.json();",
+                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.channel).to.be.oneOf(['telegram', 'sms']);",
                   "  pm.expect(json.expiresAt).to.be.a('string');",
-                  "  console.log('⏱  Expires at:', json.expiresAt);",
+                  "  pm.collectionVariables.set('requestId', json.requestId);",
+                  "  pm.collectionVariables.set('channel', json.channel);",
+                  "  console.log('channel:', json.channel, '| requestId:', json.requestId);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -40,19 +47,19 @@
               "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/user/sms/otp/request",
+              "raw": "{{baseUrl}}/otp/request",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "sms", "otp", "request"]
+              "path": ["otp", "request"]
             },
-            "description": "Sends a 6-digit OTP to the phone number via Plasgate SMS.\nSkips the Telegram checkSendAbility check entirely.\n\nAfter success: check your SMS inbox for the code, then run Step 2."
+            "description": "Tries Telegram first, falls back to SMS.\nSaves requestId and channel to collection variables."
           },
           "response": [
             {
-              "name": "200 — SMS sent",
+              "name": "200 — OTP sent",
               "status": "OK",
               "code": 200,
               "header": [{ "key": "Content-Type", "value": "application/json" }],
-              "body": "{\n  \"expiresAt\": \"2026-06-16T08:05:00.000Z\"\n}"
+              "body": "{\n  \"requestId\": \"abc12345-...\",\n  \"expiresAt\": \"2026-06-19T09:05:00.000Z\",\n  \"channel\": \"telegram\"\n}"
             },
             {
               "name": "400 — Missing phone",
@@ -61,7 +68,210 @@
               "body": "{\n  \"error\": \"phone is required\"\n}"
             },
             {
-              "name": "502 — Plasgate SMS send failed",
+              "name": "400 — Invalid phone format",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"A valid phone number in E.164 format (e.g. +628123456789) is required\",\n  \"code\": \"INVALID_PHONE\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "2. Verify OTP ✅",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has accessToken, sessionId, state', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.sessionId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.state).to.be.oneOf(['register', 'resume_onboarding', 'login']);",
+                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  pm.collectionVariables.set('sessionId', json.sessionId);",
+                  "  pm.collectionVariables.set('state', json.state);",
+                  "  console.log('state:', json.state, '| isNewUser:', json.isNewUser);",
+                  "});",
+                  "pm.test('Has user with phone', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user.phoneNumber).to.eql(pm.collectionVariables.get('phone'));",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"requestId\": \"{{requestId}}\",\n  \"code\": \"PASTE_CODE_HERE\",\n  \"deviceId\": \"device-test-01\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "verify"]
+            },
+            "description": "Replace PASTE_CODE_HERE with the 6-digit code from Telegram or SMS.\nrequestId is auto-filled from Step 1."
+          },
+          "response": [
+            {
+              "name": "200 — Verified (new user)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"state\": \"register\",\n  \"isNewUser\": true,\n  \"authentikSub\": \"42\",\n  \"accessToken\": \"eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...\",\n  \"accessTokenExpiresAt\": \"2026-06-19T09:35:00.000Z\",\n  \"sessionId\": \"session-uuid\",\n  \"user\": {\n    \"id\": \"user-uuid\",\n    \"phoneNumber\": \"+85577696118\",\n    \"profile\": null\n  }\n}"
+            },
+            {
+              "name": "200 — Verified (existing user, needs profile)",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"state\": \"resume_onboarding\",\n  \"isNewUser\": false,\n  \"authentikSub\": \"42\",\n  \"accessToken\": \"eyJ...\",\n  \"accessTokenExpiresAt\": \"2026-06-19T09:35:00.000Z\",\n  \"sessionId\": \"session-uuid\",\n  \"user\": {\n    \"id\": \"user-uuid\",\n    \"phoneNumber\": \"+85577696118\",\n    \"profile\": null\n  }\n}"
+            },
+            {
+              "name": "400 — Wrong code",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"Invalid verification code\",\n  \"code\": \"INVALID_OTP\"\n}"
+            },
+            {
+              "name": "400 — requestId expired",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"OTP request not found or expired\",\n  \"code\": \"INVALID_OTP\"\n}"
+            },
+            {
+              "name": "403 — Suspended account",
+              "status": "Forbidden",
+              "code": 403,
+              "body": "{\n  \"error\": \"This account has been suspended\",\n  \"code\": \"ACCOUNT_DISABLED\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Resend OTP via Telegram",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns new requestId', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('requestId', json.requestId);",
+                  "  console.log('New requestId:', json.requestId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/resend/telegram",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "resend", "telegram"]
+            },
+            "description": "Invalidates the previous OTP and sends a new one via Telegram.\nUpdates {{requestId}} on success."
+          }
+        },
+        {
+          "name": "Resend OTP via SMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns new requestId', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "  pm.collectionVariables.set('requestId', json.requestId);",
+                  "  console.log('New requestId:', json.requestId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/resend/sms",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "resend", "sms"]
+            },
+            "description": "Invalidates the previous OTP and sends a new 6-digit code via SMS.\nUpdates {{requestId}} on success."
+          }
+        }
+      ]
+    },
+    {
+      "name": "SMS OTP (direct)",
+      "description": "Explicitly requests an SMS OTP without going through the Telegram check. Use when you need to force the SMS path.",
+      "item": [
+        {
+          "name": "1. Request SMS OTP ✅",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns requestId', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.requestId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.channel).to.eql('sms');",
+                  "  pm.collectionVariables.set('requestId', json.requestId);",
+                  "  console.log('SMS requestId:', json.requestId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/sms/request",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "sms", "request"]
+            },
+            "description": "Sends a 6-digit OTP to the phone via Plasgate SMS.\nSaves requestId to collection variables."
+          },
+          "response": [
+            {
+              "name": "200 — SMS sent",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"requestId\": \"uuid-...\",\n  \"expiresAt\": \"2026-06-19T09:10:00.000Z\",\n  \"channel\": \"sms\"\n}"
+            },
+            {
+              "name": "400 — Invalid phone",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"A valid phone number in E.164 format is required\",\n  \"code\": \"INVALID_PHONE\"\n}"
+            },
+            {
+              "name": "502 — Plasgate error",
               "status": "Bad Gateway",
               "code": 502,
               "body": "{\n  \"error\": \"Failed to send SMS verification code\",\n  \"code\": \"SMS_GATEWAY_ERROR\"\n}"
@@ -69,16 +279,72 @@
           ]
         },
         {
-          "name": "POST /sms/otp/request — missing phone ❌ 400",
+          "name": "2. Verify SMS OTP ✅",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has accessToken, sessionId, state', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.sessionId).to.be.a('string').and.not.empty;",
+                  "  pm.expect(json.state).to.be.oneOf(['register', 'resume_onboarding', 'login']);",
+                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  pm.collectionVariables.set('sessionId', json.sessionId);",
+                  "  pm.collectionVariables.set('state', json.state);",
+                  "  console.log('state:', json.state);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"requestId\": \"{{requestId}}\",\n  \"code\": \"PASTE_CODE_FROM_SMS_HERE\",\n  \"deviceId\": \"device-sms-test-01\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/sms/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "sms", "verify"]
+            },
+            "description": "Replace PASTE_CODE_FROM_SMS_HERE with the 6-digit code from your SMS.\nrequestId, phone, and code are all required."
+          },
+          "response": [
+            {
+              "name": "200 — Verified",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"state\": \"register\",\n  \"isNewUser\": true,\n  \"authentikSub\": \"42\",\n  \"accessToken\": \"eyJ...\",\n  \"accessTokenExpiresAt\": \"2026-06-19T09:40:00.000Z\",\n  \"sessionId\": \"session-uuid\",\n  \"user\": {\n    \"id\": \"user-uuid\",\n    \"phoneNumber\": \"+85577696118\"\n  }\n}"
+            },
+            {
+              "name": "400 — Wrong code",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"Invalid verification code\",\n  \"code\": \"INVALID_OTP\"\n}"
+            },
+            {
+              "name": "400 — Missing requestId",
+              "status": "Bad Request",
+              "code": 400,
+              "body": "{\n  \"error\": \"phone, code and requestId are required\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Request SMS OTP — missing phone ❌ 400",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Error message present', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
+                  "pm.test('Error present', () => pm.expect(pm.response.json().error).to.be.a('string'));"
                 ],
                 "type": "text/javascript"
               }
@@ -89,38 +355,60 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": { "mode": "raw", "raw": "{}" },
             "url": {
-              "raw": "{{baseUrl}}/api/user/sms/otp/request",
+              "raw": "{{baseUrl}}/otp/sms/request",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "sms", "otp", "request"]
+              "path": ["otp", "sms", "request"]
+            }
+          }
+        },
+        {
+          "name": "Verify SMS OTP — wrong code ❌ 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('INVALID_OTP', () => pm.expect(pm.response.json().code).to.eql('INVALID_OTP'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"requestId\": \"{{requestId}}\",\n  \"code\": \"000000\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/otp/sms/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["otp", "sms", "verify"]
             }
           }
         }
       ]
     },
     {
-      "name": "Step 2 — Verify OTP",
+      "name": "Session",
+      "description": "Token refresh and logout. Requires {{sessionId}} and {{accessToken}} saved from a verify step.",
       "item": [
         {
-          "name": "POST /sms/otp/verify — correct code ✅",
+          "name": "Refresh Token ✅",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has accessToken and refreshToken', () => {",
+                  "pm.test('Returns new accessToken', () => {",
                   "  const json = pm.response.json();",
+                  "  pm.expect(json.state).to.eql('refresh');",
                   "  pm.expect(json.accessToken).to.be.a('string').and.not.empty;",
-                  "  pm.expect(json.refreshToken).to.be.a('string').and.not.empty;",
                   "  pm.collectionVariables.set('accessToken', json.accessToken);",
-                  "  pm.collectionVariables.set('refreshToken', json.refreshToken);",
-                  "  console.log('✅ Tokens saved');",
-                  "});",
-                  "pm.test('Has user with phone', () => {",
-                  "  const json = pm.response.json();",
-                  "  pm.expect(json.user).to.be.an('object');",
-                  "  pm.expect(json.user.phoneNumber).to.eql(pm.collectionVariables.get('phone'));",
-                  "  console.log('isNewUser:', json.isNewUser);",
+                  "  console.log('Token refreshed');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -132,46 +420,95 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"PASTE_CODE_FROM_SMS_HERE\",\n  \"deviceId\": \"device-sms-test-01\"\n}"
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/user/sms/otp/verify",
+              "raw": "{{baseUrl}}/token/refresh",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "sms", "otp", "verify"]
+              "path": ["token", "refresh"]
             },
-            "description": "Replace PASTE_CODE_FROM_SMS_HERE with the 6-digit code you received via SMS.\n\nOn success: accessToken and refreshToken are saved to collection variables."
+            "description": "Uses the stored app-password in Authentik to mint a fresh access token.\nDoes not require the Authorization header."
           },
           "response": [
             {
-              "name": "200 — Verified, tokens issued",
+              "name": "200 — Refreshed",
               "status": "OK",
               "code": 200,
-              "body": "{\n  \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n  \"refreshToken\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"sessionId\": \"session-uuid\",\n  \"isNewUser\": true,\n  \"user\": {\n    \"id\": \"uuid\",\n    \"phoneNumber\": \"+85577696118\",\n    \"role\": \"user\",\n    \"userStatus\": \"active\"\n  },\n  \"authentikSub\": \"authentik-user-id\"\n}"
+              "body": "{\n  \"state\": \"refresh\",\n  \"accessToken\": \"eyJ...\",\n  \"accessTokenExpiresAt\": \"2026-06-19T10:05:00.000Z\"\n}"
             },
             {
-              "name": "400 — Wrong code",
-              "status": "Bad Request",
-              "code": 400,
-              "body": "{\n  \"error\": \"Invalid verification code\",\n  \"code\": \"INVALID_OTP\"\n}"
-            },
-            {
-              "name": "400 — requestId expired or not found",
-              "status": "Bad Request",
-              "code": 400,
-              "body": "{\n  \"error\": \"OTP request not found or expired\",\n  \"code\": \"INVALID_OTP\"\n}"
+              "name": "401 — Session not found / expired",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\n  \"error\": \"Session not found or expired\",\n  \"code\": \"INVALID_SESSION\"\n}"
             }
           ]
         },
         {
-          "name": "POST /sms/otp/verify — wrong code ❌ 400",
+          "name": "Logout ✅",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('INVALID_OTP code', () => {",
-                  "  pm.expect(pm.response.json().code).to.eql('INVALID_OTP');",
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success: true', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.collectionVariables.set('accessToken', '');",
+                  "pm.collectionVariables.set('sessionId', '');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": {
+              "raw": "{{baseUrl}}/logout",
+              "host": ["{{baseUrl}}"],
+              "path": ["logout"]
+            },
+            "description": "Deletes the device app-password from Authentik and marks the session UNAUTH.\nClears accessToken and sessionId from collection variables."
+          },
+          "response": [
+            {
+              "name": "200 — Logged out",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"success\": true\n}"
+            },
+            {
+              "name": "401 — Missing/invalid token",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\n  \"error\": \"Missing bearer token\",\n  \"code\": \"INVALID_TOKEN\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "description": "Complete the user profile. Required when state=register or state=resume_onboarding.",
+      "item": [
+        {
+          "name": "Update Profile ✅",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns user with profile', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.user).to.be.an('object');",
+                  "  pm.expect(json.user.profile).to.be.an('object');",
+                  "  pm.expect(json.user.profile.username).to.be.a('string');",
+                  "  console.log('Profile set:', json.user.profile.username);",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -180,30 +517,45 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"000000\"\n}"
+              "raw": "{\n  \"username\": \"john_doe\",\n  \"gender\": \"male\",\n  \"dob\": \"1995-01-15\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/user/sms/otp/verify",
+              "raw": "{{baseUrl}}/profile",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "sms", "otp", "verify"]
+              "path": ["profile"]
             },
-            "description": "Deliberately wrong code — expects 400 INVALID_OTP."
-          }
+            "description": "Sets the user's profile fields. All fields are optional.\nAfter this call, subsequent logins will return state=login.\n\nValid gender values: male, female, other"
+          },
+          "response": [
+            {
+              "name": "200 — Profile updated",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"user\": {\n    \"id\": \"user-uuid\",\n    \"phoneNumber\": \"+85577696118\",\n    \"profile\": {\n      \"username\": \"john_doe\",\n      \"gender\": \"male\",\n      \"dob\": \"1995-01-15T00:00:00.000Z\",\n      \"profileImage\": null\n    }\n  }\n}"
+            },
+            {
+              "name": "401 — Not authenticated",
+              "status": "Unauthorized",
+              "code": 401,
+              "body": "{\n  \"error\": \"Missing bearer token\",\n  \"code\": \"INVALID_TOKEN\"\n}"
+            }
+          ]
         },
         {
-          "name": "POST /sms/otp/verify — missing fields ❌ 400",
+          "name": "Update Profile — not authenticated ❌ 401",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Error message present', () => {",
-                  "  pm.expect(pm.response.json().error).to.be.a('string');",
-                  "});"
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('INVALID_TOKEN', () => pm.expect(pm.response.json().code).to.eql('INVALID_TOKEN'));"
                 ],
                 "type": "text/javascript"
               }
@@ -214,14 +566,52 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+              "raw": "{\n  \"username\": \"john_doe\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/user/sms/otp/verify",
+              "raw": "{{baseUrl}}/profile",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "user", "sms", "otp", "verify"]
+              "path": ["profile"]
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Database connected', () => {",
+                  "  pm.expect(pm.response.json().database).to.eql('connected');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "http://localhost:4000/health",
+              "host": ["http://localhost:4000"],
+              "path": ["health"]
+            }
+          },
+          "response": [
+            {
+              "name": "200 — Healthy",
+              "status": "OK",
+              "code": 200,
+              "body": "{\n  \"status\": \"ok\",\n  \"database\": \"connected\",\n  \"timestamp\": \"2026-06-19T09:00:00.000Z\"\n}"
+            }
+          ]
         }
       ]
     }
