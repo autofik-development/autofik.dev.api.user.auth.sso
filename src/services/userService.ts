@@ -1,8 +1,7 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { AppDataSource } from '../config';
-import { User } from '../entities';
-import { UserProfile } from '../entities';
+import { AppDataSource, getMinioClient } from '../config';
+import { User, UserProfile, Vehicle, VerifyProfile } from '../entities';
 import { LoginType, UserRole, UserStatus } from '../enum';
 
 export type UserProfileUpdate = Partial<
@@ -12,10 +11,14 @@ export type UserProfileUpdate = Partial<
 export class UserService {
   private userRepository: Repository<User>;
   private profileRepository: Repository<UserProfile>;
+  private vehicleRepository: Repository<Vehicle>;
+  private verifyProfileRepository: Repository<VerifyProfile>;
 
   constructor() {
     this.userRepository = AppDataSource.getRepository(User);
     this.profileRepository = AppDataSource.getRepository(UserProfile);
+    this.vehicleRepository = AppDataSource.getRepository(Vehicle);
+    this.verifyProfileRepository = AppDataSource.getRepository(VerifyProfile);
   }
 
   async findByPhone(phoneNumber: string): Promise<User | null> {
@@ -71,5 +74,89 @@ export class UserService {
 
     const created = this.profileRepository.create({ userId, ...updates });
     return await this.profileRepository.save(created);
+  }
+
+  async countVehicles(userId: string): Promise<number> {
+    return await this.vehicleRepository.count({ where: { userId } });
+  }
+
+  async getProfile(userId: string): Promise<UserProfile | null> {
+    return await this.profileRepository.findOne({ where: { userId } });
+  }
+
+  async isProfileAndVehicleVerified(userId: string): Promise<boolean> {
+    const [profile, vehicleCount] = await Promise.all([
+      this.profileRepository.findOne({ where: { userId } }),
+      this.countVehicles(userId),
+    ]);
+    const profileVerified = Boolean(profile?.username && profile.profileImage);
+    const vehicleVerified = vehicleCount > 0;
+    return profileVerified && vehicleVerified;
+  }
+
+  async ensureVerificationRecord(userId: string): Promise<boolean> {
+    const eligible = await this.isProfileAndVehicleVerified(userId);
+    const profile = await this.profileRepository.findOne({ where: { userId } });
+    const existing = await this.verifyProfileRepository.findOne({ where: { userId } });
+
+    if (!eligible) {
+      if (existing?.verified) {
+        await this.verifyProfileRepository.update(existing.id, { verified: false });
+      }
+      return false;
+    }
+
+    if (!profile?.username || !profile.profileImage || !profile.id) {
+      return false;
+    }
+
+    if (existing) {
+      if (!existing.verified) {
+        await this.verifyProfileRepository.update(existing.id, { verified: true });
+      }
+      return true;
+    }
+
+    const record = this.verifyProfileRepository.create({ userId, userProfileId: profile.id, verified: true });
+    await this.verifyProfileRepository.save(record);
+    return true;
+  }
+
+  async uploadProfileImage(userId: string, fileBuffer: Buffer, contentType: string, originalName: string): Promise<string> {
+    const minioClient = getMinioClient();
+    const existingProfile = await this.profileRepository.findOne({ where: { userId } });
+
+    if (existingProfile?.profileImage) {
+      const parsed = minioClient.parseObjectKey(existingProfile.profileImage);
+      if (parsed) {
+        try {
+          await minioClient.deleteProfileImage(parsed.key);
+        } catch {
+          console.error(`[UserService] Failed to delete old profile image for user ${userId}:`, parsed.key);
+        }
+      }
+    }
+
+    const uploadResult = await minioClient.uploadProfileImage(userId, fileBuffer, contentType, originalName);
+    return uploadResult.url;
+  }
+
+  async deleteProfileImage(userId: string): Promise<void> {
+    const minioClient = getMinioClient();
+    const existingProfile = await this.profileRepository.findOne({ where: { userId } });
+
+    if (existingProfile?.profileImage) {
+      const parsed = minioClient.parseObjectKey(existingProfile.profileImage);
+      if (parsed) {
+        try {
+          await minioClient.deleteProfileImage(parsed.key);
+        } catch {
+          console.error(`[UserService] Failed to delete profile image for user ${userId}:`, parsed.key);
+        }
+      }
+
+      existingProfile.profileImage = undefined as unknown as string;
+      await this.profileRepository.save(existingProfile);
+    }
   }
 }

@@ -29,6 +29,7 @@
   "license": "ISC",
   "description": "Autofik API for SSO",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1073.0",
     "axios": "^1.15.1",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
@@ -36,6 +37,7 @@
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.3",
     "jwks-rsa": "^4.0.1",
+    "multer": "^2.2.0",
     "pg": "^8.11.3",
     "reflect-metadata": "^0.2.1",
     "type-graphql": "^2.0.0-rc.3",
@@ -45,6 +47,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.1.0",
     "@types/node": "^25.6.0",
     "@types/pg": "^8.10.9",
     "@types/qs": "^6.15.1",

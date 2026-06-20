@@ -1,6 +1,7 @@
 import express from 'express';
 import { UserLoginController, UserVehicleController } from '../controller';
 import { requireAuth } from '../middleware/userMiddleware';
+import { profileImageUpload, handleUploadError } from '../utils/uploadMiddleware';
 
 const router = express.Router();
 const controller = new UserLoginController();
@@ -14,7 +15,7 @@ router.post('/otp/resend/telegram', controller.resendTelegramOtp);
 router.post('/otp/resend/sms', controller.resendSmsOtp);
 router.post('/token/refresh', controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
-router.post('/profile', requireAuth, controller.updateProfile);
+router.post('/profile', requireAuth, profileImageUpload.single('image'), handleUploadError, controller.updateProfile);
 
 router.get('/vehicles', requireAuth, vehicleController.listVehicles);
 router.post('/vehicles', requireAuth, vehicleController.createVehicle);

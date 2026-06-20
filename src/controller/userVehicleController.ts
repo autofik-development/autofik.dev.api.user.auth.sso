@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import { FuelType } from '../enum';
-import { UserVehicleService } from '../services';
-import { AuthError, ErrorCodeUtiles } from '../utils';
+import { UserVehicleService, UserService } from '../services';
+import { AuthError, ErrorCodeUtiles, SessionServiceUtiles } from '../utils';
 
 export class UserVehicleController {
   private vehicleService = new UserVehicleService();
+  private userService = new UserService();
+  private sessionService = new SessionServiceUtiles();
 
   constructor() {
     this.listVehicles = this.listVehicles.bind(this);
@@ -64,6 +66,14 @@ export class UserVehicleController {
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
       });
+
+      const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
+      if (isNowVerified) {
+        await this.sessionService.updateProfileVerify(auth.sessionId, true);
+      } else {
+        await this.sessionService.updateProfileVerify(auth.sessionId, false);
+      }
+
       return res.status(201).json({ vehicle });
     } catch (err) {
       return this.handleError(res, err);
