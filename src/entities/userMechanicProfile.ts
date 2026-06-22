@@ -6,10 +6,12 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  OneToMany,
   Index,
 } from 'typeorm';
 import { User } from './user';
-import { VerificationStatus } from '../enum';
+import { VerificationStatus, MechanicRole } from '../enum';
+import { MechanicSkill } from './userMechanicSkill';
 
 @Entity('mechanic_profiles')
 @Index(['userId'])
@@ -30,14 +32,39 @@ export class MechanicProfile {
   @Column({ type: 'varchar', length: 30, nullable: true })
   email?: string;
 
-  @Column({ type: 'text', nullable: true })
-  skill?: string;
+  @Column({
+    type: 'enum',
+    enum: MechanicRole,
+    name: 'mechanic_role',
+    nullable: true,
+  })
+  mechanicRole?: MechanicRole;
 
-  @Column({ type: 'text', name: 'vehicle_specialization', nullable: true })
-  vehicleSpecialization?: string;
+  @Column({ type: 'varchar', name: 'referral_code', length: 20, nullable: true, unique: true })
+  referralCode?: string;
 
-  @Column({ type: 'int', name: 'experience_years', nullable: true })
-  experienceYears?: number;
+  @Column({
+    type: 'enum',
+    name: 'kyc_status',
+    enum: VerificationStatus,
+    default: VerificationStatus.PENDING,
+  })
+  kycStatus!: VerificationStatus;
+
+  @Column({ type: 'decimal', name: 'base_latitude', precision: 10, scale: 8, nullable: true })
+  baseLatitude?: string;
+
+  @Column({ type: 'decimal', name: 'base_longitude', precision: 11, scale: 8, nullable: true })
+  baseLongitude?: string;
+
+  @Column({ type: 'decimal', name: 'current_latitude', precision: 10, scale: 8, nullable: true })
+  currentLatitude?: string;
+
+  @Column({ type: 'decimal', name: 'current_longitude', precision: 11, scale: 8, nullable: true })
+  currentLongitude?: string;
+
+  @Column({ type: 'text', name: 'current_h3_index', nullable: true })
+  currentH3Index?: string;
 
   @Column({ type: 'int', name: 'service_radius_km', nullable: true })
   serviceRadiusKm?: number;
@@ -62,4 +89,7 @@ export class MechanicProfile {
   @ManyToOne(() => User, (user) => user.mechanicProfile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: User;
+
+  @OneToMany(() => MechanicSkill, (skill) => skill.mechanicProfile)
+  skills!: MechanicSkill[];
 }
