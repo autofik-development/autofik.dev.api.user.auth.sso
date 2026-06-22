@@ -14,9 +14,9 @@ import { Device } from './userDevice';
 import { OtpVerification } from './userVerifyOtp';
 import { VerifyProfile } from './userVerifyProfile';
 import { VerifyToken } from './userVerifyToken';
-import { MechanicProfile } from './userMechanicProfile';
+import { MechanicProfile } from './mechanicProfile';
 import { GarageProfile } from './userGarageProfile';
-import { VerifyMechanicProfile } from './userVerifyMechanicProfile';
+import { MechanicVerifyProfile } from './mechanicVerifyProfile';
 import { UserRole, LoginType, UserStatus } from '../enum';
 
 @Entity('users')
@@ -92,6 +92,6 @@ export class User {
   @OneToOne(() => GarageProfile, (garageProfile) => garageProfile.user)
   garageProfile?: GarageProfile;
 
-  @OneToMany(() => VerifyMechanicProfile, (verifyMechanicProfile) => verifyMechanicProfile.user)
-  verifyMechanicProfiles!: VerifyMechanicProfile[];
+  @OneToMany(() => MechanicVerifyProfile, (verifyMechanicProfile) => verifyMechanicProfile.user)
+  verifyMechanicProfiles!: MechanicVerifyProfile[];
 }

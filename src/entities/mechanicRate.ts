@@ -7,31 +7,25 @@ import {
   JoinColumn,
   Index,
 } from 'typeorm';
-import { User } from './user';
-import { MechanicProfile } from './userMechanicProfile';
+import { MechanicProfile } from './mechanicProfile';
 
-@Entity('verify_mechanic_profiles')
-@Index(['userId'])
+@Entity('mechanic_rates')
 @Index(['mechanicProfileId'])
-export class VerifyMechanicProfile {
+export class MechanicRate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
-
-  @Column({ type: 'uuid', name: 'user_id' })
-  userId!: string;
 
   @Column({ type: 'uuid', name: 'mechanic_profile_id' })
   mechanicProfileId!: string;
 
-  @Column({ type: 'boolean', default: false })
-  verified!: boolean;
+  @Column({ type: 'decimal', name: 'rating_avg', precision: 3, scale: 2, nullable: true })
+  ratingAvg?: string;
+
+  @Column({ type: 'int', name: 'rating_count', default: 0 })
+  ratingCount!: number;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
-
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'user_id' })
-  user?: User;
 
   @ManyToOne(() => MechanicProfile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'mechanic_profile_id' })

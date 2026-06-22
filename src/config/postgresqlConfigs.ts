@@ -8,10 +8,10 @@ import { Vehicle } from '../entities/userVehicle';
 import { Device } from '../entities/userDevice';
 import { VerifyProfile } from '../entities/userVerifyProfile';
 import { VerifyToken } from '../entities/userVerifyToken';
-import { MechanicProfile } from '../entities/userMechanicProfile';
-import { MechanicSkill } from '../entities/userMechanicSkill';
-import { MechanicRate } from '../entities/userMechanicRate';
-import { VerifyMechanicProfile } from '../entities/userVerifyMechanicProfile';
+import { MechanicProfile } from '../entities/mechanicProfile';
+import { MechanicSkill } from '../entities/mechanicSkill';
+import { MechanicRate } from '../entities/mechanicRate';
+import { MechanicVerifyProfile } from '../entities/mechanicVerifyProfile';
 import { GarageProfile } from '../entities/userGarageProfile';
 import { GarageOperatingHours } from '../entities/userGarageOperatingHours';
 
@@ -66,7 +66,7 @@ export const createDataSource = (): DataSource => {
       MechanicProfile,
       MechanicSkill,
       MechanicRate,
-      VerifyMechanicProfile,
+      MechanicVerifyProfile,
       GarageProfile,
       GarageOperatingHours,
     ],

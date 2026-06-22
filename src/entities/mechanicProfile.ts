@@ -11,7 +11,7 @@ import {
 } from 'typeorm';
 import { User } from './user';
 import { VerificationStatus, MechanicRole } from '../enum';
-import { MechanicSkill } from './userMechanicSkill';
+import { MechanicSkill } from './mechanicSkill';
 
 @Entity('mechanic_profiles')
 @Index(['userId'])
