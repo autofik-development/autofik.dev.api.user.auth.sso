@@ -51,6 +51,9 @@ export class MechanicProfile {
   })
   kycStatus!: VerificationStatus;
 
+  @Column({ type: 'text', name: 'address', nullable: true })
+  address?: string;
+
   @Column({ type: 'decimal', name: 'base_latitude', precision: 10, scale: 8, nullable: true })
   baseLatitude?: string;
 
