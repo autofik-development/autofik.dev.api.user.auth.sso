@@ -17,6 +17,6 @@
     "moduleResolution": "NodeNext",
     "module": "NodeNext"
   },
-  "include": ["src", "src/swaggerApiDoc/swagger.ts"],
+  "include": ["src"],
   "exclude": ["node_modules", "dist"]
 }
