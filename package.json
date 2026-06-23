@@ -40,8 +40,10 @@
     "multer": "^2.2.0",
     "pg": "^8.11.3",
     "reflect-metadata": "^0.2.1",
+    "swagger-ui-express": "^5.0.1",
     "type-graphql": "^2.0.0-rc.3",
-    "typeorm": "^1.0.0"
+    "typeorm": "^1.0.0",
+    "yamljs": "^0.3.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -51,6 +53,8 @@
     "@types/node": "^25.6.0",
     "@types/pg": "^8.10.9",
     "@types/qs": "^6.15.1",
+    "@types/swagger-ui-express": "^4.1.8",
+    "@types/yamljs": "^0.2.34",
     "@typescript-eslint/eslint-plugin": "^8.59.4",
     "@typescript-eslint/parser": "^8.59.4",
     "eslint": "^10.4.0",

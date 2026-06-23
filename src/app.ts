@@ -4,6 +4,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { userRouter, webhookRouter } from './routers';
 import { AppDataSource } from './database/config';
+import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config();
 
 process.on('uncaughtException', (err) => {
@@ -60,6 +61,8 @@ async function startServer() {
     app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
+
+    setupSwagger(app);
 
     app.use('/api/user', userRouter);
     app.use('/webhook', webhookRouter);
