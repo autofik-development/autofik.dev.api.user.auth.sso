@@ -9,11 +9,8 @@ info:
   contact:
     name: Autofik
 servers:
-  - url: https://api.autofik.com
-    description: Production
   - url: http://localhost:4000
     description: Local development
-
 tags:
   - name: Health
   - name: Telegram OTP
