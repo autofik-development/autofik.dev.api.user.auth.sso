@@ -402,8 +402,8 @@ paths:
                   example: bothtest15
                 gender:
                   type: string
-                  enum: [MALE, FEMALE, OTHER]
-                  example: MALE
+                  enum: [male, female, other]
+                  example: male
                 dob:
                   type: string
                   format: date
