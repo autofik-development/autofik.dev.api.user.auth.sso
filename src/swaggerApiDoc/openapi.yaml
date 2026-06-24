@@ -9,6 +9,8 @@ info:
   contact:
     name: Autofik
 servers:
+  - url: https://autofik-sso.evauto24.com
+    description: Api server
   - url: http://localhost:4000
     description: Local development
 tags:
