@@ -1,10 +1,8 @@
 import crypto from 'crypto';
 import { UserAuthRepository } from '../repositories';
-import { AuthError } from '../utils/errorsUtiles';
-import { AuthentikServiceUtiles } from '../utils';
+import { AuthError, AuthentikServiceUtiles, SessionServiceUtiles } from '../utils';
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
-import { SessionServiceUtiles } from '../utils';
 import { UserService } from './userService';
 import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enum';
 

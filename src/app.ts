@@ -3,7 +3,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { userRouter, webhookRouter } from './routers';
-import { AppDataSource } from './database/config';
+import { AppDataSource } from './config';
 import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config();
 

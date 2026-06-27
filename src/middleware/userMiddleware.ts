@@ -1,9 +1,8 @@
 import jwt from 'jsonwebtoken';
 import jwksRsa from 'jwks-rsa';
 import { NextFunction, Request, Response } from 'express';
-import { AppDataSource } from '../database/config';
-import { User } from '../entities/user';
-import { VerifyToken } from '../entities';
+import { AppDataSource } from '../config';
+import { VerifyToken, User } from '../entities';
 import { TokenStatus } from '../enum';
 import { AccessTokenPayload, ErrorCodeUtiles } from '../utils';
 

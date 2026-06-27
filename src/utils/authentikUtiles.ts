@@ -1,8 +1,7 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { AuthentikClient } from '../config/authentikConfigs';
-import { AppDataSource } from '../database/config';
-import { User } from '../entities/user';
+import { AuthentikClient, AppDataSource } from '../config';
+import { User } from '../entities';
 
 export interface ProvisionResult {
   authentikSub: string;

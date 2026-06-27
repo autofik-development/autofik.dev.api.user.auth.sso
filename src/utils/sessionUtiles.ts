@@ -1,7 +1,6 @@
 import { Repository } from 'typeorm';
-import { AppDataSource } from '../database/config';
-import { User } from '../entities/user';
-import { VerifyToken } from '../entities';
+import { AppDataSource } from '../config';
+import { User, VerifyToken } from '../entities';
 import { TokenStatus } from '../enum';
 
 export interface AccessTokenPayload {

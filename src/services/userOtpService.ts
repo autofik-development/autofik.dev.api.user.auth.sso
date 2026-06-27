@@ -1,9 +1,6 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { PlasgateSmsClient } from '../config';
-import { TelegramGatewayClient } from '../config';
-import { getRedisClient } from '../config/redisConfig';
-import { AppDataSource } from '../config';
+import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource } from '../config';
 import { OtpVerification } from '../entities';
 import { AuthError } from '../utils/';
 import { Channel } from '../enum';

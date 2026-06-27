@@ -1,19 +1,5 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
 import dotenv from 'dotenv';
-import { User } from '../entities/user';
-import { UserProfile } from '../entities/userProfile';
-import { AuthIdentity } from '../entities/userAuthIdentity';
-import { OtpVerification } from '../entities/userVerifyOtp';
-import { Vehicle } from '../entities/userVehicle';
-import { Device } from '../entities/userDevice';
-import { VerifyProfile } from '../entities/userVerifyProfile';
-import { VerifyToken } from '../entities/userVerifyToken';
-import { MechanicProfile } from '../entities/mechanicProfile';
-import { MechanicSkill } from '../entities/mechanicSkill';
-import { MechanicRate } from '../entities/mechanicRate';
-import { MechanicVerifyProfile } from '../entities/mechanicVerifyProfile';
-import { GarageProfile } from '../entities/userGarageProfile';
-import { GarageOperatingHours } from '../entities/userGarageOperatingHours';
 
 dotenv.config();
 
@@ -54,22 +40,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.DB_LOGGING === 'true',
-    entities: [
-      User,
-      UserProfile,
-      AuthIdentity,
-      OtpVerification,
-      Vehicle,
-      Device,
-      VerifyProfile,
-      VerifyToken,
-      MechanicProfile,
-      MechanicSkill,
-      MechanicRate,
-      MechanicVerifyProfile,
-      GarageProfile,
-      GarageOperatingHours,
-    ],
+    entities: [__dirname + "/src/entities/**/*{.js,.ts}"],
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {
