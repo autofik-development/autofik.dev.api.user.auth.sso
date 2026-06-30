@@ -93,18 +93,18 @@ export class UserLoginController {
     try {
       const { phone, code, requestId, deviceId } = req.body || {};
 
-      if (!phone || !code || !requestId) {
+      if (!code || (!phone && !requestId)) {
         return res.status(400).json({
-          error: 'phone, code and requestId are required',
+          error: 'code is required (phone or requestId)',
         });
       }
 
       const { ipAddress, userAgent } = this.getClientInfo(req);
 
       const result = await this.authService.verifySmsOtp({
-        phone: String(phone),
+        phone: phone ? String(phone) : undefined,
         code: String(code),
-        requestId: String(requestId),
+        requestId: requestId ? String(requestId) : undefined,
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
@@ -116,25 +116,22 @@ export class UserLoginController {
     }
   }
 
-  /**
-   * Verify Telegram OTP
-   */
   async verifyTelegramOtp(req: Request, res: Response) {
     try {
       const { phone, code, requestId, deviceId } = req.body || {};
 
-      if (!phone || !code || !requestId) {
+      if (!code || (!phone && !requestId)) {
         return res.status(400).json({
-          error: 'phone, code and requestId are required',
+          error: 'code is required (phone or requestId)',
         });
       }
 
       const { ipAddress, userAgent } = this.getClientInfo(req);
 
       const result = await this.authService.verifyOtp({
-        phone: String(phone),
+        phone: phone ? String(phone) : undefined,
         code: String(code),
-        requestId: String(requestId),
+        requestId: requestId ? String(requestId) : undefined,
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
