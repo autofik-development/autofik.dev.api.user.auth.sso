@@ -16,8 +16,9 @@ export interface OtpRequestResult {
 export interface OtpVerifyResult {
   verified: boolean;
   error?: string;
-  otpToken?: string; // generated after verified=true, valid for 30 min (profile setup window)
+  otpToken?: string;
   channel?: Channel;
+  phone?: string;
 }
 
 interface OtpRedisData {
@@ -100,8 +101,16 @@ export class UserOtpService {
     return this.requestViaSms(phone, userId, ttl);
   }
 
-  async verifyOtp(requestId: string, code: string): Promise<OtpVerifyResult> {
+  async verifyOtp(requestIdOrPhone: string, code: string, options?: { fromPhone?: boolean }): Promise<OtpVerifyResult> {
     const redis = getRedisClient();
+    const requestId = options?.fromPhone
+      ? await redis.get(`otp_active:${requestIdOrPhone}`)
+      : requestIdOrPhone;
+
+    if (!requestId) {
+      return { verified: false, error: 'OTP request not found or expired' };
+    }
+
     const key = `otp:${requestId}`;
 
     let data: OtpRedisData;
@@ -171,7 +180,7 @@ export class UserOtpService {
     });
     await this.repo.save(record);
 
-    return { verified: true, otpToken, channel: data.channel };
+    return { verified: true, otpToken, channel: data.channel, phone: data.phone };
   }
 
   async linkToUser(otpToken: string, userId: string): Promise<void> {

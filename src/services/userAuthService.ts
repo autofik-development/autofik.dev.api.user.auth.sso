@@ -9,18 +9,18 @@ import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enu
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
 export interface VerifyOtpParams {
-  phone: string;
+  phone?: string;
   code: string;
-  requestId: string;
+  requestId?: string;
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
 }
 
 export interface VerifySmsOtpParams {
-  phone: string;
+  phone?: string;
   code: string;
-  requestId: string;
+  requestId?: string;
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
@@ -80,18 +80,26 @@ export class UserAuthService {
   }
 
   async verifySmsOtp(params: VerifySmsOtpParams): Promise<VerifyOtpResult> {
-    const phone = this.normalizePhone(params.phone);
+    if (!params.requestId && !params.phone) {
+      throw new AuthError('INVALID_PHONE', 400, 'Either phone or requestId is required');
+    }
+
+    const verification = await this.otpService.verifyOtp(
+      params.requestId || params.phone!,
+      params.code,
+      { fromPhone: !params.requestId },
+    );
+    if (!verification.verified) {
+      throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
+    }
+
+    const phone = this.normalizePhone(verification.phone ?? params.phone ?? '');
     if (!phone) {
       throw new AuthError(
         'INVALID_PHONE',
         400,
         'A valid phone number in E.164 format (e.g. +628123456789) is required',
       );
-    }
-
-    const verification = await this.otpService.verifyOtp(params.requestId, params.code);
-    if (!verification.verified) {
-      throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
     }
 
     return await this.finalizeLogin(
@@ -104,18 +112,26 @@ export class UserAuthService {
   }
 
   async verifyOtp(params: VerifyOtpParams): Promise<VerifyOtpResult> {
-    const phone = this.normalizePhone(params.phone);
+    if (!params.requestId && !params.phone) {
+      throw new AuthError('INVALID_PHONE', 400, 'Either phone or requestId is required');
+    }
+
+    const verification = await this.otpService.verifyOtp(
+      params.requestId || params.phone!,
+      params.code,
+      { fromPhone: !params.requestId },
+    );
+    if (!verification.verified) {
+      throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
+    }
+
+    const phone = this.normalizePhone(verification.phone ?? params.phone ?? '');
     if (!phone) {
       throw new AuthError(
         'INVALID_PHONE',
         400,
         'A valid phone number in E.164 format (e.g. +628123456789) is required',
       );
-    }
-
-    const verification = await this.otpService.verifyOtp(params.requestId, params.code);
-    if (!verification.verified) {
-      throw new AuthError('INVALID_OTP', 400, verification.error || 'Invalid OTP');
     }
 
     const isSms = verification.channel === Channel.OTP_SMS;
