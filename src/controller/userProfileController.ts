@@ -90,7 +90,6 @@ export class UserProfileController {
         try {
           const minted = await this.authentikService.refreshAccessToken(
             session.refreshToken,
-            user.phoneNumber,
           );
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);

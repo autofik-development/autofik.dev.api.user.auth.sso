@@ -35,6 +35,7 @@ export interface AuthentikConfig {
   clientSecret: string;
   redirectUri: string;
   apiToken?: string;
+  appSlug?: string;
 }
 
 export class AuthentikClient {
@@ -67,6 +68,77 @@ export class AuthentikClient {
     return {
       Authorization: `Bearer ${this.config.apiToken}`,
     };
+  }
+
+  getAuthorizationUrl(
+    codeChallenge: string,
+    state: string,
+    redirectUri: string,
+    scope = 'openid profile email offline_access',
+  ): string {
+    const slug = this.config.appSlug;
+    if (!slug) {
+      throw new Error('Missing AUTHENTIK_APP_SLUG');
+    }
+
+    const params = new URLSearchParams({
+      'response_type': 'code',
+      'client_id': this.config.clientId,
+      'redirect_uri': redirectUri,
+      'scope': scope,
+      'code_challenge': codeChallenge,
+      'code_challenge_method': 'S256',
+      'state': state,
+    });
+
+    const baseUrl = this.config.baseUrl.replace(/\/$/, '');
+    return `${baseUrl}/application/o/${slug}/authorize/?${params.toString()}`;
+  }
+
+  async exchangeCode(
+    code: string,
+    codeVerifier: string,
+    redirectUri: string,
+  ): Promise<{
+    success: boolean;
+    accessToken?: string;
+    refreshToken?: string;
+    idToken?: string;
+    expiresIn?: number;
+    error?: string;
+  }> {
+    try {
+      const response = await this.client.post(
+        '/application/o/token/',
+        qs.stringify({
+          grant_type: 'authorization_code',
+          code,
+          redirect_uri: redirectUri,
+          code_verifier: codeVerifier,
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Authorization:
+              'Basic ' +
+              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
+          },
+        },
+      );
+
+      return {
+        success: true,
+        accessToken: response.data.access_token,
+        refreshToken: response.data.refresh_token,
+        idToken: response.data.id_token,
+        expiresIn: response.data.expires_in,
+      };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
   }
   async registerUserByEmailProvider(
     username: string,
@@ -218,6 +290,7 @@ export class AuthentikClient {
           grant_type: 'password',
           username,
           password,
+          scope: 'openid profile email offline_access',
         }),
         {
           headers: {
@@ -228,11 +301,12 @@ export class AuthentikClient {
           },
         },
       );
-
+      console.log('Token response:', response.data); // Log the entire response for debugging
       return {
         success: true,
         accessToken: response.data.access_token,
         refreshToken: response.data.refresh_token,
+        idToken: response.data.id_token,
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
@@ -260,11 +334,11 @@ export class AuthentikClient {
           },
         },
       );
-
       return {
         success: true,
         accessToken: response.data.access_token,
         refreshToken: response.data.refresh_token,
+        idToken: response.data.id_token,
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
@@ -272,36 +346,6 @@ export class AuthentikClient {
         success: false,
         error: parseAuthentikError(error),
       };
-    }
-  }
-
-  async mintToken(
-    username: string,
-    appPasswordKey: string,
-  ): Promise<{ accessToken: string; expiresIn: number }> {
-    try {
-      const scope = process.env.AUTHENTIK_SCOPE || 'openid profile';
-      const response = await this.client.post(
-        '/application/o/token/',
-        qs.stringify({
-          grant_type: 'password',
-          username,
-          password: appPasswordKey,
-          client_id: this.config.clientId,
-          client_secret: this.config.clientSecret,
-          scope,
-        }),
-        {
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        },
-      );
-
-      return {
-        accessToken: response.data.access_token,
-        expiresIn: response.data.expires_in,
-      };
-    } catch (error: any) {
-      throw new Error(`Failed to mint token: ${parseAuthentikError(error)}`);
     }
   }
 
@@ -319,6 +363,38 @@ export class AuthentikClient {
         success: false,
         error: parseAuthentikError(error),
       };
+    }
+  }
+
+  async mintToken(
+    username: string,
+    appPasswordKey: string,
+  ): Promise<{ accessToken: string; refreshToken: string; idToken?: string; expiresIn: number }> {
+    try {
+      const scope = 'openid profile email offline_access';
+      const response = await this.client.post(
+        '/application/o/token/',
+        qs.stringify({
+          grant_type: 'password',
+          username,
+          password: appPasswordKey,
+          client_id: this.config.clientId,
+          client_secret: this.config.clientSecret,
+          scope,
+        }),
+        {
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        },
+      );
+
+      return {
+        accessToken: response.data.access_token,
+        refreshToken: response.data.refresh_token,
+        idToken: response.data.id_token,
+        expiresIn: response.data.expires_in,
+      };
+    } catch (error: any) {
+      throw new Error(`Failed to mint token: ${parseAuthentikError(error)}`);
     }
   }
 

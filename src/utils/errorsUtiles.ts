@@ -10,6 +10,11 @@ export class AuthError extends Error {
 }
 
 export const ErrorCodeUtiles = {
+  INVALID_REQUEST: {
+    code: 'INVALID_REQUEST',
+    statusCode: 400,
+    message: 'Invalid request',
+  },
   INVALID_CREDENTIALS: {
     code: 'INVALID_CREDENTIALS',
     statusCode: 401,
@@ -34,6 +39,11 @@ export const ErrorCodeUtiles = {
     code: 'TOKEN_EXPIRED',
     statusCode: 401,
     message: 'Token has expired',
+  },
+  AUTHENTIK_ERROR: {
+    code: 'AUTHENTIK_ERROR',
+    statusCode: 502,
+    message: 'Authentik error',
   },
   AUTHENTIK_CONNECTION_ERROR: {
     code: 'AUTHENTIK_CONNECTION_ERROR',

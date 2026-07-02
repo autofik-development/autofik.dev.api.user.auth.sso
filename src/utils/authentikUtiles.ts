@@ -89,15 +89,21 @@ export class AuthentikServiceUtiles {
     await this.getClient().deleteAppPassword(identifier);
   }
 
+  async revokeToken(token: string): Promise<void> {
+    await this.getClient().revokeToken(token);
+  }
+
   async refreshAccessToken(
-    identifier: string,
-    phone: string,
+    refreshToken: string,
   ): Promise<{ accessToken: string; expiresIn: number }> {
-    const result = await this.getClient().getAppPasswordKey(identifier);
-    if (!result.success || !result.key) {
-      throw new Error(`Failed to retrieve app password key for identifier: ${identifier}`);
+    const result = await this.getClient().refreshToken(refreshToken);
+    if (!result.success || !result.accessToken) {
+      throw new Error(result.error || 'Failed to refresh access token');
     }
-    return await this.mintToken(phone, result.key);
+    return {
+      accessToken: result.accessToken,
+      expiresIn: result.expiresIn,
+    };
   }
 
   private getClient(): AuthentikClient {

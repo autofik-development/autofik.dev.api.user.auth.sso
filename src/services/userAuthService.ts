@@ -43,6 +43,7 @@ export interface VerifyOtpResult {
   accessToken: string;
   accessTokenExpiresAt: Date;
   refreshToken: string;
+  idToken?: string;
 }
 
 export class UserAuthService {
@@ -182,7 +183,7 @@ export class UserAuthService {
 
     let minted: { accessToken: string; expiresIn: number };
     try {
-      minted = await this.authentikService.refreshAccessToken(record.refreshToken, phone);
+      minted = await this.authentikService.refreshAccessToken(record.refreshToken);
     } catch {
       throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to refresh with identity provider');
     }
@@ -251,7 +252,7 @@ export class UserAuthService {
       throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user authentication');
     }
 
-    let minted: { accessToken: string; expiresIn: number };
+    let minted: { accessToken: string; expiresIn: number; refreshToken?: string; idToken?: string };
     try {
       minted = await this.authentikService.mintToken(phone, appPasswordKey);
     } catch {
@@ -263,7 +264,12 @@ export class UserAuthService {
       device.id,
       appPasswordIdentifier,
       minted.accessToken,
-      { profileVerify: profileVerified, expiresIn: minted.expiresIn },
+      {
+        profileVerify: profileVerified,
+        expiresIn: minted.expiresIn,
+        refreshToken: minted.refreshToken,
+        idToken: minted.idToken,
+      },
     );
 
     await this.userService.updateLastLogin(user.id);
@@ -286,7 +292,8 @@ export class UserAuthService {
       },
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-      refreshToken: tokens.sessionId,
+      refreshToken: tokens.refreshToken,
+      idToken: tokens.idToken,
     };
   }
 

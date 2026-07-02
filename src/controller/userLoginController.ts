@@ -199,7 +199,11 @@ export class UserLoginController {
       const record = await this.sessionService.findById(auth.sessionId);
 
       if (record?.refreshToken) {
-        await this.authentikService.deleteAppPassword(record.refreshToken);
+        try {
+          await this.authentikService.revokeToken(record.refreshToken);
+        } catch {
+          // best-effort revoke
+        }
       }
 
       await this.sessionService.revoke(auth.sessionId);

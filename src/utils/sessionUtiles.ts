@@ -14,6 +14,8 @@ export interface IssuedTokens {
   accessToken: string;
   accessTokenExpiresAt: Date;
   sessionId: string;
+  refreshToken: string;
+  idToken?: string;
 }
 
 export class SessionServiceUtiles {
@@ -28,14 +30,14 @@ export class SessionServiceUtiles {
     deviceId: string,
     appPasswordIdentifier: string,
     authentikToken: string,
-    opts?: { profileVerify?: boolean; expiresIn?: number },
+    opts?: { profileVerify?: boolean; expiresIn?: number; refreshToken?: string; idToken?: string },
   ): Promise<IssuedTokens> {
     let record = await this.repo.findOne({ where: { userId: user.id, deviceId } });
     if (!record) {
       record = this.repo.create({ userId: user.id, deviceId });
     }
 
-    record.refreshToken = appPasswordIdentifier;
+    record.refreshToken = opts?.refreshToken || appPasswordIdentifier;
     record.otpVerify = true;
     record.profileVerify = opts?.profileVerify ?? record.profileVerify ?? false;
     record.status = TokenStatus.SUCCESS;
@@ -45,7 +47,7 @@ export class SessionServiceUtiles {
     const expiresInSeconds = opts?.expiresIn ?? 30 * 60;
     const accessTokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000);
 
-    return { accessToken: authentikToken, accessTokenExpiresAt, sessionId: saved.id };
+    return { accessToken: authentikToken, accessTokenExpiresAt, sessionId: saved.id, refreshToken: opts?.refreshToken || appPasswordIdentifier, idToken: opts?.idToken };
   }
 
   async findById(sessionId: string): Promise<VerifyToken | null> {
