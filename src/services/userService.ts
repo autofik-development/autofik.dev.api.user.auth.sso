@@ -80,10 +80,6 @@ export class UserService {
     return await this.vehicleRepository.count({ where: { userId } });
   }
 
-  async getProfile(userId: string): Promise<UserProfile | null> {
-    return await this.profileRepository.findOne({ where: { userId } });
-  }
-
   async isProfileAndVehicleVerified(userId: string): Promise<boolean> {
     const [profile, vehicleCount] = await Promise.all([
       this.profileRepository.findOne({ where: { userId } }),
@@ -139,24 +135,5 @@ export class UserService {
 
     const uploadResult = await minioClient.uploadProfileImage(userId, fileBuffer, contentType, originalName);
     return uploadResult.url;
-  }
-
-  async deleteProfileImage(userId: string): Promise<void> {
-    const minioClient = getMinioClient();
-    const existingProfile = await this.profileRepository.findOne({ where: { userId } });
-
-    if (existingProfile?.profileImage) {
-      const parsed = minioClient.parseObjectKey(existingProfile.profileImage);
-      if (parsed) {
-        try {
-          await minioClient.deleteProfileImage(parsed.key);
-        } catch {
-          console.error(`[UserService] Failed to delete profile image for user ${userId}:`, parsed.key);
-        }
-      }
-
-      existingProfile.profileImage = undefined as unknown as string;
-      await this.profileRepository.save(existingProfile);
-    }
   }
 }

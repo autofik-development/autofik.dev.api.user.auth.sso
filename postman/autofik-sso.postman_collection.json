@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "Autofik SSO API",
-    "description": "Authentication microservice — Telegram OTP, SMS OTP, session management, profile update, vehicle CRUD, and webhook endpoints.",
+    "name": "Autofik SSO API 2.0",
+    "description": "Authentication microservice — Telegram OTP, SMS OTP, session management, profile update, vehicle CRUD, and SSO/OAuth PKCE flow.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -48,6 +48,75 @@
       ]
     },
     {
+      "name": "SSO / OAuth PKCE",
+      "item": [
+        {
+          "name": "1. Get Authorization URL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/auth/authorize?redirect_uri=https://myapp.example.com/callback",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["auth", "authorize"],
+              "query": [
+                { "key": "redirect_uri", "value": "https://myapp.example.com/callback" }
+              ]
+            },
+            "description": "Gets the Authentik authorization URL with PKCE challenge. Open the returned `url` in a browser to authenticate. The `state` is used in the callback."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Has url and state', () => {",
+                  "  pm.expect(json).to.have.property('url');",
+                  "  pm.expect(json).to.have.property('state');",
+                  "});",
+                  "console.log('Authorization URL:', json.url);",
+                  "console.log('State:', json.state);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. OAuth Callback (exchange code for tokens)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/auth/callback?code=AUTH_CODE_FROM_AUTHENTIK&state=STATE_FROM_STEP_1",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["auth", "callback"],
+              "query": [
+                { "key": "code", "value": "AUTH_CODE_FROM_AUTHENTIK" },
+                { "key": "state", "value": "STATE_FROM_STEP_1" }
+              ]
+            },
+            "description": "Exchanges the authorization code for tokens. Authentik redirects here after user login. Returns a 302 redirect to `redirect_uri` with tokens in the URL fragment."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 302 or 200', () => {",
+                  "  pm.expect([302, 200]).to.include(pm.response.code);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "Telegram OTP",
       "item": [
         {
@@ -64,7 +133,7 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["otp", "request"]
             },
-            "description": "Sends OTP via Telegram. In TEST mode (TELEGRAM_GATEWAY_TEST=true) code is always 12345."
+            "description": "Sends OTP via Telegram Gateway. In TEST mode (TELEGRAM_GATEWAY_TEST=true) code is always 12345. redirectUrl is returned from env AUTHENTIK_REDIRECT_URI."
           },
           "event": [
             {
@@ -97,7 +166,7 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["otp", "verify"]
             },
-            "description": "Verifies OTP. Returns accessToken (30 min). If state=login, also returns refreshToken."
+            "description": "Verifies Telegram OTP. New users are provisioned in Authentik and issued tokens. Returns `state`: register | resume_onboarding | login."
           },
           "event": [
             {
@@ -106,10 +175,14 @@
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "const json = pm.response.json();",
+                  "pm.test('Has state', () => pm.expect(json.state).to.be.oneOf(['register', 'resume_onboarding', 'login']));",
                   "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
                   "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);",
+                  "if (json.redirectUrl) pm.collectionVariables.set('redirectUrl', json.redirectUrl);",
                   "console.log('state:', json.state);",
-                  "console.log('accessToken saved. refreshToken:', json.refreshToken ? 'yes' : 'not yet (complete profile first)');"
+                  "console.log('accessToken:', json.accessToken ? 'saved' : 'missing');",
+                  "console.log('refreshToken:', json.refreshToken ? 'saved' : 'not yet (complete profile first)');",
+                  "console.log('redirectUrl:', json.redirectUrl || 'not provided');"
                 ],
                 "type": "text/javascript"
               }
@@ -135,7 +208,11 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"],
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.requestId) pm.collectionVariables.set('requestId', json.requestId);"
+                ],
                 "type": "text/javascript"
               }
             }
@@ -159,7 +236,8 @@
               "raw": "{{baseUrl}}{{userPrefix}}/otp/sms/request",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["otp", "sms", "request"]
-            }
+            },
+            "description": "Sends a 6-digit OTP via SMS gateway. The code is returned in the response for testing. redirectUrl is returned from env AUTHENTIK_REDIRECT_URI."
           },
           "event": [
             {
@@ -191,7 +269,8 @@
               "raw": "{{baseUrl}}{{userPrefix}}/otp/sms/verify",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["otp", "sms", "verify"]
-            }
+            },
+            "description": "Verifies SMS OTP. Returns the same user/session response as Telegram verify."
           },
           "event": [
             {
@@ -201,7 +280,8 @@
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "const json = pm.response.json();",
                   "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
-                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);"
+                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);",
+                  "if (json.redirectUrl) pm.collectionVariables.set('redirectUrl', json.redirectUrl);"
                 ],
                 "type": "text/javascript"
               }
@@ -227,7 +307,78 @@
             {
               "listen": "test",
               "script": {
-                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"],
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.requestId) pm.collectionVariables.set('requestId', json.requestId);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "item": [
+        {
+          "name": "Refresh Session",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{refreshToken}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/token/refresh",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["token", "refresh"]
+            },
+            "description": "Gets a new 30-min accessToken using the sessionId (stored as refreshToken). Call this when accessToken expires."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "if (json.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
+                  "  console.log('accessToken refreshed.');",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/logout",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["logout"]
+            },
+            "description": "Revokes the session in Authentik and marks it UNAUTH locally. After this, refreshToken is invalid."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.collectionVariables.set('accessToken', '');",
+                  "pm.collectionVariables.set('refreshToken', '');"
+                ],
                 "type": "text/javascript"
               }
             }
@@ -432,73 +583,6 @@
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
                   "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
                   "pm.collectionVariables.set('vehicleId', '');"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Session",
-      "item": [
-        {
-          "name": "Refresh Token",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"sessionId\": \"{{refreshToken}}\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}{{userPrefix}}/token/refresh",
-              "host": ["{{baseUrl}}{{userPrefix}}"],
-              "path": ["token", "refresh"]
-            },
-            "description": "Gets a new 30-min accessToken using the refreshToken (sessionId). Call this when accessToken expires."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.accessToken) {",
-                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
-                  "  console.log('accessToken refreshed.');",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        },
-        {
-          "name": "Logout",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}{{userPrefix}}/logout",
-              "host": ["{{baseUrl}}{{userPrefix}}"],
-              "path": ["logout"]
-            },
-            "description": "Revokes the session. After this, refreshToken is invalid."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
-                  "pm.collectionVariables.set('accessToken', '');",
-                  "pm.collectionVariables.set('refreshToken', '');"
                 ],
                 "type": "text/javascript"
               }

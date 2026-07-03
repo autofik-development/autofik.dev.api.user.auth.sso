@@ -44,6 +44,7 @@ export interface VerifyOtpResult {
   accessTokenExpiresAt: Date;
   refreshToken: string;
   idToken?: string;
+  redirectUrl?: string;
 }
 
 export class UserAuthService {
@@ -294,6 +295,7 @@ export class UserAuthService {
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       refreshToken: tokens.refreshToken,
       idToken: tokens.idToken,
+      redirectUrl: process.env.AUTHENTIK_REDIRECT_URI,
     };
   }
 

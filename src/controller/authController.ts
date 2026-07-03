@@ -43,6 +43,9 @@ export class AuthController {
       apiToken: env('AUTHENTIK_API_TOKEN'),
       appSlug: env('AUTHENTIK_APP_SLUG'),
     });
+
+    this.authorize = this.authorize.bind(this);
+    this.callback = this.callback.bind(this);
   }
 
   async authorize(req: { query: { redirect_uri?: string } }, res: Response): Promise<void> {

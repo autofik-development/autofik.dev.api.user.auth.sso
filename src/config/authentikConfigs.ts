@@ -1,18 +1,10 @@
 import axios, { AxiosInstance } from 'axios';
 import qs from 'qs';
 
-interface AuthentikError {
-  response?: {
-    status: number;
-    data: any;
-  };
-  message?: string;
-}
-
-function parseAuthentikError(error: AuthentikError): string {
+function parseAuthentikError(error: unknown): string {
   if (!error) return 'Unknown Authentik error';
 
-  const data = error.response?.data;
+  const data = (error as any)?.response?.data;
 
   if (data) {
     if (data.detail) return data.detail;
@@ -26,7 +18,7 @@ function parseAuthentikError(error: AuthentikError): string {
     }
   }
 
-  return error.message || 'Unknown Authentik error';
+  return (error as any)?.message || 'Unknown Authentik error';
 }
 
 export interface AuthentikConfig {
@@ -140,77 +132,8 @@ export class AuthentikClient {
       };
     }
   }
-  async registerUserByEmailProvider(
-    username: string,
-    email: string,
-    password: string,
-    firstName?: string,
-    lastName?: string,
-  ) {
-    try {
-      const name = `${firstName || ''} ${lastName || ''}`.trim();
 
-      let user;
-
-      try {
-        // Try create
-        const userRes = await this.client.post(
-          '/api/v3/core/users/',
-          {
-            username,
-            email,
-            name,
-            is_active: true,
-          },
-          { headers: this.getAuthHeader() },
-        );
-
-        user = userRes.data;
-
-        // Set password ONLY for new user
-        await this.client.post(
-          `/api/v3/core/users/${user.pk}/set_password/`,
-          { password },
-          { headers: this.getAuthHeader() },
-        );
-
-        return { success: true, user, isNew: true };
-      } catch (error: any) {
-        const parsed = parseAuthentikError(error);
-
-        // ✅ HANDLE EXISTING USER
-        if (parsed.includes('must be unique')) {
-          // 🔥 Fetch existing user instead of using null
-          const existing = await this.client.get(`/api/v3/core/users/?username=${username}`, {
-            headers: this.getAuthHeader(),
-          });
-
-          user = existing.data.results?.[0];
-
-          if (!user) {
-            return {
-              success: false,
-              error: 'User exists but cannot fetch user data',
-            };
-          }
-
-          return {
-            success: true,
-            user,
-            isNew: false,
-          };
-        }
-
-        throw error;
-      }
-    } catch (error: any) {
-      return {
-        success: false,
-        error: parseAuthentikError(error),
-      };
-    }
-  }
-  // login user by phone provider sms getway
+  // login user by phone provider sms gateway
   async loginUserByPhone(
     username: string,
     email: string,
@@ -224,7 +147,6 @@ export class AuthentikClient {
       let user;
 
       try {
-        // Try create
         const userRes = await this.client.post(
           '/api/v3/core/users/',
           {
@@ -238,7 +160,6 @@ export class AuthentikClient {
 
         user = userRes.data;
 
-        // Set password ONLY for new user
         await this.client.post(
           `/api/v3/core/users/${user.pk}/set_password/`,
           { password },
@@ -249,9 +170,7 @@ export class AuthentikClient {
       } catch (error: any) {
         const parsed = parseAuthentikError(error);
 
-        // ✅ HANDLE EXISTING USER
         if (parsed.includes('must be unique')) {
-          // 🔥 Fetch existing user instead of using null
           const existing = await this.client.get(`/api/v3/core/users/?username=${username}`, {
             headers: this.getAuthHeader(),
           });
@@ -274,41 +193,6 @@ export class AuthentikClient {
 
         throw error;
       }
-    } catch (error: any) {
-      return {
-        success: false,
-        error: parseAuthentikError(error),
-      };
-    }
-  }
-  // ✅ FIXED OAuth (URL-encoded)
-  async getToken(username: string, password: string) {
-    try {
-      const response = await this.client.post(
-        '/application/o/token/',
-        qs.stringify({
-          grant_type: 'password',
-          username,
-          password,
-          scope: 'openid profile email offline_access',
-        }),
-        {
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization:
-              'Basic ' +
-              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
-          },
-        },
-      );
-      console.log('Token response:', response.data); // Log the entire response for debugging
-      return {
-        success: true,
-        accessToken: response.data.access_token,
-        refreshToken: response.data.refresh_token,
-        idToken: response.data.id_token,
-        expiresIn: response.data.expires_in,
-      };
     } catch (error: any) {
       return {
         success: false,
@@ -341,23 +225,6 @@ export class AuthentikClient {
         idToken: response.data.id_token,
         expiresIn: response.data.expires_in,
       };
-    } catch (error: any) {
-      return {
-        success: false,
-        error: parseAuthentikError(error),
-      };
-    }
-  }
-
-  async getUserInfo(accessToken: string) {
-    try {
-      const res = await this.client.get('/application/o/userinfo/', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      });
-
-      return { success: true, user: res.data };
     } catch (error: any) {
       return {
         success: false,
@@ -422,6 +289,7 @@ export class AuthentikClient {
       };
     }
   }
+
   // --- App Password Management ---
 
   /**
@@ -446,7 +314,6 @@ export class AuthentikClient {
         if (!msg.toLowerCase().includes('already exists')) {
           return { success: false, error: msg };
         }
-        // Token already exists — fall through to view_key retrieval below
       }
 
       const keyRes = await this.client.get(`/api/v3/core/tokens/${identifier}/view_key/`, {
@@ -487,23 +354,6 @@ export class AuthentikClient {
     }
   }
 
-  /**
-   * Delete the app password on logout
-   */
-  async deleteAppPassword(identifier: string) {
-    try {
-      await this.client.delete(`/api/v3/core/tokens/${identifier}/`, {
-        headers: this.getAuthHeader(),
-      });
-
-      return { success: true };
-    } catch (error: any) {
-      return {
-        success: false,
-        error: parseAuthentikError(error),
-      };
-    }
-  }
   // --- User Management & Groups ---
   /**
    * Update custom attributes for a specific user in Authentik.
@@ -517,7 +367,7 @@ export class AuthentikClient {
       );
       return { success: true, user: response.data };
     } catch (error: unknown) {
-      return { success: false, error: parseAuthentikError(error as AuthentikError) };
+      return { success: false, error: parseAuthentikError(error) };
     }
   }
   /**
@@ -525,7 +375,6 @@ export class AuthentikClient {
    */
   async addUserToGroup(userPk: string | number, groupName: string) {
     try {
-      // 1. Find group by name
       const groups = await this.client.get(
         `/api/v3/core/groups/?name=${encodeURIComponent(groupName)}`,
         { headers: this.getAuthHeader() },
@@ -536,7 +385,6 @@ export class AuthentikClient {
         return { success: false, error: `Group '${groupName}' not found in Authentik` };
       }
 
-      // 2. Add user to the group (Fixed endpoint from your snippet)
       await this.client.post(
         `/api/v3/core/groups/${group.pk}/add_user/`,
         { pk: userPk },
@@ -545,7 +393,7 @@ export class AuthentikClient {
 
       return { success: true };
     } catch (error: unknown) {
-      return { success: false, error: parseAuthentikError(error as AuthentikError) };
+      return { success: false, error: parseAuthentikError(error) };
     }
   }
 }

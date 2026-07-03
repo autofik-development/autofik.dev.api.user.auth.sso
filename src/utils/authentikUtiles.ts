@@ -85,10 +85,6 @@ export class AuthentikServiceUtiles {
     await this.getClient().addUserToGroup(authentikPk, groupName);
   }
 
-  async deleteAppPassword(identifier: string): Promise<void> {
-    await this.getClient().deleteAppPassword(identifier);
-  }
-
   async revokeToken(token: string): Promise<void> {
     await this.getClient().revokeToken(token);
   }

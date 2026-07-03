@@ -5,7 +5,6 @@ const hoisted = vi.hoisted(() => ({
   mockLoginUserByPhone: vi.fn(),
   mockCreateAppPassword: vi.fn(),
   mockGetAppPasswordKey: vi.fn(),
-  mockDeleteAppPassword: vi.fn(),
   mockMintToken: vi.fn(),
   mockSetUserAttributes: vi.fn(),
   mockAddUserToGroup: vi.fn(),
@@ -21,7 +20,6 @@ vi.mock('../../src/config/authentikConfigs', () => ({
       loginUserByPhone: hoisted.mockLoginUserByPhone,
       createAppPassword: hoisted.mockCreateAppPassword,
       getAppPasswordKey: hoisted.mockGetAppPasswordKey,
-      deleteAppPassword: hoisted.mockDeleteAppPassword,
       mintToken: hoisted.mockMintToken,
       setUserAttributes: hoisted.mockSetUserAttributes,
       addUserToGroup: hoisted.mockAddUserToGroup,
@@ -213,17 +211,6 @@ describe('AuthentikServiceUtiles', () => {
       await service.assignRoleGroup('pk-42', 'mechanic');
 
       expect(hoisted.mockAddUserToGroup).toHaveBeenCalledWith('pk-42', 'mechanic');
-    });
-  });
-
-  describe('deleteAppPassword', () => {
-    it('delegates to the client deleteAppPassword method', async () => {
-      hoisted.mockDeleteAppPassword.mockResolvedValue(undefined);
-
-      const service = new AuthentikServiceUtiles();
-      await service.deleteAppPassword('tg-42-device-1');
-
-      expect(hoisted.mockDeleteAppPassword).toHaveBeenCalledWith('tg-42-device-1');
     });
   });
 

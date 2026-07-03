@@ -51,8 +51,6 @@ export class UserOtpService {
   async requestOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
-    // In test mode bypass all Telegram API calls — the gateway requires balance even
-    // for test:true. Store a local mock OTP (code 12345) so verification works offline.
     if (process.env.TELEGRAM_GATEWAY_TEST === 'true') {
       await this.invalidateActiveOtp(phone);
       const requestId = crypto.randomUUID();
