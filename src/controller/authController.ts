@@ -70,7 +70,19 @@ export class AuthController {
       await redis.setex(`pkce:${state}`, 600, JSON.stringify(pkceState));
 
       const authUrl = this.client.getAuthorizationUrl(codeChallenge, state, redirectUri);
-      res.json({ url: authUrl, state });
+      res.json({
+        redirectUrl: authUrl,
+        state,
+        authorizationParams: {
+          response_type: 'code',
+          client_id: process.env.AUTHENTIK_CLIENT_ID,
+          redirect_uri: redirectUri,
+          scope: 'openid profile email offline_access',
+          code_challenge: codeChallenge,
+          code_challenge_method: 'S256',
+          state,
+        },
+      });
     } catch (err) {
       this.handleError(res, err);
     }

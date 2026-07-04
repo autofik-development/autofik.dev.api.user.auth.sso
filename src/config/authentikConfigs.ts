@@ -68,11 +68,6 @@ export class AuthentikClient {
     redirectUri: string,
     scope = 'openid profile email offline_access',
   ): string {
-    const slug = this.config.appSlug;
-    if (!slug) {
-      throw new Error('Missing AUTHENTIK_APP_SLUG');
-    }
-
     const params = new URLSearchParams({
       'response_type': 'code',
       'client_id': this.config.clientId,
@@ -84,7 +79,7 @@ export class AuthentikClient {
     });
 
     const baseUrl = this.config.baseUrl.replace(/\/$/, '');
-    return `${baseUrl}/application/o/${slug}/authorize/?${params.toString()}`;
+    return `${baseUrl}/application/o/authorize/?${params.toString()}`;
   }
 
   async exchangeCode(

@@ -1,12 +1,16 @@
 import crypto from 'crypto';
+import { AuthentikClient, getRedisClient } from '../config';
 import { UserAuthRepository } from '../repositories';
 import { AuthError, AuthentikServiceUtiles, SessionServiceUtiles } from '../utils';
+import { generateCodeChallenge, generateCodeVerifier } from '../utils/pkce';
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
 import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enum';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
+
+type AuthFlow = 'legacy' | 'authentik_oidc';
 
 export interface VerifyOtpParams {
   phone?: string;
@@ -15,6 +19,8 @@ export interface VerifyOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
+  authFlow?: AuthFlow;
+  redirectUri?: string;
 }
 
 export interface VerifySmsOtpParams {
@@ -24,6 +30,8 @@ export interface VerifySmsOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
+  authFlow?: AuthFlow;
+  redirectUri?: string;
 }
 
 export interface VerifyOtpResult {
@@ -40,11 +48,22 @@ export interface VerifyOtpResult {
       dob?: Date;
     };
   };
-  accessToken: string;
-  accessTokenExpiresAt: Date;
-  refreshToken: string;
+  accessToken?: string;
+  accessTokenExpiresAt?: Date;
+  refreshToken?: string;
   idToken?: string;
   redirectUrl?: string;
+  nextStep?: 'authentik_login';
+  authorizationUrl?: string;
+  authorizationParams?: {
+    response_type: string;
+    client_id: string;
+    redirect_uri: string;
+    scope: string;
+    code_challenge: string;
+    code_challenge_method: string;
+    state: string;
+  };
 }
 
 export class UserAuthService {
@@ -198,7 +217,13 @@ export class UserAuthService {
     loginType: LoginType,
     authProvider: AuthProvider,
     otpToken: string,
-    params: { clientDeviceId?: string; ipAddress?: string; userAgent?: string },
+    params: {
+      clientDeviceId?: string;
+      ipAddress?: string;
+      userAgent?: string;
+      authFlow?: AuthFlow;
+      redirectUri?: string;
+    },
   ): Promise<VerifyOtpResult> {
     let user = await this.userService.findByPhone(phone);
     let isNewUser = false;
@@ -232,6 +257,41 @@ export class UserAuthService {
     });
 
     let authentikSub = user.authentikUserId || '';
+
+    if (params.authFlow === 'authentik_oidc') {
+      if (!user.authentikUserId) {
+        const provisioned = await this.authentikService.provisionUser(phone, user.id, device.id);
+        authentikSub = provisioned.authentikSub;
+      }
+
+      const redirectUri = params.redirectUri || this.requireEnv('AUTHENTIK_REDIRECT_URI');
+      const authorization = await this.buildAuthentikAuthorizationUrl(redirectUri);
+
+      await this.userService.updateLastLogin(user.id);
+
+      return {
+        state,
+        isNewUser,
+        authentikSub,
+        user: {
+          id: user.id,
+          phoneNumber: user.phoneNumber,
+          profile: user.profile
+            ? {
+                username: user.profile.username,
+                profileImage: user.profile.profileImage,
+                gender: user.profile.gender,
+                dob: user.profile.dob,
+              }
+            : undefined,
+        },
+        nextStep: 'authentik_login',
+        redirectUrl: authorization.authorizationUrl,
+        authorizationUrl: authorization.authorizationUrl,
+        authorizationParams: authorization.authorizationParams,
+      };
+    }
+
     let appPasswordIdentifier = '';
     let appPasswordKey = '';
 
@@ -299,8 +359,64 @@ export class UserAuthService {
     };
   }
 
+  private async buildAuthentikAuthorizationUrl(redirectUri: string): Promise<{
+    authorizationUrl: string;
+    authorizationParams: {
+      response_type: string;
+      client_id: string;
+      redirect_uri: string;
+      scope: string;
+      code_challenge: string;
+      code_challenge_method: string;
+      state: string;
+    };
+  }> {
+    const codeVerifier = generateCodeVerifier();
+    const codeChallenge = generateCodeChallenge(codeVerifier);
+    const state = crypto.randomUUID();
+
+    const redis = getRedisClient();
+    await redis.setex(
+      `pkce:${state}`,
+      600,
+      JSON.stringify({ codeVerifier, redirectUri, createdAt: Date.now() }),
+    );
+
+    const client = new AuthentikClient({
+      baseUrl: this.requireEnv('AUTHENTIK_URL'),
+      clientId: this.requireEnv('AUTHENTIK_CLIENT_ID'),
+      clientSecret: this.requireEnv('AUTHENTIK_CLIENT_SECRET'),
+      redirectUri: this.requireEnv('AUTHENTIK_REDIRECT_URI'),
+      apiToken: this.requireEnv('AUTHENTIK_API_TOKEN'),
+      appSlug: this.requireEnv('AUTHENTIK_APP_SLUG'),
+    });
+
+    const authorizationParams = {
+      response_type: 'code',
+      client_id: this.requireEnv('AUTHENTIK_CLIENT_ID'),
+      redirect_uri: redirectUri,
+      scope: 'openid profile email offline_access',
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      state,
+    };
+
+    return {
+      authorizationUrl: client.getAuthorizationUrl(codeChallenge, state, redirectUri),
+      authorizationParams,
+    };
+  }
+
   private normalizePhone(phone: string): string {
     const trimmed = (phone || '').trim();
     return E164_PATTERN.test(trimmed) ? trimmed : '';
+  }
+
+  private requireEnv(name: string): string {
+    const value = process.env[name];
+    if (!value) {
+      throw new Error(`Missing required environment variable: ${name}`);
+    }
+    return value;
   }
 }
