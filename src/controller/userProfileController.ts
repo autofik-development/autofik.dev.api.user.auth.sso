@@ -15,12 +15,12 @@ export class UserProfileController {
 
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
-      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return res.status(err.statusCode).json({ status: false, error: err.message, code: err.code });
     }
     console.error(err);
     return res
       .status(500)
-      .json({ error: err instanceof Error ? err.message : 'Internal server error' });
+      .json({ status: false, error: err instanceof Error ? err.message : 'Internal server error' });
   }
 
   async updateProfile(req: Request, res: Response) {
@@ -29,6 +29,7 @@ export class UserProfileController {
 
       if (!auth) {
         return res.status(401).json({
+          status: 'failure',
           error: ErrorCodeUtiles.INVALID_TOKEN.message,
         });
       }
@@ -54,10 +55,11 @@ export class UserProfileController {
             uploadedFile.originalname,
           );
         } catch (uploadErr) {
-          console.error('[updateProfile] Minio upload failed:', uploadErr);
-          return res.status(500).json({
-            error: uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
-          });
+      console.error('[updateProfile] Minio upload failed:', uploadErr);
+      return res.status(500).json({
+        status: 'failure',
+        error: uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+      });
         }
       }
 

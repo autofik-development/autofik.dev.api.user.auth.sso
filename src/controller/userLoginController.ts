@@ -34,6 +34,7 @@ export class UserLoginController {
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
       return res.status(err.statusCode).json({
+        status: 'failure',
         error: err.message,
         code: err.code,
       });
@@ -42,6 +43,7 @@ export class UserLoginController {
     console.error(err);
 
     return res.status(500).json({
+      status: 'failure',
       error: err instanceof Error ? err.message : 'Internal server error',
     });
   }
@@ -55,6 +57,7 @@ export class UserLoginController {
 
       if (!phone) {
         return res.status(400).json({
+          status: 'failure',
           error: 'phone is required',
         });
       }
@@ -75,6 +78,7 @@ export class UserLoginController {
 
       if (!phone) {
         return res.status(400).json({
+          status: 'failure',
           error: 'phone is required',
         });
       }
@@ -95,6 +99,7 @@ export class UserLoginController {
 
       if (!code || (!phone && !requestId)) {
         return res.status(400).json({
+          status: 'failure',
           error: 'code is required (phone or requestId)',
         });
       }
@@ -122,6 +127,7 @@ export class UserLoginController {
 
       if (!code || (!phone && !requestId)) {
         return res.status(400).json({
+          status: 'failure',
           error: 'code is required (phone or requestId)',
         });
       }
@@ -148,7 +154,7 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({ error: 'phone is required' });
+        return res.status(400).json({ status: 'failure', error: 'phone is required' });
       }
 
       const result = await this.authService.resendOtpViaTelegram(String(phone));
@@ -163,7 +169,7 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({ error: 'phone is required' });
+        return res.status(400).json({ status: 'failure', error: 'phone is required' });
       }
 
       const result = await this.authService.resendOtpViaSms(String(phone));
@@ -178,7 +184,7 @@ export class UserLoginController {
       const { sessionId } = req.body || {};
 
       if (!sessionId) {
-        return res.status(400).json({ error: 'sessionId is required' });
+        return res.status(400).json({ status: 'failure', error: 'sessionId is required' });
       }
 
       const result = await this.authService.refreshSession(String(sessionId));
@@ -193,7 +199,7 @@ export class UserLoginController {
       const auth = req.auth;
 
       if (!auth) {
-        return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+        return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       }
 
       const record = await this.sessionService.findById(auth.sessionId);
@@ -203,7 +209,7 @@ export class UserLoginController {
       }
 
       await this.sessionService.revoke(auth.sessionId);
-      return res.json({ success: true });
+      return res.json({ status: 'success' });
     } catch (err) {
       return this.handleError(res, err);
     }

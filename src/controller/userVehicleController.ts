@@ -18,12 +18,12 @@ export class UserVehicleController {
 
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
-      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return res.status(err.statusCode).json({ status: false, error: err.message, code: err.code });
     }
     console.error(err);
     return res
       .status(500)
-      .json({ error: err instanceof Error ? err.message : 'Internal server error' });
+      .json({ status: false, error: err instanceof Error ? err.message : 'Internal server error' });
   }
 
   private parseFuelType(value: unknown): FuelType | undefined {
@@ -36,7 +36,7 @@ export class UserVehicleController {
   async listVehicles(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
       return res.json({ vehicles });
     } catch (err) {
@@ -47,7 +47,7 @@ export class UserVehicleController {
   async getVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       const vehicle = await this.vehicleService.getVehicle(String(req.params.id), auth.sub);
       return res.json({ vehicle });
     } catch (err) {
@@ -58,7 +58,7 @@ export class UserVehicleController {
   async createVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
       const vehicle = await this.vehicleService.createVehicle(auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
@@ -83,7 +83,7 @@ export class UserVehicleController {
   async updateVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
       const vehicle = await this.vehicleService.updateVehicle(String(req.params.id), auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
@@ -100,9 +100,9 @@ export class UserVehicleController {
   async deleteVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
-      return res.json({ success: true });
+      return res.json({ status: 'success' });
     } catch (err) {
       return this.handleError(res, err);
     }

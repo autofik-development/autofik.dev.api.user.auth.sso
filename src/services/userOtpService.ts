@@ -8,12 +8,15 @@ import { Channel } from '../enum';
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 
 export interface OtpRequestResult {
+  status: 'success' | 'failure';
   requestId: string;
   expiresAt: Date;
+  expiredCodeIn: string;
   channel: 'telegram' | 'sms';
 }
 
 export interface OtpVerifyResult {
+  status: 'success' | 'failure';
   verified: boolean;
   error?: string;
   otpToken?: string;
@@ -57,12 +60,14 @@ export class UserOtpService {
       await this.invalidateActiveOtp(phone);
       const requestId = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + ttl * 1000);
+      const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
       const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM, smsCode: '12345' };
       const redis = getRedisClient();
       await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
       await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
       console.log(`[OtpService] TEST MODE — requestId: ${requestId}, code: 12345`);
-      return { requestId, expiresAt, channel: 'telegram' };
+
+      return { status: 'success', requestId, expiresAt: expiresAt, expiredCodeIn: expiredCodeIn, channel: 'telegram' };
     }
 
     try {
@@ -108,7 +113,7 @@ export class UserOtpService {
       : requestIdOrPhone;
 
     if (!requestId) {
-      return { verified: false, error: 'OTP request not found or expired' };
+      return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
     }
 
     const key = `otp:${requestId}`;
@@ -121,23 +126,23 @@ export class UserOtpService {
     ) {
       // Peek channel without consuming so Telegram path can call the gateway first
       const peeked = await redis.get(key);
-      if (!peeked) return { verified: false, error: 'OTP request not found or expired' };
+      if (!peeked) return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
       const peekedData = JSON.parse(peeked) as OtpRedisData;
 
       if (peekedData.channel === Channel.OTP_SMS) {
         // Atomically consume so no second request can reuse the same key
         const consumed = await redis.getdel(key);
-        if (!consumed) return { verified: false, error: 'OTP request not found or expired' };
+        if (!consumed) return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
         data = JSON.parse(consumed) as OtpRedisData;
         if (!data.smsCode || data.smsCode !== code) {
-          return { verified: false, error: 'Invalid verification code' };
+          return { status: 'failure', verified: false, error: 'Invalid verification code' };
         }
       } else {
         // Telegram path
         if (peekedData.smsCode) {
           // Test mode: validate against the locally stored code, no gateway call
           if (peekedData.smsCode !== code) {
-            return { verified: false, error: 'Invalid verification code' };
+            return { status: 'failure', verified: false, error: 'Invalid verification code' };
           }
           await redis.del(key);
         } else {
@@ -153,6 +158,7 @@ export class UserOtpService {
           const verificationStatus = status.result.verification_status?.status;
           if (verificationStatus !== 'code_valid') {
             return {
+              status: 'failure',
               verified: false,
               error: VERIFICATION_ERROR_MESSAGES[verificationStatus || ''] || 'Verification failed',
             };
@@ -162,7 +168,7 @@ export class UserOtpService {
         data = peekedData;
       }
     } else {
-      return { verified: false, error: 'OTP request not found or expired' };
+      return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
     }
 
     await redis.del(`otp_active:${data.phone}`);
@@ -180,7 +186,7 @@ export class UserOtpService {
     });
     await this.repo.save(record);
 
-    return { verified: true, otpToken, channel: data.channel, phone: data.phone };
+    return { status: 'success', verified: true, otpToken, channel: data.channel, phone: data.phone };
   }
 
   async linkToUser(otpToken: string, userId: string): Promise<void> {
@@ -233,13 +239,13 @@ export class UserOtpService {
 
     const requestId = sent.result.request_id;
     const expiresAt = new Date(Date.now() + ttl * 1000);
-
+    const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM };
     const redis = getRedisClient();
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { requestId, expiresAt, channel: 'telegram' };
+    return { status: 'success', requestId, expiresAt, expiredCodeIn: expiredCodeIn, channel: 'telegram' };
   }
 
   async sendSmsOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
@@ -266,13 +272,13 @@ export class UserOtpService {
 
     const requestId = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + ttl * 1000);
-
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_SMS, smsCode: code };
     const redis = getRedisClient();
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { requestId, expiresAt, channel: 'sms' };
+    const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
+    return { status: 'success', requestId, expiresAt, expiredCodeIn, channel: 'sms' };
   }
 
   private generateCode(): string {
