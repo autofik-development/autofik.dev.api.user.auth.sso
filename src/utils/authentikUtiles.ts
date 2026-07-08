@@ -115,6 +115,7 @@ export class AuthentikServiceUtiles {
         clientSecret: env('AUTHENTIK_CLIENT_SECRET'),
         redirectUri: env('AUTHENTIK_REDIRECT_URI'),
         apiToken: env('AUTHENTIK_API_TOKEN'),
+        publicClient: String(process.env.AUTHENTIK_PUBLIC_CLIENT || '').toLowerCase() === 'true',
       });
     }
     return this.client;

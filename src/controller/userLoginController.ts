@@ -92,7 +92,7 @@ export class UserLoginController {
    */
   async verifySmsOtp(req: Request, res: Response) {
     try {
-      const { phone, code, requestId, deviceId, authFlow, redirectUri } = req.body || {};
+      const { phone, code, requestId, deviceId } = req.body || {};
 
       if (!code || (!phone && !requestId)) {
         return res.status(400).json({
@@ -109,8 +109,6 @@ export class UserLoginController {
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
-        authFlow: authFlow ? String(authFlow) as 'legacy' | 'authentik_oidc' : undefined,
-        redirectUri: redirectUri ? String(redirectUri) : undefined,
       });
 
       return res.json(result);
@@ -121,7 +119,7 @@ export class UserLoginController {
 
   async verifyTelegramOtp(req: Request, res: Response) {
     try {
-      const { phone, code, requestId, deviceId, authFlow, redirectUri } = req.body || {};
+      const { phone, code, requestId, deviceId } = req.body || {};
 
       if (!code || (!phone && !requestId)) {
         return res.status(400).json({
@@ -138,8 +136,6 @@ export class UserLoginController {
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
-        authFlow: authFlow ? String(authFlow) as 'legacy' | 'authentik_oidc' : undefined,
-        redirectUri: redirectUri ? String(redirectUri) : undefined,
       });
 
       return res.json(result);

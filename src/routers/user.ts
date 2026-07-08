@@ -21,6 +21,7 @@ router.post('/profile', requireAuth, profileImageUpload.single('image'), handleU
 
 router.get('/auth/authorize', authController.authorize);
 router.get('/auth/callback', authController.callback);
+router.get('/auth/login-token/validate', authController.validateLoginToken);
 
 router.get('/vehicles', requireAuth, vehicleController.listVehicles);
 router.post('/vehicles', requireAuth, vehicleController.createVehicle);

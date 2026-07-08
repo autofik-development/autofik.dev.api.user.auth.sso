@@ -28,6 +28,7 @@ export interface AuthentikConfig {
   redirectUri: string;
   apiToken?: string;
   appSlug?: string;
+  publicClient?: boolean;
 }
 
 export class AuthentikClient {
@@ -95,22 +96,29 @@ export class AuthentikClient {
     error?: string;
   }> {
     try {
+      const body: Record<string, string> = {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: codeVerifier,
+      };
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      };
+
+      if (!this.config.publicClient) {
+        headers.Authorization =
+          'Basic ' +
+          Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64');
+      }
+
+      console.log('[AuthentikClient] token request redirectUri=%s publicClient=%s clientId=%s', redirectUri, this.config.publicClient, this.config.clientId);
+
       const response = await this.client.post(
         '/application/o/token/',
-        qs.stringify({
-          grant_type: 'authorization_code',
-          code,
-          redirect_uri: redirectUri,
-          code_verifier: codeVerifier,
-        }),
-        {
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Authorization:
-              'Basic ' +
-              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
-          },
-        },
+        qs.stringify(body),
+        { headers },
       );
 
       return {
@@ -121,6 +129,7 @@ export class AuthentikClient {
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error('[AuthentikClient] token exchange failed:', parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),

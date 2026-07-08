@@ -10,8 +10,6 @@ import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enu
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
-type AuthFlow = 'legacy' | 'authentik_oidc';
-
 export interface VerifyOtpParams {
   phone?: string;
   code: string;
@@ -19,8 +17,6 @@ export interface VerifyOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
-  authFlow?: AuthFlow;
-  redirectUri?: string;
 }
 
 export interface VerifySmsOtpParams {
@@ -30,8 +26,6 @@ export interface VerifySmsOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
-  authFlow?: AuthFlow;
-  redirectUri?: string;
 }
 
 export interface VerifyOtpResult {
@@ -48,12 +42,8 @@ export interface VerifyOtpResult {
       dob?: Date;
     };
   };
-  accessToken?: string;
-  accessTokenExpiresAt?: Date;
-  refreshToken?: string;
-  idToken?: string;
-  redirectUrl?: string;
-  nextStep?: 'authentik_login';
+  loginUrl?: string;
+  loginToken?: string;
   authorizationUrl?: string;
   authorizationParams?: {
     response_type: string;
@@ -64,6 +54,7 @@ export interface VerifyOtpResult {
     code_challenge_method: string;
     state: string;
   };
+  nextStep?: 'authentik_login';
 }
 
 export class UserAuthService {
@@ -221,8 +212,6 @@ export class UserAuthService {
       clientDeviceId?: string;
       ipAddress?: string;
       userAgent?: string;
-      authFlow?: AuthFlow;
-      redirectUri?: string;
     },
   ): Promise<VerifyOtpResult> {
     let user = await this.userService.findByPhone(phone);
@@ -258,80 +247,18 @@ export class UserAuthService {
 
     let authentikSub = user.authentikUserId || '';
 
-    if (params.authFlow === 'authentik_oidc') {
-      if (!user.authentikUserId) {
-        const provisioned = await this.authentikService.provisionUser(phone, user.id, device.id);
-        authentikSub = provisioned.authentikSub;
-      }
-
-      const redirectUri = params.redirectUri || this.requireEnv('AUTHENTIK_REDIRECT_URI');
-      const authorization = await this.buildAuthentikAuthorizationUrl(redirectUri);
-
-      await this.userService.updateLastLogin(user.id);
-
-      return {
-        state,
-        isNewUser,
-        authentikSub,
-        user: {
-          id: user.id,
-          phoneNumber: user.phoneNumber,
-          profile: user.profile
-            ? {
-                username: user.profile.username,
-                profileImage: user.profile.profileImage,
-                gender: user.profile.gender,
-                dob: user.profile.dob,
-              }
-            : undefined,
-        },
-        nextStep: 'authentik_login',
-        redirectUrl: authorization.authorizationUrl,
-        authorizationUrl: authorization.authorizationUrl,
-        authorizationParams: authorization.authorizationParams,
-      };
-    }
-
-    let appPasswordIdentifier = '';
-    let appPasswordKey = '';
-
     if (!user.authentikUserId) {
       const provisioned = await this.authentikService.provisionUser(phone, user.id, device.id);
       authentikSub = provisioned.authentikSub;
-      appPasswordIdentifier = provisioned.appPasswordIdentifier;
-      appPasswordKey = provisioned.appPasswordKey;
-    } else {
-      const appPassword = await this.authentikService.getOrCreateAppPassword(
-        authentikSub,
-        device.id,
-      );
-      appPasswordIdentifier = appPassword.identifier;
-      appPasswordKey = appPassword.key;
     }
 
-    if (!appPasswordKey || !appPasswordIdentifier) {
-      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user authentication');
-    }
+    const loginToken = await this.createLoginToken(user.id, phone, device.id, loginType, authProvider);
 
-    let minted: { accessToken: string; expiresIn: number; refreshToken?: string; idToken?: string };
-    try {
-      minted = await this.authentikService.mintToken(phone, appPasswordKey);
-    } catch {
-      throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to authenticate with identity provider');
-    }
+    const redirectUri = this.requireEnv('AUTHENTIK_REDIRECT_URI');
+    const authorization = await this.buildAuthentikAuthorizationUrl(redirectUri, loginToken);
 
-    const tokens = await this.sessionService.issueTokens(
-      user,
-      device.id,
-      appPasswordIdentifier,
-      minted.accessToken,
-      {
-        profileVerify: profileVerified,
-        expiresIn: minted.expiresIn,
-        refreshToken: minted.refreshToken,
-        idToken: minted.idToken,
-      },
-    );
+    const loginUrl = new URL(authorization.authorizationUrl);
+    loginUrl.searchParams.set('login_token', loginToken);
 
     await this.userService.updateLastLogin(user.id);
 
@@ -351,15 +278,18 @@ export class UserAuthService {
             }
           : undefined,
       },
-      accessToken: tokens.accessToken,
-      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
-      refreshToken: tokens.refreshToken,
-      idToken: tokens.idToken,
-      redirectUrl: process.env.AUTHENTIK_REDIRECT_URI,
+      nextStep: 'authentik_login',
+      loginUrl: loginUrl.toString(),
+      loginToken,
+      authorizationUrl: authorization.authorizationUrl,
+      authorizationParams: authorization.authorizationParams,
     };
   }
 
-  private async buildAuthentikAuthorizationUrl(redirectUri: string): Promise<{
+  private async buildAuthentikAuthorizationUrl(
+    redirectUri: string,
+    loginToken?: string,
+  ): Promise<{
     authorizationUrl: string;
     authorizationParams: {
       response_type: string;
@@ -379,7 +309,7 @@ export class UserAuthService {
     await redis.setex(
       `pkce:${state}`,
       600,
-      JSON.stringify({ codeVerifier, redirectUri, createdAt: Date.now() }),
+      JSON.stringify({ codeVerifier, redirectUri, loginToken, createdAt: Date.now() }),
     );
 
     const client = new AuthentikClient({
@@ -418,5 +348,31 @@ export class UserAuthService {
       throw new Error(`Missing required environment variable: ${name}`);
     }
     return value;
+  }
+
+  async createLoginToken(
+    userId: string,
+    phone: string,
+    deviceId: string,
+    loginType: LoginType,
+    authProvider: AuthProvider,
+  ): Promise<string> {
+    const loginToken = crypto.randomUUID();
+    const redis = getRedisClient();
+
+    await redis.setex(
+      `login_token:${loginToken}`,
+      300,
+      JSON.stringify({
+        userId,
+        phone,
+        deviceId,
+        loginType,
+        authProvider,
+        createdAt: Date.now(),
+      }),
+    );
+
+    return loginToken;
   }
 }

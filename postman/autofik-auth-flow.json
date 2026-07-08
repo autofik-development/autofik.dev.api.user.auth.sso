@@ -1,0 +1,256 @@
+{
+  "info": {
+    "name": "Autofik Auth SSO - Login Flow",
+    "description": "Postman collection for testing the OTP → Authentik OIDC login flow with login_token validation.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "exporter_id": "autofik-auth-sso"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "phone",
+      "value": "+628123456789",
+      "type": "string"
+    },
+    {
+      "key": "requestId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loginToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loginUrl",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "state",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "code",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otpCode",
+      "value": "123456",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Request Telegram OTP",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.environment.set(\"requestId\", json.requestId);",
+              "pm.test(\"Request ID is returned\", () => {",
+              "    pm.expect(json.requestId).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/otp/request",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "otp",
+            "request"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Verify OTP (Telegram)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.environment.set(\"loginToken\", json.loginToken);",
+              "pm.environment.set(\"loginUrl\", json.loginUrl);",
+              "pm.environment.set(\"state\", json.state);",
+              "pm.environment.set(\"authentikSub\", json.authentikSub);",
+              "",
+              "pm.test(\"Status is login or register\", () => {",
+              "    pm.expect([\"login\", \"register\", \"resume_onboarding\"]).to.include(json.state);",
+              "});",
+              "pm.test(\"loginUrl is returned\", () => {",
+              "    pm.expect(json.loginUrl).to.include(\"login_token=\" + json.loginToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"{{otpCode}}\",\n  \"requestId\": \"{{requestId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/otp/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "otp",
+            "verify"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Validate Login Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.test(\"Login token is valid\", () => {",
+              "    pm.expect(json.valid).to.be.true;",
+              "    pm.expect(json.userId).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/login-token/validate?token={{loginToken}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "login-token",
+            "validate"
+          ],
+          "query": [
+            {
+              "key": "token",
+              "value": "{{loginToken}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Auth Authorize (Direct)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.environment.set(\"state\", json.state);",
+              "pm.environment.set(\"loginUrl\", json.redirectUrl);",
+              "",
+              "pm.test(\"Authorize returns redirectUrl\", () => {",
+              "    pm.expect(json.redirectUrl).to.include(\"response_type=code\");",
+              "    pm.expect(json.state).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/authorize?redirect_uri=https://app.example.com/callback",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "authorize"
+          ],
+          "query": [
+            {
+              "key": "redirect_uri",
+              "value": "https://app.example.com/callback"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. Auth Callback (Simulate Authentik Redirect)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Callback redirects to app\", () => {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 302, 303]);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/callback?code=auth-code-from-authentik&state={{state}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "callback"
+          ],
+          "query": [
+            {
+              "key": "code",
+              "value": "auth-code-from-authentik"
+            },
+            {
+              "key": "state",
+              "value": "{{state}}"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

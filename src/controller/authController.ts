@@ -42,13 +42,21 @@ export class AuthController {
       redirectUri: env('AUTHENTIK_REDIRECT_URI'),
       apiToken: env('AUTHENTIK_API_TOKEN'),
       appSlug: env('AUTHENTIK_APP_SLUG'),
+      publicClient: String(process.env.AUTHENTIK_PUBLIC_CLIENT || '').toLowerCase() === 'true',
     });
 
     this.authorize = this.authorize.bind(this);
     this.callback = this.callback.bind(this);
+    this.validateLoginToken = this.validateLoginToken.bind(this);
   }
 
-  async authorize(req: { query: { redirect_uri?: string } }, res: Response): Promise<void> {
+  private requireEnv(name: string): string {
+    const v = process.env[name];
+    if (!v) throw new Error(`Missing required environment variable: ${name}`);
+    return v;
+  }
+
+  async authorize(req: { query: { redirect_uri?: string; login_token?: string } }, res: Response): Promise<void> {
     try {
       const redirectUri = req.query.redirect_uri;
       if (!redirectUri || typeof redirectUri !== 'string') {
@@ -63,6 +71,7 @@ export class AuthController {
       const pkceState = {
         codeVerifier,
         redirectUri,
+        loginToken: req.query.login_token,
         createdAt: Date.now(),
       };
 
@@ -108,12 +117,28 @@ export class AuthController {
         res.status(400).json({ error: 'Invalid or expired state', code: ErrorCodeUtiles.INVALID_REQUEST.code });
         return;
       }
-
+      
       const pkceData = JSON.parse(stored);
       const codeVerifier = pkceData.codeVerifier;
       const redirectUri = pkceData.redirectUri;
+      const loginToken = pkceData.loginToken;
+
+      console.log('Callback state:', state);
+      console.log('PKCE data:', pkceData);
+      console.log('Redirect URI:', redirectUri);
+      console.log('Code:', code);
+
+      if (loginToken) {
+        const loginTokenData = await redis.get(`login_token:${loginToken}`);
+        if (!loginTokenData) {
+          res.status(400).json({ error: 'Invalid or expired login token', code: ErrorCodeUtiles.INVALID_TOKEN.code });
+          return;
+        }
+        await redis.del(`login_token:${loginToken}`);
+      }
 
       const result = await this.client.exchangeCode(code as string, codeVerifier, redirectUri);
+      console.log('Authentik exchangeCode result:', result);
       if (!result.success || !result.accessToken) {
         res.status(400).json({ error: result.error || 'Token exchange failed', code: ErrorCodeUtiles.AUTHENTIK_ERROR.code });
         return;
@@ -159,16 +184,55 @@ export class AuthController {
       session.status = TokenStatus.SUCCESS;
       const savedSession = await sessionRepo.save(session);
 
-      const accessTokenExpiresAt = new Date(Date.now() + (result.expiresIn || 3600) * 1000);
-
-      const tokens = {
-        accessToken: result.accessToken,
-        accessTokenExpiresAt,
-        refreshToken: result.refreshToken,
-        idToken: result.idToken,
+      const expiresIn = result.expiresIn || 3600;
+      const backendPayload = {
+        sub: user.id,
+        phone,
+        sessionId: savedSession.id,
+        authentikSub: user.authentikUserId,
       };
 
-      res.redirect(`${redirectUri}#access_token=${tokens.accessToken}&refresh_token=${tokens.refreshToken || ''}&id_token=${tokens.idToken || ''}&expires_in=${result.expiresIn || 3600}`);
+      const { signBackendJwt } = require('../utils');
+      const accessToken = signBackendJwt(backendPayload, expiresIn);
+
+      res.json({
+        access_token: accessToken,
+        refresh_token: result.refreshToken,
+        id_token: result.idToken,
+        expires_in: expiresIn,
+        session_id: savedSession.id,
+      });
+    } catch (err) {
+      this.handleError(res, err);
+    }
+  }
+
+  async validateLoginToken(req: { query: { token?: string } }, res: Response): Promise<void> {
+    try {
+      const { token } = req.query;
+
+      if (!token || typeof token !== 'string') {
+        res.status(400).json({ error: 'token is required', code: ErrorCodeUtiles.INVALID_REQUEST.code });
+        return;
+      }
+
+      const redis = getRedisClient();
+      const data = await redis.get(`login_token:${token}`);
+
+      if (!data) {
+        res.status(400).json({ error: 'Invalid or expired login token', code: ErrorCodeUtiles.INVALID_TOKEN.code });
+        return;
+      }
+
+      const parsed = JSON.parse(data);
+      await redis.del(`login_token:${token}`);
+
+      res.json({
+        valid: true,
+        userId: parsed.userId,
+        phone: parsed.phone,
+        deviceId: parsed.deviceId,
+      });
     } catch (err) {
       this.handleError(res, err);
     }

@@ -1,0 +1,164 @@
+{
+  "info": {
+    "name": "Autofik Auth SSO - Transparent Login Flow",
+    "description": "Postman collection for testing the OTP → backend-authenticated SSO login flow. No user interaction with Authentik required.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "exporter_id": "autofik-auth-sso-transparent"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "phone",
+      "value": "+628123456789",
+      "type": "string"
+    },
+    {
+      "key": "requestId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loginToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otpCode",
+      "value": "123456",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Request Telegram OTP",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.environment.set(\"requestId\", json.requestId);",
+              "pm.test(\"Request ID is returned\", () => {",
+              "    pm.expect(json.requestId).to.be.a(\"string\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/otp/request",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "otp",
+            "request"
+          ]
+        }
+      }
+    },
+    {
+      "name": "2. Verify OTP (Telegram)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const json = pm.response.json();",
+              "pm.environment.set(\"loginToken\", json.loginToken);",
+              "pm.environment.set(\"loginUrl\", json.loginUrl);",
+              "pm.environment.set(\"state\", json.state);",
+              "",
+              "pm.test(\"Status is login or register\", () => {",
+              "    pm.expect([\"login\", \"register\", \"resume_onboarding\"]).to.include(json.state);",
+              "});",
+              "pm.test(\"loginUrl points to SSO endpoint\", () => {",
+              "    pm.expect(json.loginUrl).to.include(\"/auth/sso?token=\" + json.loginToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"phone\": \"{{phone}}\",\n  \"code\": \"{{otpCode}}\",\n  \"requestId\": \"{{requestId}}\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/otp/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "otp",
+            "verify"
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. SSO Endpoint (Transparent Login)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"SSO redirects to callback with tokens\", () => {",
+              "    pm.expect(pm.response.code).to.be.oneOf([302, 303]);",
+              "    const location = pm.response.headers.get('Location');",
+              "    pm.expect(location).to.include(\"access_token\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/auth/sso?token={{loginToken}}&redirect_uri=https://postman-echo.com/callback",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "auth",
+            "sso"
+          ],
+          "query": [
+            {
+              "key": "token",
+              "value": "{{loginToken}}"
+            },
+            {
+              "key": "redirect_uri",
+              "value": "https://postman-echo.com/callback"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
