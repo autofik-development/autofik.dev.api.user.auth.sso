@@ -17,6 +17,8 @@ router.post('/otp/resend/sms', controller.resendSmsOtp);
 router.post('/token/refresh', controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
 router.post('/profile', requireAuth, profileImageUpload.single('image'), handleUploadError, profileController.updateProfile);
+router.get('/profile', requireAuth, profileController.getProfile);
+router.put('/profile', requireAuth, profileImageUpload.single('image'), handleUploadError, profileController.updateProfileJson);
 
 router.get('/vehicles', requireAuth, vehicleController.listVehicles);
 router.post('/vehicles', requireAuth, vehicleController.createVehicle);
