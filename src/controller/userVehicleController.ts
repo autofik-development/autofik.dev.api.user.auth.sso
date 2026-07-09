@@ -36,7 +36,7 @@ export class UserVehicleController {
       const auth = req.auth;
       if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
-      return ApiResponse.success(res, { vehicles }, 'Vehicles retrieved successfully');
+      return ApiResponse.success(res, { vehicles }, 'Vehicles retrieved successfully', 'VEHICLE_LIST_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -47,7 +47,7 @@ export class UserVehicleController {
       const auth = req.auth;
       if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const vehicle = await this.vehicleService.getVehicle(String(req.params.id), auth.sub);
-      return ApiResponse.success(res, { vehicle }, 'Vehicle retrieved successfully');
+      return ApiResponse.success(res, { vehicle }, 'Vehicle retrieved successfully', 'VEHICLE_GET_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -72,7 +72,7 @@ export class UserVehicleController {
         await this.sessionService.updateProfileVerify(auth.sessionId, false);
       }
 
-      return ApiResponse.success(res, { vehicle }, 'Vehicle created successfully', 201);
+      return ApiResponse.success(res, { vehicle }, 'Vehicle created successfully', 'VEHICLE_CREATE_SUCCESS', 201);
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -89,7 +89,7 @@ export class UserVehicleController {
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
       });
-      return ApiResponse.success(res, { vehicle }, 'Vehicle updated successfully');
+      return ApiResponse.success(res, { vehicle }, 'Vehicle updated successfully', 'VEHICLE_UPDATE_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -100,7 +100,7 @@ export class UserVehicleController {
       const auth = req.auth;
       if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
-      return ApiResponse.success(res, { deleted: true }, 'Vehicle deleted successfully');
+      return ApiResponse.success(res, { deleted: true }, 'Vehicle deleted successfully', 'VEHICLE_DELETE_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }

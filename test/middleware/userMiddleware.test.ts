@@ -42,8 +42,8 @@ describe('requireAuth', () => {
       expect.objectContaining({
         status: 'failure',
         message: 'Missing bearer token',
+        code: 'INVALID_TOKEN',
         error: expect.objectContaining({ code: 'INVALID_TOKEN', message: 'Missing bearer token' }),
-        meta: expect.objectContaining({ timestamp: expect.any(String) }),
       }),
     );
     expect(next).not.toHaveBeenCalled();
@@ -61,8 +61,8 @@ describe('requireAuth', () => {
       expect.objectContaining({
         status: 'failure',
         message: 'Invalid or expired token',
+        code: 'INVALID_TOKEN',
         error: expect.objectContaining({ code: 'INVALID_TOKEN', message: 'Invalid or expired token' }),
-        meta: expect.objectContaining({ timestamp: expect.any(String) }),
       }),
     );
     expect(next).not.toHaveBeenCalled();

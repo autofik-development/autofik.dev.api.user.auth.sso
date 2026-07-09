@@ -2,12 +2,6 @@ import { Response } from 'express';
 
 export type ApiStatus = 'success' | 'failure' | 'error';
 
-export interface ApiMeta {
-  timestamp: string;
-  requestId?: string;
-  [key: string]: unknown;
-}
-
 export interface ApiError {
   code: string;
   message: string;
@@ -17,22 +11,22 @@ export interface ApiError {
 export interface ApiSuccessResponse<T = unknown> {
   status: 'success';
   message: string;
+  code: string;
   data: T;
-  meta: ApiMeta;
 }
 
 export interface ApiFailureResponse {
   status: 'failure';
   message: string;
+  code: string;
   error: ApiError;
-  meta: ApiMeta;
 }
 
 export interface ApiErrorResponse {
   status: 'error';
   message: string;
+  code: string;
   error: ApiError;
-  meta: ApiMeta;
 }
 
 export type ApiResponseEnvelope<T = unknown> =
@@ -45,17 +39,14 @@ export class ApiResponse {
     res: Response,
     data: T,
     message = 'Operation completed successfully',
+    code = 'SUCCESS',
     statusCode = 200,
-    extraMeta?: Record<string, unknown>,
   ): void {
     res.status(statusCode).json({
       status: 'success',
       message,
+      code,
       data,
-      meta: {
-        timestamp: new Date().toISOString(),
-        ...extraMeta,
-      },
     });
   }
 
@@ -69,10 +60,8 @@ export class ApiResponse {
     res.status(statusCode).json({
       status: 'failure',
       message,
+      code,
       error: { code, message, details },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
     });
   }
 
@@ -86,10 +75,8 @@ export class ApiResponse {
     res.status(statusCode).json({
       status: 'error',
       message,
+      code,
       error: { code, message, details },
-      meta: {
-        timestamp: new Date().toISOString(),
-      },
     });
   }
 }

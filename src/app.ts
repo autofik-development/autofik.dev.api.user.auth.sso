@@ -109,7 +109,7 @@ async function startServer() {
       healthData.timestamp = new Date().toISOString();
 
       if (isHealthy) {
-        ApiResponse.success(res, healthData, 'ok');
+        ApiResponse.success(res, healthData, 'ok', 'HEALTH_CHECK_SUCCESS');
       } else {
         ApiResponse.error(res, 'Service degraded', 'HEALTH_DEGRADED', 503, {
           database,

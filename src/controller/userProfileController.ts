@@ -104,6 +104,7 @@ export class UserProfileController {
           refreshToken: auth.sessionId,
         },
         'Profile updated successfully',
+        'PROFILE_UPDATE_SUCCESS',
       );
     } catch (err) {
       return this.handleError(res, err);

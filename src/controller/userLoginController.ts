@@ -53,7 +53,7 @@ export class UserLoginController {
       }
 
       const result = await this.authService.requestOtp(String(phone));
-      return ApiResponse.success(res, result, 'OTP request sent successfully');
+      return ApiResponse.success(res, result, 'OTP request sent successfully', 'REQUEST_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -71,7 +71,7 @@ export class UserLoginController {
       }
 
       const result = await this.authService.requestSmsOtp(String(phone));
-      return ApiResponse.success(res, result, 'SMS OTP request sent successfully');
+      return ApiResponse.success(res, result, 'SMS OTP request sent successfully', 'REQUEST_SMS_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -99,7 +99,7 @@ export class UserLoginController {
         userAgent,
       });
 
-      return ApiResponse.success(res, result, 'SMS OTP verified successfully');
+      return ApiResponse.success(res, result, 'SMS OTP verified successfully', 'SMS_OTP_VERIFY_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -124,7 +124,7 @@ export class UserLoginController {
         userAgent,
       });
 
-      return ApiResponse.success(res, result, 'Telegram OTP verified successfully');
+      return ApiResponse.success(res, result, 'Telegram OTP verified successfully', 'OTP_VERIFY_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -139,7 +139,7 @@ export class UserLoginController {
       }
 
       const result = await this.authService.resendOtpViaTelegram(String(phone));
-      return ApiResponse.success(res, result, 'Telegram OTP resent successfully');
+      return ApiResponse.success(res, result, 'Telegram OTP resent successfully', 'RESEND_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -154,7 +154,7 @@ export class UserLoginController {
       }
 
       const result = await this.authService.resendOtpViaSms(String(phone));
-      return ApiResponse.success(res, result, 'SMS OTP resent successfully');
+      return ApiResponse.success(res, result, 'SMS OTP resent successfully', 'RESEND_SMS_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -169,7 +169,7 @@ export class UserLoginController {
       }
 
       const result = await this.authService.refreshSession(String(sessionId));
-      return ApiResponse.success(res, result, 'Session refreshed successfully');
+      return ApiResponse.success(res, result, 'Session refreshed successfully', 'TOKEN_REFRESH_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -190,7 +190,7 @@ export class UserLoginController {
       }
 
       await this.sessionService.revoke(auth.sessionId);
-      return ApiResponse.success(res, { sessionId: auth.sessionId }, 'Logged out successfully');
+      return ApiResponse.success(res, { sessionId: auth.sessionId }, 'Logged out successfully', 'LOGOUT_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
