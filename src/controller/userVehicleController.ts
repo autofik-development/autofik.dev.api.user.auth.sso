@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { FuelType } from '../enum';
 import { UserVehicleService, UserService } from '../services';
-import { AuthError, ErrorCodeUtiles, SessionServiceUtiles } from '../utils';
+import { AuthError, ErrorCodeUtiles, SessionServiceUtiles, ApiResponse } from '../utils';
 
 export class UserVehicleController {
   private vehicleService = new UserVehicleService();
@@ -18,12 +18,10 @@ export class UserVehicleController {
 
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
-      return res.status(err.statusCode).json({ status: false, error: err.message, code: err.code });
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
     }
     console.error(err);
-    return res
-      .status(500)
-      .json({ status: false, error: err instanceof Error ? err.message : 'Internal server error' });
+    return ApiResponse.error(res, err instanceof Error ? err.message : 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
   }
 
   private parseFuelType(value: unknown): FuelType | undefined {
@@ -36,9 +34,9 @@ export class UserVehicleController {
   async listVehicles(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
-      return res.json({ vehicles });
+      return ApiResponse.success(res, { vehicles }, 'Vehicles retrieved successfully');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -47,9 +45,9 @@ export class UserVehicleController {
   async getVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const vehicle = await this.vehicleService.getVehicle(String(req.params.id), auth.sub);
-      return res.json({ vehicle });
+      return ApiResponse.success(res, { vehicle }, 'Vehicle retrieved successfully');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -58,7 +56,7 @@ export class UserVehicleController {
   async createVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
       const vehicle = await this.vehicleService.createVehicle(auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
@@ -74,7 +72,7 @@ export class UserVehicleController {
         await this.sessionService.updateProfileVerify(auth.sessionId, false);
       }
 
-      return res.status(201).json({ vehicle });
+      return ApiResponse.success(res, { vehicle }, 'Vehicle created successfully', 201);
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -83,7 +81,7 @@ export class UserVehicleController {
   async updateVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
       const vehicle = await this.vehicleService.updateVehicle(String(req.params.id), auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
@@ -91,7 +89,7 @@ export class UserVehicleController {
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
       });
-      return res.json({ vehicle });
+      return ApiResponse.success(res, { vehicle }, 'Vehicle updated successfully');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -100,9 +98,9 @@ export class UserVehicleController {
   async deleteVehicle(req: Request, res: Response) {
     try {
       const auth = req.auth;
-      if (!auth) return res.status(401).json({ status: 'failure', error: ErrorCodeUtiles.INVALID_TOKEN.message });
+      if (!auth) return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
-      return res.json({ status: 'success' });
+      return ApiResponse.success(res, { deleted: true }, 'Vehicle deleted successfully');
     } catch (err) {
       return this.handleError(res, err);
     }

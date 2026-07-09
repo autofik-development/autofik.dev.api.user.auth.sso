@@ -3,7 +3,8 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import { userRouter, webhookRouter } from './routers';
-import { AppDataSource } from './config';
+import { AppDataSource, getRedisClient } from './config';
+import { ApiResponse } from './utils';
 import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config();
 
@@ -19,6 +20,24 @@ process.on('unhandledRejection', (reason) => {
 
 const PORT = process.env.PORT || 4000;
 
+async function checkRedisHealth(): Promise<{ status: string; latencyMs?: number; error?: string }> {
+  try {
+    const redis = getRedisClient();
+    const start = Date.now();
+    const pong = await redis.ping();
+    const latencyMs = Date.now() - start;
+
+    if (pong !== 'PONG') {
+      return { status: 'error', error: `Unexpected ping response: ${pong}` };
+    }
+
+    return { status: 'connected', latencyMs };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { status: 'error', error: message };
+  }
+}
+
 function requireEnvVar(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -31,12 +50,12 @@ async function startServer() {
   try {
     // Initialize database connection
     await AppDataSource.initialize();
-    console.log('📊 Database connection established successfully');
+    console.log('Database connection established successfully');
 
     // Synchronize database schema in development
     if (process.env.NODE_ENV === 'development') {
       await AppDataSource.synchronize();
-      console.log('🔄 Database schema synchronized');
+      console.log('Database schema synchronized');
     }
     const app: Express = express();
 
@@ -67,18 +86,43 @@ async function startServer() {
     app.use('/api/user', userRouter);
     app.use('/webhook', webhookRouter);
     // Health check endpoint
-    app.get('/health', (req, res) => {
-      res.json({
-        status: 'ok',
-        database: AppDataSource.isInitialized ? 'connected' : 'disconnected',
-        timestamp: new Date().toISOString(),
-      });
+    app.get('/health', async (req, res) => {
+      const database = AppDataSource.isInitialized ? 'connected' : 'disconnected';
+      const redisHealth = await checkRedisHealth();
+
+      const isHealthy = database === 'connected' && redisHealth.status === 'connected';
+
+      const healthData: Record<string, unknown> = {
+        status: isHealthy ? 'ok' : 'degraded',
+        database,
+        redis: redisHealth.status,
+      };
+
+      if (redisHealth.latencyMs !== undefined) {
+        healthData.redisLatencyMs = redisHealth.latencyMs;
+      }
+
+      if (redisHealth.error) {
+        healthData.redisError = redisHealth.error;
+      }
+
+      healthData.timestamp = new Date().toISOString();
+
+      if (isHealthy) {
+        ApiResponse.success(res, healthData, 'ok');
+      } else {
+        ApiResponse.error(res, 'Service degraded', 'HEALTH_DEGRADED', 503, {
+          database,
+          redis: redisHealth.status,
+          redisError: redisHealth.error,
+        });
+      }
     });
 
     // Start the server
     app.listen(PORT, () => {
-      console.log(`🚀 Server is running at http://localhost:${PORT}`);
-      console.log(`📊 Database: ${AppDataSource.isInitialized ? 'Connected' : 'Disconnected'}`);
+      console.log(`Server is running at http://localhost:${PORT}`);
+      console.log(`Database: ${AppDataSource.isInitialized ? 'Connected' : 'Disconnected'}`);
     });
   } catch (error) {
     console.error('Failed to start server:', error);

@@ -4,7 +4,7 @@ import { NextFunction, Request, Response } from 'express';
 import { AppDataSource } from '../config';
 import { VerifyToken, User } from '../entities';
 import { TokenStatus } from '../enum';
-import { AccessTokenPayload, ErrorCodeUtiles } from '../utils';
+import { AccessTokenPayload, ErrorCodeUtiles, ApiResponse } from '../utils';
 
 declare global {
   namespace Express {
@@ -24,10 +24,7 @@ const jwksClient = jwksRsa({
 });
 
 const UNAUTHORIZED = (res: Response) =>
-  res.status(401).json({
-    error: ErrorCodeUtiles.INVALID_TOKEN.message,
-    code: ErrorCodeUtiles.INVALID_TOKEN.code,
-  });
+  ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,10 +33,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const match = auth?.match(/^Bearer (.+)$/i);
 
   if (!match) {
-    res
-      .status(401)
-      .json({ error: 'Missing bearer token', code: ErrorCodeUtiles.INVALID_TOKEN.code });
-    return;
+    return ApiResponse.failure(res, 'Missing bearer token', ErrorCodeUtiles.INVALID_TOKEN.code, 401);
   }
 
   const token = match[1];

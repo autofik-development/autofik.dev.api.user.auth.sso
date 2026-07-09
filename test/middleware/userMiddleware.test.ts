@@ -39,7 +39,12 @@ describe('requireAuth', () => {
 
     expect(status).toHaveBeenCalledWith(401);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ error: 'Missing bearer token', code: 'INVALID_TOKEN' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Missing bearer token',
+        error: expect.objectContaining({ code: 'INVALID_TOKEN', message: 'Missing bearer token' }),
+        meta: expect.objectContaining({ timestamp: expect.any(String) }),
+      }),
     );
     expect(next).not.toHaveBeenCalled();
   });
@@ -52,7 +57,14 @@ describe('requireAuth', () => {
     requireAuth(req, res, next);
 
     expect(status).toHaveBeenCalledWith(401);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Invalid or expired token',
+        error: expect.objectContaining({ code: 'INVALID_TOKEN', message: 'Invalid or expired token' }),
+        meta: expect.objectContaining({ timestamp: expect.any(String) }),
+      }),
+    );
     expect(next).not.toHaveBeenCalled();
   });
 
