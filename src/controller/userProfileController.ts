@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../enum';
 import { UserOtpService, UserService } from '../services';
-import { AuthentikServiceUtiles, SessionServiceUtiles, AuthError, ErrorCodeUtiles } from '../utils';
+import { AuthentikServiceUtiles, SessionServiceUtiles, AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
 
 export class UserProfileController {
   private otpService = new UserOtpService();
@@ -15,12 +15,10 @@ export class UserProfileController {
 
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
-      return res.status(err.statusCode).json({ error: err.message, code: err.code });
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
     }
     console.error(err);
-    return res
-      .status(500)
-      .json({ error: err instanceof Error ? err.message : 'Internal server error' });
+    return ApiResponse.error(res, err instanceof Error ? err.message : 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
   }
 
   async updateProfile(req: Request, res: Response) {
@@ -28,9 +26,7 @@ export class UserProfileController {
       const auth = req.auth;
 
       if (!auth) {
-        return res.status(401).json({
-          error: ErrorCodeUtiles.INVALID_TOKEN.message,
-        });
+        return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       }
 
       const { username, gender, dob, role, profileImage } = req.body || {};
@@ -55,9 +51,7 @@ export class UserProfileController {
           );
         } catch (uploadErr) {
           console.error('[updateProfile] Minio upload failed:', uploadErr);
-          return res.status(500).json({
-            error: uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
-          });
+          return ApiResponse.error(res, uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image', 'UPLOAD_ERROR', 500);
         }
       }
 
@@ -98,15 +92,20 @@ export class UserProfileController {
         }
       }
 
-      return res.json({
-        user: {
-          id: user?.id,
-          phoneNumber: user?.phoneNumber,
-          profile,
+      return ApiResponse.success(
+        res,
+        {
+          user: {
+            id: user?.id,
+            phoneNumber: user?.phoneNumber,
+            profile,
+          },
+          ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
+          refreshToken: auth.sessionId,
         },
-        ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
-        refreshToken: auth.sessionId,
-      });
+        'Profile updated successfully',
+        'PROFILE_UPDATE_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }

@@ -27,6 +27,7 @@ export interface VerifySmsOtpParams {
 }
 
 export interface VerifyOtpResult {
+  status: 'success' | 'failure';
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
   authentikSub: string;
@@ -169,7 +170,7 @@ export class UserAuthService {
 
   async refreshSession(
     sessionId: string,
-  ): Promise<{ state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
+  ): Promise<{ status: 'success'; state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
     const record = await this.sessionService.findById(sessionId);
     if (!record || !record.user || !record.refreshToken) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
@@ -188,7 +189,7 @@ export class UserAuthService {
     }
 
     const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
-    return { state: 'refresh', accessToken: minted.accessToken, accessTokenExpiresAt };
+    return { status: 'success', state: 'refresh', accessToken: minted.accessToken, accessTokenExpiresAt };
   }
 
   private async finalizeLogin(
@@ -269,6 +270,7 @@ export class UserAuthService {
     await this.userService.updateLastLogin(user.id);
 
     return {
+      status: 'success',
       state,
       isNewUser,
       authentikSub,

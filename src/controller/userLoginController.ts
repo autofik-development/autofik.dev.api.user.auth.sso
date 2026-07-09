@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { UserOtpService, UserAuthService } from '../services';
-import { AuthentikServiceUtiles, SessionServiceUtiles, AuthError, ErrorCodeUtiles } from '../utils';
+import { AuthentikServiceUtiles, SessionServiceUtiles, AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
 
 export class UserLoginController {
   private authService: UserAuthService;
@@ -33,17 +33,12 @@ export class UserLoginController {
 
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
-      return res.status(err.statusCode).json({
-        error: err.message,
-        code: err.code,
-      });
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
     }
 
     console.error(err);
 
-    return res.status(500).json({
-      error: err instanceof Error ? err.message : 'Internal server error',
-    });
+    return ApiResponse.error(res, err instanceof Error ? err.message : 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
   }
 
   /**
@@ -54,13 +49,11 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({
-          error: 'phone is required',
-        });
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
 
       const result = await this.authService.requestOtp(String(phone));
-      return res.json(result);
+      return ApiResponse.success(res, result, 'OTP request sent successfully', 'REQUEST_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -74,13 +67,11 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({
-          error: 'phone is required',
-        });
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
 
       const result = await this.authService.requestSmsOtp(String(phone));
-      return res.json(result);
+      return ApiResponse.success(res, result, 'SMS OTP request sent successfully', 'REQUEST_SMS_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -94,9 +85,7 @@ export class UserLoginController {
       const { phone, code, requestId, deviceId } = req.body || {};
 
       if (!code || (!phone && !requestId)) {
-        return res.status(400).json({
-          error: 'code is required (phone or requestId)',
-        });
+        return ApiResponse.failure(res, 'code is required (phone or requestId)', 'VALIDATION_ERROR', 400);
       }
 
       const { ipAddress, userAgent } = this.getClientInfo(req);
@@ -110,7 +99,7 @@ export class UserLoginController {
         userAgent,
       });
 
-      return res.json(result);
+      return ApiResponse.success(res, result, 'SMS OTP verified successfully', 'SMS_OTP_VERIFY_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -121,9 +110,7 @@ export class UserLoginController {
       const { phone, code, requestId, deviceId } = req.body || {};
 
       if (!code || (!phone && !requestId)) {
-        return res.status(400).json({
-          error: 'code is required (phone or requestId)',
-        });
+        return ApiResponse.failure(res, 'code is required (phone or requestId)', 'VALIDATION_ERROR', 400);
       }
 
       const { ipAddress, userAgent } = this.getClientInfo(req);
@@ -137,7 +124,7 @@ export class UserLoginController {
         userAgent,
       });
 
-      return res.json(result);
+      return ApiResponse.success(res, result, 'Telegram OTP verified successfully', 'OTP_VERIFY_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -148,11 +135,11 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({ error: 'phone is required' });
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
 
       const result = await this.authService.resendOtpViaTelegram(String(phone));
-      return res.json(result);
+      return ApiResponse.success(res, result, 'Telegram OTP resent successfully', 'RESEND_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -163,11 +150,11 @@ export class UserLoginController {
       const { phone } = req.body || {};
 
       if (!phone) {
-        return res.status(400).json({ error: 'phone is required' });
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
 
       const result = await this.authService.resendOtpViaSms(String(phone));
-      return res.json(result);
+      return ApiResponse.success(res, result, 'SMS OTP resent successfully', 'RESEND_SMS_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -178,11 +165,11 @@ export class UserLoginController {
       const { sessionId } = req.body || {};
 
       if (!sessionId) {
-        return res.status(400).json({ error: 'sessionId is required' });
+        return ApiResponse.failure(res, 'sessionId is required', 'VALIDATION_ERROR', 400);
       }
 
       const result = await this.authService.refreshSession(String(sessionId));
-      return res.json(result);
+      return ApiResponse.success(res, result, 'Session refreshed successfully', 'TOKEN_REFRESH_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -193,7 +180,7 @@ export class UserLoginController {
       const auth = req.auth;
 
       if (!auth) {
-        return res.status(401).json({ error: ErrorCodeUtiles.INVALID_TOKEN.message });
+        return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
       }
 
       const record = await this.sessionService.findById(auth.sessionId);
@@ -203,7 +190,7 @@ export class UserLoginController {
       }
 
       await this.sessionService.revoke(auth.sessionId);
-      return res.json({ success: true });
+      return ApiResponse.success(res, { sessionId: auth.sessionId }, 'Logged out successfully', 'LOGOUT_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }

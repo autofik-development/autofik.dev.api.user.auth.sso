@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
+import { ApiResponse } from './responseUtiles';
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
@@ -43,32 +44,20 @@ export function handleUploadError(err: Error, _req: Request, res: Response, _nex
 
   if (code === LIMIT_ERROR) {
     const sizeMB = (MAX_FILE_SIZE / (1024 * 1024)).toFixed(1);
-    res.status(400).json({
-      error: `Image too large. Maximum size is ${sizeMB}MB.`,
-      code,
-    });
+    ApiResponse.failure(res, `Image too large. Maximum size is ${sizeMB}MB.`, code, 400);
     return;
   }
 
   if (code === 'LIMIT_FILE_COUNT') {
-    res.status(400).json({
-      error: 'Only one image file is allowed.',
-      code,
-    });
+    ApiResponse.failure(res, 'Only one image file is allowed.', code, 400);
     return;
   }
 
   if (err.message && err.message.includes('Unsupported image type')) {
-    res.status(400).json({
-      error: err.message,
-      code: 'UNSUPPORTED_IMAGE_TYPE',
-    });
+    ApiResponse.failure(res, err.message, 'UNSUPPORTED_IMAGE_TYPE', 400);
     return;
   }
 
   console.error('[uploadMiddleware] Unexpected error:', err);
-  res.status(500).json({
-    error: err.message || 'Internal server error',
-    code: UNEXPECTED_ERROR,
-  });
+  ApiResponse.error(res, err.message || 'Internal server error', UNEXPECTED_ERROR, 500);
 }

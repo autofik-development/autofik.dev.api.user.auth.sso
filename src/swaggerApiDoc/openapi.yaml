@@ -10,17 +10,25 @@ info:
     name: Autofik
 servers:
   - url: https://autofik-sso.evauto24.com
-    description: Api server
+    description: Production API server
   - url: http://localhost:4000
-    description: Local development
+    description: Local development server
+
 tags:
   - name: Health
+    description: Server health and status
   - name: Telegram OTP
+    description: OTP authentication via Telegram
   - name: SMS OTP
+    description: OTP authentication via SMS
   - name: Profile
+    description: User profile management
   - name: Vehicle
+    description: Vehicle management
   - name: Session
+    description: Session and token management
   - name: Webhook
+    description: Incoming webhook endpoints
 
 components:
   securitySchemes:
@@ -29,154 +37,50 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: >
-        Short-lived JWT access token (valid 30 min), obtained via the OTP
-        verification flow. Pass as `Authorization: Bearer {accessToken}`.
+        Short-lived JWT access token (valid 30 minutes), obtained via OTP
+        verification. Include it in the Authorization header as:
+        `Authorization: Bearer {accessToken}`.
     webhookAuth:
       type: http
       scheme: bearer
-      description: Static bearer token used to authenticate inbound webhook calls.
+      description: Static bearer token used to authenticate inbound webhook calls from Authentik.
 
   schemas:
+    # ========== Request Bodies ==========
     Phone:
       type: object
       required: [phone]
       properties:
         phone:
           type: string
-          example: "+855xxxxxxxxx"
-
-    OtpRequestResponse:
-      type: object
-      properties:
-        status:
-          type: string
-          example: ok
-        requestId:
-          type: string
-          description: ID for this OTP request; required to verify the code.
-          example: "64f1a2b3c4d5e6f7a8b9c0d1"
+          description: E.164 formatted phone number (e.g., +855xxxxxxxxx)
+          example: "+855123456789"
 
     OtpVerifyRequest:
       type: object
-      required: [phone, code, requestId, deviceId]
+      required: [code, requestId, deviceId]
       properties:
         phone:
           type: string
-          example: "+855xxxxxxxxx"
+          description: E.164 formatted phone number. Optional if requestId is provided.
+          example: "+855123456789"
         code:
           type: string
-          description: OTP code received via Telegram/SMS. `12345` in test mode.
+          description: 6-digit OTP code received via Telegram or SMS. Use `12345` in test mode.
           example: "771402"
         requestId:
           type: string
-          example: "64f1a2b3c4d5e6f7a8b9c0d1"
+          description: OTP request ID returned by the request OTP endpoint.
+          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
         deviceId:
           type: string
           description: Unique identifier for the client device.
-          example: "device-12345"
-
-    AuthTokens:
-      type: object
-      properties:
-        accessToken:
-          type: string
-          description: JWT access token, valid for 30 minutes.
-        refreshToken:
-          type: string
-          description: >
-            Long-lived session token, only returned when the auth state is
-            `login` (e.g. first login or profile setup).
+          example: "device-abc-123"
       example:
-        accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-
-    Profile:
-      type: object
-      properties:
-        username:
-          type: string
-          example: bothtest15
-        gender:
-          type: string
-          enum: [MALE, FEMALE, OTHER]
-          example: MALE
-        dob:
-          type: string
-          format: date
-          example: "2004-06-15"
-        image:
-          type: string
-          description: URL of the uploaded profile image.
-
-    ProfileResponse:
-      type: object
-      properties:
-        user:
-          type: object
-          properties:
-            profile:
-              $ref: '#/components/schemas/Profile'
-        refreshToken:
-          type: string
-
-    Vehicle:
-      type: object
-      properties:
-        id:
-          type: string
-          example: "64f1a2b3c4d5e6f7a8b9c0d1"
-        carBrand:
-          type: string
-          example: Toyota
-        carModel:
-          type: string
-          example: Camry
-        carModelYear:
-          type: string
-          example: "2022"
-        fuelType:
-          type: string
-          enum: [petrol, diesel, hybrid, electric]
-          example: petrol
-
-    VehicleInput:
-      type: object
-      required: [carBrand, carModel, carModelYear, fuelType]
-      properties:
-        carBrand:
-          type: string
-          example: Toyota
-        carModel:
-          type: string
-          example: Camry
-        carModelYear:
-          type: string
-          example: "2022"
-        fuelType:
-          type: string
-          enum: [petrol, diesel, hybrid, electric]
-          example: petrol
-
-    VehicleListResponse:
-      type: object
-      properties:
-        vehicles:
-          type: array
-          items:
-            $ref: '#/components/schemas/Vehicle'
-
-    VehicleResponse:
-      type: object
-      properties:
-        vehicle:
-          $ref: '#/components/schemas/Vehicle'
-
-    SuccessResponse:
-      type: object
-      properties:
-        success:
-          type: boolean
-          example: true
+        phone: "+855123456789"
+        code: "771402"
+        requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+        deviceId: "device-abc-123"
 
     RefreshTokenRequest:
       type: object
@@ -184,13 +88,30 @@ components:
       properties:
         sessionId:
           type: string
-          description: The `refreshToken` obtained during login.
+          description: The refresh token (session ID) obtained during login.
+          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
 
-    RefreshTokenResponse:
+    VehicleInput:
       type: object
+      required: [carBrand, carModel, carModelYear, fuelType]
       properties:
-        accessToken:
+        carBrand:
           type: string
+          description: Vehicle manufacturer/brand name.
+          example: Toyota
+        carModel:
+          type: string
+          description: Vehicle model name.
+          example: Camry
+        carModelYear:
+          type: string
+          description: Year of manufacture.
+          example: "2022"
+        fuelType:
+          type: string
+          enum: [petrol, diesel, hybrid, electric]
+          description: Type of fuel the vehicle uses.
+          example: petrol
 
     WebhookSmsRequest:
       type: object
@@ -198,82 +119,520 @@ components:
       properties:
         From:
           type: string
-          example: "+855xxxxxxxxx"
+          description: Sender phone number.
+          example: "+855123456789"
         To:
           type: string
-          example: "+855yyyyyyyyy"
+          description: Recipient phone number.
+          example: "+855987654321"
         Body:
           type: string
+          description: SMS message content.
           example: "Your OTP code is 123456"
 
-    Error:
+    # ========== Data Schemas ==========
+    OtpRequestResponse:
       type: object
+      description: OTP request details returned after successful OTP initiation.
       properties:
+        requestId:
+          type: string
+          description: Unique ID for this OTP request. Required for verification.
+          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+        expiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the OTP code expires.
+          example: "2024-01-15T10:35:00Z"
+        expiredCodeIn:
+          type: string
+          description: Human-readable time remaining before OTP expires.
+          example: "5 min"
+        channel:
+          type: string
+          enum: [telegram, sms]
+          description: Delivery channel used for the OTP.
+          example: telegram
+
+    AuthTokens:
+      type: object
+      description: Authentication tokens returned after successful OTP verification.
+      properties:
+        status:
+          type: string
+          enum: [success]
+          description: Auth state indicating the user's authentication flow stage.
+          example: success
+        state:
+          type: string
+          enum: [register, resume_onboarding, login]
+          description: Current authentication state.
+          example: login
+        isNewUser:
+          type: boolean
+          description: Whether this is a newly registered user.
+          example: false
+        authentikSub:
+          type: string
+          description: Authentik user primary key.
+          example: "42"
+        user:
+          type: object
+          description: Authenticated user information.
+          properties:
+            id:
+              type: string
+              description: Unique user ID.
+              example: "user-uuid-123"
+            phoneNumber:
+              type: string
+              description: E.164 formatted phone number.
+              example: "+855123456789"
+            profile:
+              type: object
+              description: User profile data, if available.
+              properties:
+                username:
+                  type: string
+                  example: bothtest15
+                profileImage:
+                  type: string
+                  example: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+                gender:
+                  type: string
+                  enum: [MALE, FEMALE, OTHER]
+                  example: MALE
+                dob:
+                  type: string
+                  format: date
+                  example: "2004-06-15"
+        accessToken:
+          type: string
+          description: JWT access token. Valid for 30 minutes.
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the access token expires.
+          example: "2024-01-15T11:00:00Z"
+        refreshToken:
+          type: string
+          description: Long-lived session token (sessionId). Use this to refresh expired access tokens.
+          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+
+    Profile:
+      type: object
+      description: User profile information.
+      properties:
+        username:
+          type: string
+          description: Unique display name for the user.
+          example: bothtest15
+        gender:
+          type: string
+          enum: [MALE, FEMALE, OTHER]
+          description: User gender.
+          example: MALE
+        dob:
+          type: string
+          format: date
+          description: Date of birth in YYYY-MM-DD format.
+          example: "2004-06-15"
+        image:
+          type: string
+          description: URL of the uploaded profile image.
+          example: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+
+    ProfileResponse:
+      type: object
+      description: Profile update response containing user data and tokens.
+      properties:
+        user:
+          type: object
+          description: Authenticated user information.
+          properties:
+            id:
+              type: string
+              description: Unique user ID.
+              example: "user-uuid-123"
+            phoneNumber:
+              type: string
+              description: E.164 formatted phone number.
+              example: "+855123456789"
+            profile:
+              $ref: '#/components/schemas/Profile'
+        accessToken:
+          type: string
+          description: Refreshed JWT access token (only returned if profile verification triggered a token refresh).
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the new access token expires.
+          example: "2024-01-15T11:00:00Z"
+        refreshToken:
+          type: string
+          description: Current session ID. Use this for token refresh.
+          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+
+    Vehicle:
+      type: object
+      description: Vehicle details.
+      properties:
+        id:
+          type: string
+          description: Unique vehicle ID.
+          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+        carBrand:
+          type: string
+          description: Vehicle manufacturer/brand name.
+          example: Toyota
+        carModel:
+          type: string
+          description: Vehicle model name.
+          example: Camry
+        carModelYear:
+          type: string
+          description: Year of manufacture.
+          example: "2022"
+        fuelType:
+          type: string
+          enum: [petrol, diesel, hybrid, electric]
+          description: Type of fuel the vehicle uses.
+          example: petrol
+
+    VehicleListResponse:
+      type: object
+      description: List of vehicles for the authenticated user.
+      properties:
+        vehicles:
+          type: array
+          description: Array of vehicle objects.
+          items:
+            $ref: '#/components/schemas/Vehicle'
+
+    VehicleResponse:
+      type: object
+      description: Single vehicle response.
+      properties:
+        vehicle:
+          $ref: '#/components/schemas/Vehicle'
+
+    RefreshTokenResponse:
+      type: object
+      description: New access token issued after refresh.
+      properties:
+        status:
+          type: string
+          enum: [refresh]
+          example: refresh
+        accessToken:
+          type: string
+          description: New JWT access token valid for 30 minutes.
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the new access token expires.
+          example: "2024-01-15T11:00:00Z"
+
+    # ========== Standard Response Envelope ==========
+    ApiError:
+      type: object
+      description: Structured error information returned in failure/error responses.
+      properties:
+        code:
+          type: string
+          description: Machine-readable error code for programmatic handling.
+          example: INVALID_TOKEN
         message:
           type: string
-          example: Bad request
+          description: Human-readable error message suitable for display to users.
+          example: Invalid or expired token
+        details:
+          type: object
+          description: Optional additional error context or validation details.
+          example:
+            field: "phone"
+            reason: "Invalid E.164 format"
 
+    StandardResponse:
+      type: object
+      description: >
+        Standard API response envelope used by all endpoints.
+        Frontend should always parse `status` first, then handle `data` or `error` accordingly.
+      properties:
+        status:
+          type: string
+          enum: [success, failure, error]
+          description: >
+            Response status indicator:
+            - `success`: Request completed successfully. `data` field contains the response payload.
+            - `failure`: Client-side error (validation, auth, not found). `error` field contains details.
+            - `error`: Server-side error. `error` field contains details.
+          example: success
+        message:
+          type: string
+          description: Human-readable summary of the operation result.
+          example: "OTP request sent successfully"
+        code:
+          type: string
+          description: Operation result code for programmatic handling.
+          example: SUCCESS
+        data:
+          type: object
+          description: Response payload. Present when `status` is `success`. Structure varies by endpoint.
+        error:
+          $ref: '#/components/schemas/ApiError'
+          description: Error details. Present when `status` is `failure` or `error`.
+
+    # ========== Envelope Variants ==========
+    ApiSuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [success]
+              example: success
+            code:
+              type: string
+              example: SUCCESS
+
+    ApiErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/StandardResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [failure, error]
+              example: failure
+            code:
+              type: string
+              example: INVALID_TOKEN
+
+    OtpRequestEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OtpRequestResponse'
+
+    AuthTokensEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/AuthTokens'
+
+    ProfileEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/ProfileResponse'
+
+    VehicleListEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/VehicleListResponse'
+
+    VehicleEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/VehicleResponse'
+
+    RefreshTokenEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/RefreshTokenResponse'
+
+    WebhookEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                sent:
+                  type: boolean
+                  description: Indicates whether the SMS was successfully sent.
+                  example: true
+
+  # ========== Reusable Response Definitions ==========
   responses:
+    Success200:
+      description: Successful operation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiSuccessResponse'
+          example:
+            status: success
+            message: "Operation completed successfully"
+            code: SUCCESS
+            data: {}
+
     BadRequest:
       description: Bad request — check request body/parameters
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "phone is required"
+            code: VALIDATION_ERROR
+            error:
+              code: VALIDATION_ERROR
+              message: "phone is required"
+            data: null
+
     Unauthorized:
-      description: Unauthorized — missing or invalid accessToken
+      description: Unauthorized — missing or invalid access token
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "Invalid or expired token"
+            code: INVALID_TOKEN
+            error:
+              code: INVALID_TOKEN
+              message: "Invalid or expired token"
+            data: null
+
     NotFound:
       description: Resource not found
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "Vehicle not found"
+            code: VEHICLE_NOT_FOUND
+            error:
+              code: VEHICLE_NOT_FOUND
+              message: "Vehicle not found"
+            data: null
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: error
+            message: "Internal server error"
+            code: INTERNAL_SERVER_ERROR
+            error:
+              code: INTERNAL_SERVER_ERROR
+              message: "Internal server error"
+            data: null
 
 paths:
+  # ========== Health ==========
   /health:
     get:
       tags: [Health]
       summary: Health check
-      description: Checks if the server and database are running.
+      description: >
+        Checks if the server, database, and Redis are running.
+        Returns HTTP 200 when all services are healthy, or HTTP 503 when
+        any dependency is unreachable.
       responses:
         '200':
-          description: Server and DB are up
+          description: All services are operational
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  status:
-                    type: string
-                    example: ok
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: ok
+                code: HEALTH_CHECK_SUCCESS
+                data:
+                  status: ok
+                  database: connected
+                  redis: connected
+                  redisLatencyMs: 2
+                  timestamp: "2024-01-15T10:30:00Z"
+        '503':
+          description: One or more services are degraded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: error
+                message: Service degraded
+                code: HEALTH_DEGRADED
+                error:
+                  code: HEALTH_DEGRADED
+                  message: Service degraded
+                  details:
+                    database: connected
+                    redis: error
+                    redisError: ECONNREFUSED ::1:6379
+                data: null
 
+  # ========== Telegram OTP ==========
   /api/user/otp/request:
     post:
       tags: [Telegram OTP]
       summary: Request Telegram OTP
       description: >
-        Sends an OTP to the user's Telegram account linked to the given phone
-        number. On success, `requestId` should be stored for the verify step.
-        In test mode (`TELEGRAM_GATEWAY_TEST=true`), the OTP code is always `12345`.
+        Sends an OTP verification code to the user's Telegram account linked to
+        the provided phone number. On success, store the returned `requestId`
+        for the verification step.
+
+        **Test Mode:** Set `TELEGRAM_GATEWAY_TEST=true` to use mock OTP code `12345`.
+      operationId: requestTelegramOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Phone'
+            example:
+              phone: "+855123456789"
       responses:
         '200':
           description: OTP sent successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OtpRequestResponse'
+                $ref: '#/components/schemas/OtpRequestEnvelope'
+              example:
+                status: success
+                message: "OTP request sent successfully"
+                code: REQUEST_OTP_SUCCESS
+                data:
+                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  expiresAt: "2024-01-15T10:35:00Z"
+                  expiredCodeIn: "5 min"
+                  channel: telegram
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid phone number format
 
   /api/user/otp/verify:
     post:
@@ -281,111 +640,212 @@ paths:
       summary: Verify Telegram OTP
       description: >
         Verifies the OTP code received via Telegram. Returns an `accessToken`
-        (valid 30 min). If the authentication state is `login`, a
-        `refreshToken` is also returned.
+        (valid 30 minutes) and optionally a `refreshToken` depending on the
+        authentication state (`register`, `resume_onboarding`, or `login`).
+      operationId: verifyTelegramOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/OtpVerifyRequest'
+            example:
+              phone: "+855123456789"
+              code: "771402"
+              requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+              deviceId: "device-abc-123"
       responses:
         '200':
-          description: OTP verified, tokens issued
+          description: OTP verified, authentication tokens issued
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthTokens'
+                $ref: '#/components/schemas/AuthTokensEnvelope'
+              example:
+                status: success
+                message: "Telegram OTP verified successfully"
+                code: OTP_VERIFY_SUCCESS
+                data:
+                  status: success
+                  state: login
+                  isNewUser: false
+                  authentikSub: "42"
+                  user:
+                    id: "user-uuid-123"
+                    phoneNumber: "+855123456789"
+                    profile:
+                      username: bothtest15
+                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+                      gender: MALE
+                      dob: "2004-06-15"
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid OTP code or missing required fields
 
   /api/user/otp/resend/telegram:
     post:
       tags: [Telegram OTP]
       summary: Resend Telegram OTP
-      description: Resends the Telegram OTP to the given phone number.
+      description: Resends a new Telegram OTP to the given phone number, invalidating any previous pending OTP.
+      operationId: resendTelegramOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Phone'
+            example:
+              phone: "+855123456789"
       responses:
         '200':
           description: OTP resent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestEnvelope'
+              example:
+                status: success
+                message: "Telegram OTP resent successfully"
+                code: RESEND_OTP_SUCCESS
+                data:
+                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  expiresAt: "2024-01-15T10:35:00Z"
+                  expiredCodeIn: "5 min"
+                  channel: telegram
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid phone number format
 
+  # ========== SMS OTP ==========
   /api/user/otp/sms/request:
     post:
       tags: [SMS OTP]
       summary: Request SMS OTP
       description: >
-        Sends an OTP via SMS to the given phone number. On success,
-        `requestId` should be stored for the verify step.
+        Sends a 6-digit OTP via SMS to the provided phone number. On success,
+        store the returned `requestId` for the verification step.
+      operationId: requestSmsOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Phone'
+            example:
+              phone: "+855123456789"
       responses:
         '200':
-          description: OTP sent successfully
+          description: SMS OTP sent successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OtpRequestResponse'
+                $ref: '#/components/schemas/OtpRequestEnvelope'
+              example:
+                status: success
+                message: "SMS OTP request sent successfully"
+                code: REQUEST_SMS_OTP_SUCCESS
+                data:
+                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  expiresAt: "2024-01-15T10:35:00Z"
+                  expiredCodeIn: "5 min"
+                  channel: sms
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid phone number format
 
   /api/user/otp/sms/verify:
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
       description: >
-        Verifies the SMS OTP code. Returns an `accessToken` and `refreshToken`
-        on success.
+        Verifies the 6-digit SMS OTP code. Returns an `accessToken` (valid 30
+        minutes) and optionally a `refreshToken` depending on authentication state.
+      operationId: verifySmsOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/OtpVerifyRequest'
+            example:
+              phone: "+855123456789"
+              code: "771402"
+              requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+              deviceId: "device-abc-123"
       responses:
         '200':
-          description: OTP verified, tokens issued
+          description: SMS OTP verified, authentication tokens issued
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthTokens'
+                $ref: '#/components/schemas/AuthTokensEnvelope'
+              example:
+                status: success
+                message: "SMS OTP verified successfully"
+                code: SMS_OTP_VERIFY_SUCCESS
+                data:
+                  status: success
+                  state: register
+                  isNewUser: true
+                  authentikSub: "42"
+                  user:
+                    id: "user-uuid-456"
+                    phoneNumber: "+855123456789"
+                    profile: {}
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid OTP code or missing required fields
 
   /api/user/otp/resend/sms:
     post:
       tags: [SMS OTP]
       summary: Resend SMS OTP
-      description: Resends the SMS OTP to the given phone number.
+      description: Resends a new SMS OTP to the given phone number, invalidating any previous pending OTP.
+      operationId: resendSmsOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/Phone'
+            example:
+              phone: "+855123456789"
       responses:
         '200':
-          description: OTP resent successfully
+          description: SMS OTP resent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestEnvelope'
+              example:
+                status: success
+                message: "SMS OTP resent successfully"
+                code: RESEND_SMS_OTP_SUCCESS
+                data:
+                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  expiresAt: "2024-01-15T10:35:00Z"
+                  expiredCodeIn: "5 min"
+                  channel: sms
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid phone number format
 
+  # ========== Profile ==========
   /api/user/profile:
     post:
       tags: [Profile]
-      summary: Setup / update profile
+      summary: Setup or update profile
       description: >
-        Creates or updates the authenticated user's profile. Returns a
-        `refreshToken` on success for future token renewal.
+        Creates or updates the authenticated user's profile. Requires a valid
+        `accessToken`. Optionally uploads a profile image. On success, returns
+        refreshed tokens if the profile state changed.
+      operationId: updateProfile
       security:
         - bearerAuth: []
       requestBody:
@@ -398,51 +858,96 @@ paths:
               properties:
                 username:
                   type: string
+                  description: Unique display name.
                   example: bothtest15
                 gender:
                   type: string
                   enum: [male, female, other]
+                  description: User gender.
                   example: male
                 dob:
                   type: string
                   format: date
+                  description: Date of birth (YYYY-MM-DD).
                   example: "2004-06-15"
                 image:
                   type: string
                   format: binary
-                  description: Profile picture upload
+                  description: Profile image file (JPEG/PNG, max 20MB).
+            encoding:
+              image:
+                contentType: image/jpeg,image/png
       responses:
         '200':
-          description: Profile created/updated successfully
+          description: Profile created or updated successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProfileResponse'
+                $ref: '#/components/schemas/ProfileEnvelope'
+              example:
+                status: success
+                message: "Profile updated successfully"
+                code: PROFILE_UPDATE_SUCCESS
+                data:
+                  user:
+                    id: "user-uuid-123"
+                    phoneNumber: "+855123456789"
+                    profile:
+                      username: bothtest15
+                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+                      gender: MALE
+                      dob: "2004-06-15"
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid input data or file too large
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
 
+  # ========== Vehicles ==========
   /api/user/vehicles:
     get:
       tags: [Vehicle]
       summary: List vehicles
-      description: Returns all vehicles for the authenticated user.
+      description: Returns all vehicles registered by the authenticated user.
+      operationId: listVehicles
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: List of vehicles
+          description: List of vehicles retrieved successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VehicleListResponse'
+                $ref: '#/components/schemas/VehicleListEnvelope'
+              example:
+                status: success
+                message: "Vehicles retrieved successfully"
+                code: VEHICLE_LIST_SUCCESS
+                data:
+                  vehicles:
+                    - id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                      carBrand: Toyota
+                      carModel: Camry
+                      carModelYear: "2022"
+                      fuelType: petrol
+                    - id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5c"
+                      carBrand: Tesla
+                      carModel: Model 3
+                      carModelYear: "2023"
+                      fuelType: electric
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+
     post:
       tags: [Vehicle]
       summary: Create vehicle
       description: Creates a new vehicle for the authenticated user.
+      operationId: createVehicle
       security:
         - bearerAuth: []
       requestBody:
@@ -451,17 +956,35 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VehicleInput'
+            example:
+              carBrand: Toyota
+              carModel: Camry
+              carModelYear: "2022"
+              fuelType: petrol
       responses:
         '201':
-          description: Vehicle created
+          description: Vehicle created successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VehicleResponse'
+                $ref: '#/components/schemas/VehicleEnvelope'
+              example:
+                status: success
+                message: "Vehicle created successfully"
+                code: VEHICLE_CREATE_SUCCESS
+                data:
+                  vehicle:
+                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    carBrand: Toyota
+                    carModel: Camry
+                    carModelYear: "2022"
+                    fuelType: petrol
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid vehicle data
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
 
   /api/user/vehicles/{vehicleId}:
     parameters:
@@ -470,11 +993,13 @@ paths:
         required: true
         schema:
           type: string
-        description: ID of the target vehicle
+        description: Unique vehicle ID.
+        example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
     get:
       tags: [Vehicle]
       summary: Get vehicle
-      description: Returns a single vehicle by its ID.
+      description: Returns a single vehicle by its ID. The vehicle must belong to the authenticated user.
+      operationId: getVehicle
       security:
         - bearerAuth: []
       responses:
@@ -483,15 +1008,30 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VehicleResponse'
+                $ref: '#/components/schemas/VehicleEnvelope'
+              example:
+                status: success
+                message: "Vehicle retrieved successfully"
+                code: VEHICLE_GET_SUCCESS
+                data:
+                  vehicle:
+                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    carBrand: Toyota
+                    carModel: Camry
+                    carModelYear: "2022"
+                    fuelType: petrol
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
         '404':
           $ref: '#/components/responses/NotFound'
+          description: Vehicle not found or access denied
+
     put:
       tags: [Vehicle]
       summary: Update vehicle
       description: Updates an existing vehicle. Only include the fields you want to change.
+      operationId: updateVehicle
       security:
         - bearerAuth: []
       requestBody:
@@ -500,70 +1040,114 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/VehicleInput'
+            example:
+              carBrand: Toyota
+              carModel: Camry
+              carModelYear: "2023"
+              fuelType: hybrid
       responses:
         '200':
-          description: Vehicle updated
+          description: Vehicle updated successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/VehicleResponse'
+                $ref: '#/components/schemas/VehicleEnvelope'
+              example:
+                status: success
+                message: "Vehicle updated successfully"
+                code: VEHICLE_UPDATE_SUCCESS
+                data:
+                  vehicle:
+                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    carBrand: Toyota
+                    carModel: Camry
+                    carModelYear: "2023"
+                    fuelType: hybrid
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Invalid vehicle data
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
         '404':
           $ref: '#/components/responses/NotFound'
+          description: Vehicle not found or access denied
+
     delete:
       tags: [Vehicle]
       summary: Delete vehicle
-      description: Deletes a vehicle by its ID.
+      description: Permanently deletes a vehicle by its ID.
+      operationId: deleteVehicle
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: Vehicle deleted
+          description: Vehicle deleted successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Vehicle deleted successfully"
+                code: VEHICLE_DELETE_SUCCESS
+                data:
+                  deleted: true
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
         '404':
           $ref: '#/components/responses/NotFound'
+          description: Vehicle not found or access denied
 
+  # ========== Session ==========
   /api/user/token/refresh:
     post:
       tags: [Session]
       summary: Refresh access token
       description: >
-        Gets a new 30-minute `accessToken` using the `refreshToken` (passed
-        as `sessionId`). Call this endpoint when the current `accessToken`
-        has expired.
+        Obtains a new 30-minute `accessToken` using the `refreshToken`
+        (passed as `sessionId`). Call this endpoint when the current
+        `accessToken` has expired or is about to expire.
+      operationId: refreshSession
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
+            example:
+              sessionId: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
       responses:
         '200':
           description: New access token issued
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RefreshTokenResponse'
+                $ref: '#/components/schemas/RefreshTokenEnvelope'
+              example:
+                status: success
+                message: "Session refreshed successfully"
+                code: TOKEN_REFRESH_SUCCESS
+                data:
+                  status: refresh
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
         '400':
           $ref: '#/components/responses/BadRequest'
+          description: Missing sessionId
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Invalid or expired session
 
   /api/user/logout:
     post:
       tags: [Session]
       summary: Logout
       description: >
-        Revokes the current session. After this call, the `refreshToken` is
-        invalidated.
+        Revokes the current session. After this call, the `refreshToken`
+        (sessionId) is invalidated and cannot be used to obtain new access tokens.
+      operationId: logout
       security:
         - bearerAuth: []
       responses:
@@ -572,17 +1156,26 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Logged out successfully"
+                code: LOGOUT_SUCCESS
+                data:
+                  sessionId: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
 
+  # ========== Webhook ==========
   /webhook/authentik/sms:
     post:
       tags: [Webhook]
       summary: Authentik SMS webhook
       description: >
         Receives SMS delivery requests from Authentik and forwards them to
-        the PlasGate gateway.
+        the PlasGate gateway. Requires webhook bearer token authentication.
+      operationId: authentikSmsWebhook
       security:
         - webhookAuth: []
       requestBody:
@@ -591,12 +1184,23 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WebhookSmsRequest'
+            example:
+              From: "+855123456789"
+              To: "+855987654321"
+              Body: "Your OTP code is 123456"
       responses:
         '200':
-          description: Webhook processed successfully
+          description: SMS webhook processed successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/WebhookEnvelope'
+              example:
+                status: success
+                message: "SMS webhook processed successfully"
+                code: SUCCESS
+                data:
+                  sent: true
         '401':
           $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid webhook token

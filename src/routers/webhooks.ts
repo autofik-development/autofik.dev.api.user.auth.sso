@@ -1,17 +1,18 @@
 import express, { NextFunction, Request, Response } from 'express';
 import { PlasgateSmsClient } from '../config';
+import { ApiResponse } from '../utils';
 
 const router = express.Router();
 
 function requireWebhookToken(req: Request, res: Response, next: NextFunction) {
   const expected = process.env.AUTHENTIK_SMS_WEBHOOK_TOKEN;
   if (!expected) {
-    return res.status(500).json({ error: 'Webhook token not configured' });
+    return ApiResponse.error(res, 'Webhook token not configured', 'CONFIG_ERROR', 500);
   }
   const auth = req.headers.authorization;
   const match = auth?.match(/^Bearer (.+)$/i);
   if (!match || match[1] !== expected) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401);
   }
   return next();
 }
@@ -22,13 +23,13 @@ router.post('/authentik/sms', requireWebhookToken, async (req: Request, res: Res
   const { To, Body } = req.body as { From?: string; To?: string; Body?: string };
 
   if (!To || !Body) {
-    return res.status(400).json({ error: 'Missing To or Body' });
+    return ApiResponse.failure(res, 'Missing To or Body', 'VALIDATION_ERROR', 400);
   }
 
   const privateKey = process.env.PLASGATE_PRIVATE_KEY;
   const secretKey = process.env.PLASGATE_SECRET_KEY;
   if (!privateKey || !secretKey) {
-    return res.status(500).json({ error: 'SMS gateway credentials not configured' });
+    return ApiResponse.error(res, 'SMS gateway credentials not configured', 'CONFIG_ERROR', 500);
   }
 
   const client = new PlasgateSmsClient({
@@ -42,10 +43,10 @@ router.post('/authentik/sms', requireWebhookToken, async (req: Request, res: Res
 
   if (!result.success) {
     console.error('[AuthentikSmsWebhook] PlasGate error:', result.error);
-    return res.status(502).json({ error: result.error });
+    return ApiResponse.error(res, result.error || 'SMS send failed', 'SMS_GATEWAY_ERROR', 502);
   }
 
-  return res.status(200).json({ success: true });
+  return ApiResponse.success(res, { sent: true }, 'SMS webhook processed successfully', 'WEBHOOK_SMS_SUCCESS');
 });
 
 export default router;
