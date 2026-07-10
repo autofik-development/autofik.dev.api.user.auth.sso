@@ -67,7 +67,13 @@ export class UserOtpService {
       await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
       console.log(`[OtpService] TEST MODE — requestId: ${requestId}, code: 12345`);
 
-      return { status: 'success', requestId, expiresAt: expiresAt, expiredCodeIn: expiredCodeIn, channel: 'telegram' };
+      return {
+        status: 'success',
+        requestId,
+        expiresAt: expiresAt,
+        expiredCodeIn: expiredCodeIn,
+        channel: 'telegram',
+      };
     }
 
     try {
@@ -106,7 +112,11 @@ export class UserOtpService {
     return this.requestViaSms(phone, userId, ttl);
   }
 
-  async verifyOtp(requestIdOrPhone: string, code: string, options?: { fromPhone?: boolean }): Promise<OtpVerifyResult> {
+  async verifyOtp(
+    requestIdOrPhone: string,
+    code: string,
+    options?: { fromPhone?: boolean },
+  ): Promise<OtpVerifyResult> {
     const redis = getRedisClient();
     const requestId = options?.fromPhone
       ? await redis.get(`otp_active:${requestIdOrPhone}`)
@@ -126,13 +136,15 @@ export class UserOtpService {
     ) {
       // Peek channel without consuming so Telegram path can call the gateway first
       const peeked = await redis.get(key);
-      if (!peeked) return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
+      if (!peeked)
+        return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
       const peekedData = JSON.parse(peeked) as OtpRedisData;
 
       if (peekedData.channel === Channel.OTP_SMS) {
         // Atomically consume so no second request can reuse the same key
         const consumed = await redis.getdel(key);
-        if (!consumed) return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
+        if (!consumed)
+          return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
         data = JSON.parse(consumed) as OtpRedisData;
         if (!data.smsCode || data.smsCode !== code) {
           return { status: 'failure', verified: false, error: 'Invalid verification code' };
@@ -186,7 +198,13 @@ export class UserOtpService {
     });
     await this.repo.save(record);
 
-    return { status: 'success', verified: true, otpToken, channel: data.channel, phone: data.phone };
+    return {
+      status: 'success',
+      verified: true,
+      otpToken,
+      channel: data.channel,
+      phone: data.phone,
+    };
   }
 
   async linkToUser(otpToken: string, userId: string): Promise<void> {
@@ -245,7 +263,13 @@ export class UserOtpService {
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { status: 'success', requestId, expiresAt, expiredCodeIn: expiredCodeIn, channel: 'telegram' };
+    return {
+      status: 'success',
+      requestId,
+      expiresAt,
+      expiredCodeIn: expiredCodeIn,
+      channel: 'telegram',
+    };
   }
 
   async sendSmsOtp(phone: string, userId?: string): Promise<OtpRequestResult> {

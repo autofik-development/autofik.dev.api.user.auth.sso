@@ -170,7 +170,12 @@ export class UserAuthService {
 
   async refreshSession(
     sessionId: string,
-  ): Promise<{ status: 'success'; state: 'refresh'; accessToken: string; accessTokenExpiresAt: Date }> {
+  ): Promise<{
+    status: 'success';
+    state: 'refresh';
+    accessToken: string;
+    accessTokenExpiresAt: Date;
+  }> {
     const record = await this.sessionService.findById(sessionId);
     if (!record || !record.user || !record.refreshToken) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
@@ -189,7 +194,12 @@ export class UserAuthService {
     }
 
     const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
-    return { status: 'success', state: 'refresh', accessToken: minted.accessToken, accessTokenExpiresAt };
+    return {
+      status: 'success',
+      state: 'refresh',
+      accessToken: minted.accessToken,
+      accessTokenExpiresAt,
+    };
   }
 
   private async finalizeLogin(

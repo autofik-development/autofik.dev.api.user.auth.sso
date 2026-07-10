@@ -1,4 +1,9 @@
-import { S3Client, PutObjectCommand, DeleteObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 
 export interface MinioConfig {
   endpoint: string;
@@ -97,11 +102,7 @@ export class MinioClient {
   }
 
   private sanitizeContentType(contentType: string): string {
-    const allowed = [
-      'image/jpeg',
-      'image/jpg',
-      'image/png',
-    ];
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png'];
     const normalized = contentType.toLowerCase().trim();
 
     const isAllowed = allowed.includes(normalized);
