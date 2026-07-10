@@ -4,11 +4,7 @@ import { ApiResponse } from './responseUtiles';
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
-const ALLOWED_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-]);
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
 
 function validateFileType(mimetype: string): boolean {
   return ALLOWED_MIME_TYPES.has(mimetype.toLowerCase().trim());
@@ -39,7 +35,12 @@ export const profileImageUpload = multer({
 const LIMIT_ERROR = 'LIMIT_FILE_SIZE';
 const UNEXPECTED_ERROR = 'UNEXPECTED_MULTER_ERROR';
 
-export function handleUploadError(err: Error, _req: Request, res: Response, _next: NextFunction): void {
+export function handleUploadError(
+  err: Error,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
   const code = (err as multer.MulterError).code || 'UNEXPECTED_MULTER_ERROR';
 
   if (code === LIMIT_ERROR) {

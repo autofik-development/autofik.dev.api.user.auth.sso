@@ -24,7 +24,12 @@ const jwksClient = jwksRsa({
 });
 
 const UNAUTHORIZED = (res: Response) =>
-  ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
+  ApiResponse.failure(
+    res,
+    ErrorCodeUtiles.INVALID_TOKEN.message,
+    ErrorCodeUtiles.INVALID_TOKEN.code,
+    401,
+  );
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,7 +38,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const match = auth?.match(/^Bearer (.+)$/i);
 
   if (!match) {
-    return ApiResponse.failure(res, 'Missing bearer token', ErrorCodeUtiles.INVALID_TOKEN.code, 401);
+    return ApiResponse.failure(
+      res,
+      'Missing bearer token',
+      ErrorCodeUtiles.INVALID_TOKEN.code,
+      401,
+    );
   }
 
   const token = match[1];
@@ -109,7 +119,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     next();
   } catch (err) {
-    console.error('[requireAuth] JWT verification failed:', err instanceof Error ? err.message : err);
+    console.error(
+      '[requireAuth] JWT verification failed:',
+      err instanceof Error ? err.message : err,
+    );
     UNAUTHORIZED(res);
   }
 }

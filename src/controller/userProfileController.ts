@@ -1,7 +1,13 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../enum';
 import { UserOtpService, UserService } from '../services';
-import { AuthentikServiceUtiles, SessionServiceUtiles, AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
+import {
+  AuthentikServiceUtiles,
+  SessionServiceUtiles,
+  AuthError,
+  ErrorCodeUtiles,
+  ApiResponse,
+} from '../utils';
 
 export class UserProfileController {
   private otpService = new UserOtpService();
@@ -20,7 +26,12 @@ export class UserProfileController {
       return ApiResponse.failure(res, err.message, err.code, err.statusCode);
     }
     console.error(err);
-    return ApiResponse.error(res, err instanceof Error ? err.message : 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
+    return ApiResponse.error(
+      res,
+      err instanceof Error ? err.message : 'Internal server error',
+      'INTERNAL_SERVER_ERROR',
+      500,
+    );
   }
 
   async getProfile(req: Request, res: Response) {
@@ -28,7 +39,12 @@ export class UserProfileController {
       const auth = req.auth;
 
       if (!auth) {
-        return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
       }
 
       const user = await this.userService.findById(auth.sub);
@@ -61,7 +77,12 @@ export class UserProfileController {
       const auth = req.auth;
 
       if (!auth) {
-        return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
       }
 
       const { username, gender, dob, profileImage } = req.body || {};
@@ -72,9 +93,10 @@ export class UserProfileController {
           ? (gender as UserGender)
           : undefined;
 
-      let finalProfileImage = profileImage !== undefined && profileImage !== null && profileImage !== ''
-        ? String(profileImage)
-        : undefined;
+      let finalProfileImage =
+        profileImage !== undefined && profileImage !== null && profileImage !== ''
+          ? String(profileImage)
+          : undefined;
 
       if (uploadedFile) {
         try {
@@ -86,7 +108,12 @@ export class UserProfileController {
           );
         } catch (uploadErr) {
           console.error('[updateProfileJson] Minio upload failed:', uploadErr);
-          return ApiResponse.error(res, uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image', 'UPLOAD_ERROR', 500);
+          return ApiResponse.error(
+            res,
+            uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+            'UPLOAD_ERROR',
+            500,
+          );
         }
       }
 
@@ -123,8 +150,7 @@ export class UserProfileController {
           );
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
-        } catch {
-        }
+        } catch {}
       }
 
       return ApiResponse.success(
@@ -151,7 +177,12 @@ export class UserProfileController {
       const auth = req.auth;
 
       if (!auth) {
-        return ApiResponse.failure(res, ErrorCodeUtiles.INVALID_TOKEN.message, ErrorCodeUtiles.INVALID_TOKEN.code, 401);
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
       }
 
       const { username, gender, dob, role, profileImage } = req.body || {};
@@ -162,9 +193,10 @@ export class UserProfileController {
           ? (gender as UserGender)
           : undefined;
 
-      let finalProfileImage = profileImage !== undefined && profileImage !== null && profileImage !== ''
-        ? String(profileImage)
-        : undefined;
+      let finalProfileImage =
+        profileImage !== undefined && profileImage !== null && profileImage !== ''
+          ? String(profileImage)
+          : undefined;
 
       if (uploadedFile) {
         try {
@@ -176,7 +208,12 @@ export class UserProfileController {
           );
         } catch (uploadErr) {
           console.error('[updateProfile] Minio upload failed:', uploadErr);
-          return ApiResponse.error(res, uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image', 'UPLOAD_ERROR', 500);
+          return ApiResponse.error(
+            res,
+            uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+            'UPLOAD_ERROR',
+            500,
+          );
         }
       }
 
@@ -213,8 +250,7 @@ export class UserProfileController {
           );
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
-        } catch {
-        }
+        } catch {}
       }
 
       return ApiResponse.success(

@@ -46,7 +46,12 @@ router.post('/authentik/sms', requireWebhookToken, async (req: Request, res: Res
     return ApiResponse.error(res, result.error || 'SMS send failed', 'SMS_GATEWAY_ERROR', 502);
   }
 
-  return ApiResponse.success(res, { sent: true }, 'SMS webhook processed successfully', 'WEBHOOK_SMS_SUCCESS');
+  return ApiResponse.success(
+    res,
+    { sent: true },
+    'SMS webhook processed successfully',
+    'WEBHOOK_SMS_SUCCESS',
+  );
 });
 
 export default router;

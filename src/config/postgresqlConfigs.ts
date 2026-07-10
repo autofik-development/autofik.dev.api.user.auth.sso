@@ -40,7 +40,7 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.DB_LOGGING === 'true',
-    entities: [__dirname + "/../entities/**/*.{ts,js}"],
+    entities: [__dirname + '/../entities/**/*.{ts,js}'],
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {

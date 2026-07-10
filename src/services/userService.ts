@@ -117,12 +117,21 @@ export class UserService {
       return true;
     }
 
-    const record = this.verifyProfileRepository.create({ userId, userProfileId: profile.id, verified: true });
+    const record = this.verifyProfileRepository.create({
+      userId,
+      userProfileId: profile.id,
+      verified: true,
+    });
     await this.verifyProfileRepository.save(record);
     return true;
   }
 
-  async uploadProfileImage(userId: string, fileBuffer: Buffer, contentType: string, originalName: string): Promise<string> {
+  async uploadProfileImage(
+    userId: string,
+    fileBuffer: Buffer,
+    contentType: string,
+    originalName: string,
+  ): Promise<string> {
     const minioClient = getMinioClient();
     const existingProfile = await this.profileRepository.findOne({ where: { userId } });
 
@@ -132,12 +141,20 @@ export class UserService {
         try {
           await minioClient.deleteProfileImage(parsed.key);
         } catch {
-          console.error(`[UserService] Failed to delete old profile image for user ${userId}:`, parsed.key);
+          console.error(
+            `[UserService] Failed to delete old profile image for user ${userId}:`,
+            parsed.key,
+          );
         }
       }
     }
 
-    const uploadResult = await minioClient.uploadProfileImage(userId, fileBuffer, contentType, originalName);
+    const uploadResult = await minioClient.uploadProfileImage(
+      userId,
+      fileBuffer,
+      contentType,
+      originalName,
+    );
     return uploadResult.url;
   }
 
@@ -151,7 +168,10 @@ export class UserService {
         try {
           await minioClient.deleteProfileImage(parsed.key);
         } catch {
-          console.error(`[UserService] Failed to delete profile image for user ${userId}:`, parsed.key);
+          console.error(
+            `[UserService] Failed to delete profile image for user ${userId}:`,
+            parsed.key,
+          );
         }
       }
 
