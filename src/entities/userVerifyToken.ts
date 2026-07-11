@@ -38,6 +38,9 @@ export class VerifyToken {
   @Column({ type: 'varchar', length: 255, name: 'refresh_token', nullable: true })
   refreshToken?: string;
 
+  @Column({ type: 'timestamp', name: 'expires_at', nullable: true })
+  expiresAt?: Date;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

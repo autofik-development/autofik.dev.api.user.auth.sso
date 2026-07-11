@@ -58,7 +58,7 @@ components:
 
     OtpVerifyRequest:
       type: object
-      required: [code, requestId, deviceId]
+      required: [code]
       properties:
         phone:
           type: string
@@ -81,15 +81,6 @@ components:
         code: "771402"
         requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
         deviceId: "device-abc-123"
-
-    RefreshTokenRequest:
-      type: object
-      required: [sessionId]
-      properties:
-        sessionId:
-          type: string
-          description: The refresh token (session ID) obtained during login.
-          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
 
     VehicleInput:
       type: object
@@ -135,6 +126,11 @@ components:
       type: object
       description: OTP request details returned after successful OTP initiation.
       properties:
+        status:
+          type: string
+          enum: [success, failure]
+          description: Whether the OTP was sent successfully.
+          example: success
         requestId:
           type: string
           description: Unique ID for this OTP request. Required for verification.
@@ -172,10 +168,6 @@ components:
           type: boolean
           description: Whether this is a newly registered user.
           example: false
-        authentikSub:
-          type: string
-          description: Authentik user primary key.
-          example: "42"
         user:
           type: object
           description: Authenticated user information.
@@ -238,7 +230,7 @@ components:
           format: date
           description: Date of birth in YYYY-MM-DD format.
           example: "2004-06-15"
-        image:
+        profileImage:
           type: string
           description: URL of the uploaded profile image.
           example: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
@@ -323,6 +315,10 @@ components:
       description: New access token issued after refresh.
       properties:
         status:
+          type: string
+          enum: [success]
+          example: success
+        state:
           type: string
           enum: [refresh]
           example: refresh
@@ -668,7 +664,6 @@ paths:
                   status: success
                   state: login
                   isNewUser: false
-                  authentikSub: "42"
                   user:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
@@ -789,7 +784,6 @@ paths:
                   status: success
                   state: register
                   isNewUser: true
-                  authentikSub: "42"
                   user:
                     id: "user-uuid-456"
                     phoneNumber: "+855123456789"
@@ -942,74 +936,6 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
-    post:
-      tags: [Profile]
-      summary: Setup or update profile
-      description: >
-        Creates or updates the authenticated user's profile. Requires a valid
-        `accessToken`. Optionally uploads a profile image. On success, returns
-        refreshed tokens if the profile state changed.
-      operationId: updateProfile
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [username, gender, dob]
-              properties:
-                username:
-                  type: string
-                  description: Unique display name.
-                  example: bothtest15
-                gender:
-                  type: string
-                  enum: [male, female, other]
-                  description: User gender.
-                  example: male
-                dob:
-                  type: string
-                  format: date
-                  description: Date of birth (YYYY-MM-DD).
-                  example: "2004-06-15"
-                image:
-                  type: string
-                  format: binary
-                  description: Profile image file (JPEG/PNG, max 20MB).
-            encoding:
-              image:
-                contentType: image/jpeg,image/png
-      responses:
-        '200':
-          description: Profile created or updated successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProfileEnvelope'
-              example:
-                status: success
-                message: "Profile updated successfully"
-                code: PROFILE_UPDATE_SUCCESS
-                data:
-                  user:
-                    id: "user-uuid-123"
-                    phoneNumber: "+855123456789"
-                    profile:
-                      username: bothtest15
-                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                      gender: MALE
-                      dob: "2004-06-15"
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-        '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid input data or file too large
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token
 
   # ========== Vehicles ==========
   /api/user/vehicles:
@@ -1131,10 +1057,10 @@ paths:
           $ref: '#/components/responses/NotFound'
           description: Vehicle not found or access denied
 
-    put:
+    patch:
       tags: [Vehicle]
       summary: Update vehicle
-      description: Updates an existing vehicle. Only include the fields you want to change.
+      description: Partially updates an existing vehicle. Only include the fields you want to change.
       operationId: updateVehicle
       security:
         - bearerAuth: []
@@ -1185,18 +1111,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        '200':
-          description: Vehicle deleted successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiSuccessResponse'
-              example:
-                status: success
-                message: "Vehicle deleted successfully"
-                code: VEHICLE_DELETE_SUCCESS
-                data:
-                  deleted: true
+        '204':
+          description: Vehicle deleted successfully — no content returned
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1210,18 +1126,13 @@ paths:
       tags: [Session]
       summary: Refresh access token
       description: >
-        Obtains a new 30-minute `accessToken` using the `refreshToken`
-        (passed as `sessionId`). Call this endpoint when the current
-        `accessToken` has expired or is about to expire.
+        Obtains a new 30-minute `accessToken` for the authenticated session.
+        Send the `refreshToken` (session UUID) as the `Authorization: Bearer`
+        header. Call this endpoint when the current `accessToken` has expired
+        or is about to expire.
       operationId: refreshSession
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshTokenRequest'
-            example:
-              sessionId: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: New access token issued
@@ -1234,15 +1145,13 @@ paths:
                 message: "Session refreshed successfully"
                 code: TOKEN_REFRESH_SUCCESS
                 data:
-                  status: refresh
+                  status: success
+                  state: refresh
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                   accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-        '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Missing sessionId
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Invalid or expired session
+          description: Missing, invalid, or expired session token
 
   /api/user/logout:
     post:

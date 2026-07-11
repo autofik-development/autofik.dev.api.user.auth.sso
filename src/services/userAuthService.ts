@@ -30,7 +30,6 @@ export interface VerifyOtpResult {
   status: 'success' | 'failure';
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
-  authentikSub: string;
   user: {
     id: string;
     phoneNumber?: string;
@@ -42,7 +41,7 @@ export interface VerifyOtpResult {
     };
   };
   accessToken: string;
-  accessTokenExpiresAt: Date;
+  accessTokenExpiresAt: string;
   refreshToken: string;
 }
 
@@ -168,37 +167,155 @@ export class UserAuthService {
     return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
   }
 
-  async refreshSession(
-    sessionId: string,
-  ): Promise<{
+  async refreshSession(sessionId: string): Promise<{
     status: 'success';
     state: 'refresh';
     accessToken: string;
-    accessTokenExpiresAt: Date;
+    accessTokenExpiresAt: string;
   }> {
     const record = await this.sessionService.findById(sessionId);
     if (!record || !record.user || !record.refreshToken) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
     }
 
-    const phone = record.user.phoneNumber;
-    if (!phone) {
-      throw new AuthError('INVALID_SESSION', 401, 'Session has no associated phone');
-    }
-
-    let minted: { accessToken: string; expiresIn: number };
+    let minted: { accessToken: string; refreshToken: string; expiresIn: number };
     try {
-      minted = await this.authentikService.refreshAccessToken(record.refreshToken, phone);
+      minted = await this.authentikService.refreshOAuthToken(record.refreshToken);
     } catch {
       throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to refresh with identity provider');
     }
 
-    const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+    await this.sessionService.updateRefreshToken(sessionId, minted.refreshToken);
+
+    const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .replace(/\.\d{3}Z$/, ' UTC');
     return {
       status: 'success',
       state: 'refresh',
       accessToken: minted.accessToken,
       accessTokenExpiresAt,
+    };
+  }
+
+  async logout(sessionId: string, bearerToken?: string, bodyAccessToken?: string): Promise<void> {
+    if (bearerToken) {
+      await this.authentikService.revokeAccessToken(bearerToken).catch(() => {});
+    }
+    if (bodyAccessToken) {
+      await this.authentikService.revokeAccessToken(bodyAccessToken).catch(() => {});
+    }
+    const record = await this.sessionService.findById(sessionId);
+    if (record?.refreshToken) {
+      await this.authentikService.revokeRefreshToken(record.refreshToken).catch(() => {});
+    }
+    await this.sessionService.revoke(sessionId);
+  }
+
+  buildOAuthUrl(deviceId?: string): string {
+    return this.authentikService.buildAuthUrl(deviceId || crypto.randomUUID());
+  }
+
+  async handleOAuthCallback(
+    code: string,
+    state: string,
+    params: { ipAddress?: string; userAgent?: string },
+  ): Promise<VerifyOtpResult> {
+    let clientDeviceId: string;
+    try {
+      const decoded = JSON.parse(Buffer.from(state, 'base64url').toString());
+      clientDeviceId = decoded.deviceId || crypto.randomUUID();
+    } catch {
+      clientDeviceId = crypto.randomUUID();
+    }
+
+    let oauthResult: {
+      accessToken: string;
+      refreshToken: string;
+      expiresIn: number;
+      preferredUsername: string;
+      authentikPk: string;
+    };
+    try {
+      oauthResult = await this.authentikService.exchangeCode(code);
+    } catch (err) {
+      throw new AuthError(
+        'OAUTH_ERROR',
+        502,
+        err instanceof Error ? err.message : 'OAuth code exchange failed',
+      );
+    }
+
+    const phone = `+${oauthResult.preferredUsername}`;
+    if (!E164_PATTERN.test(phone)) {
+      throw new AuthError(
+        'OAUTH_ERROR',
+        400,
+        `Cannot resolve phone from Authentik username: ${oauthResult.preferredUsername}`,
+      );
+    }
+
+    let user = await this.userService.findByPhone(phone);
+    let isNewUser = false;
+
+    if (user?.userStatus === UserStatus.SUSPENDED) {
+      throw new AuthError('ACCOUNT_DISABLED', 403, 'This account has been suspended');
+    }
+
+    if (!user) {
+      user = await this.userService.createWithPhone(phone, LoginType.PHONE);
+      isNewUser = true;
+    }
+
+    if (!user.authentikUserId) {
+      await this.userService.updateAuthentikId(user.id, oauthResult.authentikPk);
+      user.authentikUserId = oauthResult.authentikPk;
+    }
+
+    await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { userId: user.id });
+
+    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
+    const loginState: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileVerified
+        ? 'resume_onboarding'
+        : 'login';
+
+    const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
+      userAgent: params.userAgent,
+      ip: params.ipAddress,
+    });
+
+    const tokens = await this.sessionService.issueTokens(
+      user,
+      device.id,
+      oauthResult.refreshToken,
+      oauthResult.accessToken,
+      { profileVerify: profileVerified, expiresIn: oauthResult.expiresIn },
+    );
+
+    await this.userService.updateLastLogin(user.id);
+
+    return {
+      status: 'success',
+      state: loginState,
+      isNewUser,
+      user: {
+        id: user.id,
+        phoneNumber: user.phoneNumber,
+        profile: user.profile
+          ? {
+              username: user.profile.username,
+              profileImage: user.profile.profileImage,
+              gender: user.profile.gender,
+              dob: user.profile.dob,
+            }
+          : undefined,
+      },
+      accessToken: tokens.accessToken,
+      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+      refreshToken: tokens.sessionId,
     };
   }
 
@@ -227,13 +344,6 @@ export class UserAuthService {
     await this.userAuthRepository.createOrUpdate(authProvider, phone, { userId: user.id });
     await this.otpService.linkToUser(otpToken, user.id);
 
-    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
-    const state: VerifyOtpResult['state'] = isNewUser
-      ? 'register'
-      : !profileVerified
-        ? 'resume_onboarding'
-        : 'login';
-
     const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
     const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
       userAgent: params.userAgent,
@@ -241,40 +351,38 @@ export class UserAuthService {
     });
 
     let authentikSub = user.authentikUserId || '';
-    let appPasswordIdentifier = '';
-    let appPasswordKey = '';
-
     if (!user.authentikUserId) {
-      const provisioned = await this.authentikService.provisionUser(phone, user.id, device.id);
+      const provisioned = await this.authentikService.provisionUser(phone, user.id);
       authentikSub = provisioned.authentikSub;
-      appPasswordIdentifier = provisioned.appPasswordIdentifier;
-      appPasswordKey = provisioned.appPasswordKey;
-    } else {
-      const appPassword = await this.authentikService.getOrCreateAppPassword(
-        authentikSub,
-        device.id,
-      );
-      appPasswordIdentifier = appPassword.identifier;
-      appPasswordKey = appPassword.key;
+    }
+    if (!authentikSub) {
+      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user in identity provider');
     }
 
-    if (!appPasswordKey || !appPasswordIdentifier) {
-      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user authentication');
-    }
-
-    let minted: { accessToken: string; expiresIn: number };
+    let oauthTokens: { accessToken: string; refreshToken: string; expiresIn: number };
     try {
-      minted = await this.authentikService.mintToken(phone, appPasswordKey);
-    } catch {
-      throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to authenticate with identity provider');
+      oauthTokens = await this.authentikService.getTokensForUser(authentikSub, phone);
+    } catch (err) {
+      throw new AuthError(
+        'AUTHENTIK_ERROR',
+        503,
+        err instanceof Error ? err.message : 'Failed to obtain tokens from identity provider',
+      );
     }
+
+    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
+    const state: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileVerified
+        ? 'resume_onboarding'
+        : 'login';
 
     const tokens = await this.sessionService.issueTokens(
       user,
       device.id,
-      appPasswordIdentifier,
-      minted.accessToken,
-      { profileVerify: profileVerified, expiresIn: minted.expiresIn },
+      oauthTokens.refreshToken,
+      oauthTokens.accessToken,
+      { profileVerify: profileVerified, expiresIn: oauthTokens.expiresIn },
     );
 
     await this.userService.updateLastLogin(user.id);
@@ -283,7 +391,6 @@ export class UserAuthService {
       status: 'success',
       state,
       isNewUser,
-      authentikSub,
       user: {
         id: user.id,
         phoneNumber: user.phoneNumber,
