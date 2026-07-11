@@ -60,6 +60,10 @@ export class UserService {
     await this.userRepository.update(id, { loginType });
   }
 
+  async updateAuthentikId(id: string, authentikUserId: string): Promise<void> {
+    await this.userRepository.update(id, { authentikUserId });
+  }
+
   async updateLastLogin(id: string): Promise<void> {
     await this.userRepository.update(id, { lastLogin: new Date() });
   }

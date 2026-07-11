@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
 import jwksRsa from 'jwks-rsa';
 import { NextFunction, Request, Response } from 'express';
+import { MoreThan } from 'typeorm';
 import { AppDataSource } from '../config';
 import { VerifyToken, User } from '../entities';
-import { TokenStatus } from '../enum';
-import { AccessTokenPayload, ErrorCodeUtiles, ApiResponse } from '../utils';
+import { TokenStatus, UserStatus } from '../enum';
+import { AccessTokenPayload, ErrorCodeUtiles, ApiResponse, UUID_RE } from '../utils';
 
 declare global {
   namespace Express {
@@ -31,7 +32,6 @@ const UNAUTHORIZED = (res: Response) =>
     401,
   );
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const auth = req.headers.authorization;
@@ -53,11 +53,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     try {
       const tokenRepo = AppDataSource.getRepository(VerifyToken);
       const session = await tokenRepo.findOne({
-        where: { id: token, status: TokenStatus.SUCCESS },
+        where: { id: token, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
         relations: { user: true },
       });
 
       if (!session?.user) {
+        UNAUTHORIZED(res);
+        return;
+      }
+
+      if (session.user.userStatus === UserStatus.SUSPENDED) {
         UNAUTHORIZED(res);
         return;
       }
@@ -106,15 +111,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     const tokenRepo = AppDataSource.getRepository(VerifyToken);
     const session = await tokenRepo.findOne({
-      where: { userId: user.id, status: TokenStatus.SUCCESS },
+      where: { userId: user.id, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
       order: { updatedAt: 'DESC' },
     });
 
+    if (!session) {
+      UNAUTHORIZED(res);
+      return;
+    }
+
     req.auth = {
       sub: user.id,
-      deviceId: session?.deviceId ?? '',
+      deviceId: session.deviceId,
       role: user.role,
-      sessionId: session?.id ?? '',
+      sessionId: session.id,
     };
 
     next();

@@ -45,3 +45,7 @@ coverage/
 Thumbs.db
 
 docker-compose.yml
+
+docs/
+postman/
+

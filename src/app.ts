@@ -62,6 +62,7 @@ async function startServer() {
     // Validate env vars at startup
     requireEnvVar('REDIS_URL');
     requireEnvVar('AUTHENTIK_URL');
+    requireEnvVar('AUTHENTIK_APP_SLUG');
     requireEnvVar('AUTHENTIK_CLIENT_ID');
     requireEnvVar('AUTHENTIK_CLIENT_SECRET');
     requireEnvVar('AUTHENTIK_REDIRECT_URI');

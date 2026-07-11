@@ -5,15 +5,15 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:4000", "type": "string" },
-    { "key": "userPrefix", "value": "/api/user", "type": "string" },
-    { "key": "accessToken", "value": "", "type": "string" },
-    { "key": "refreshToken", "value": "", "type": "string" },
-    { "key": "requestId", "value": "", "type": "string" },
-    { "key": "phone", "value": "+628123456789", "type": "string" },
-    { "key": "deviceId", "value": "test-device-001", "type": "string" },
-    { "key": "vehicleId", "value": "", "type": "string" },
-    { "key": "webhookToken", "value": "", "type": "string" }
+    { "key": "baseUrl",      "value": "http://localhost:4000", "type": "string" },
+    { "key": "userPrefix",   "value": "/api/user",            "type": "string" },
+    { "key": "accessToken",  "value": "",                     "type": "string" },
+    { "key": "refreshToken", "value": "",                     "type": "string" },
+    { "key": "requestId",    "value": "",                     "type": "string" },
+    { "key": "phone",        "value": "+628123456789",        "type": "string" },
+    { "key": "deviceId",     "value": "test-device-001",      "type": "string" },
+    { "key": "vehicleId",    "value": "",                     "type": "string" },
+    { "key": "webhookToken", "value": "",                     "type": "string" }
   ],
   "item": [
     {
@@ -36,9 +36,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('DB connected', () => {",
-                  "  pm.expect(pm.response.json().status).to.eql('ok');",
-                  "});"
+                  "pm.test('DB connected', () => pm.expect(pm.response.json().status).to.eql('ok'));"
                 ],
                 "type": "text/javascript"
               }
@@ -72,10 +70,10 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.requestId) {",
-                  "  pm.collectionVariables.set('requestId', json.requestId);",
-                  "  console.log('requestId saved:', json.requestId);",
+                  "const d = pm.response.json().data;",
+                  "if (d && d.requestId) {",
+                  "  pm.collectionVariables.set('requestId', d.requestId);",
+                  "  console.log('requestId saved:', d.requestId);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -97,7 +95,7 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["otp", "verify"]
             },
-            "description": "Verifies OTP. Returns accessToken (30 min). If state=login, also returns refreshToken."
+            "description": "Verifies OTP. Returns accessToken (30 min JWT) and refreshToken (30-day session UUID)."
           },
           "event": [
             {
@@ -105,11 +103,17 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
-                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);",
-                  "console.log('state:', json.state);",
-                  "console.log('accessToken saved. refreshToken:', json.refreshToken ? 'yes' : 'not yet (complete profile first)');"
+                  "const d = pm.response.json().data;",
+                  "pm.test('Has accessToken', () => pm.expect(d).to.have.property('accessToken'));",
+                  "pm.test('Has refreshToken', () => pm.expect(d).to.have.property('refreshToken'));",
+                  "pm.test('accessTokenExpiresAt is human-readable UTC', () => {",
+                  "  pm.expect(d.accessTokenExpiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC$/);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken',  d.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                  "console.log('state:', d.state);",
+                  "console.log('accessToken saved');",
+                  "console.log('refreshToken saved:', d.refreshToken);"
                 ],
                 "type": "text/javascript"
               }
@@ -167,10 +171,10 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.requestId) {",
-                  "  pm.collectionVariables.set('requestId', json.requestId);",
-                  "  console.log('requestId saved:', json.requestId);",
+                  "const d = pm.response.json().data;",
+                  "if (d && d.requestId) {",
+                  "  pm.collectionVariables.set('requestId', d.requestId);",
+                  "  console.log('requestId saved:', d.requestId);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -199,9 +203,10 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
-                  "if (json.refreshToken) pm.collectionVariables.set('refreshToken', json.refreshToken);"
+                  "const d = pm.response.json().data;",
+                  "pm.collectionVariables.set('accessToken',  d.accessToken);",
+                  "pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                  "console.log('state:', d.state);"
                 ],
                 "type": "text/javascript"
               }
@@ -239,9 +244,37 @@
       "name": "Profile",
       "item": [
         {
-          "name": "Setup / Update Profile",
+          "name": "Get Profile",
           "request": {
-            "method": "POST",
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{userPrefix}}/profile",
+              "host": ["{{baseUrl}}{{userPrefix}}"],
+              "path": ["profile"]
+            },
+            "description": "Returns the authenticated user's profile."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Has user', () => pm.expect(d).to.have.property('user'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "PUT",
             "header": [
               { "key": "Content-Type", "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
@@ -255,7 +288,7 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["profile"]
             },
-            "description": "Creates or updates user profile. After this call, refreshToken is returned — save it for future token renewal. gender: MALE | FEMALE | OTHER"
+            "description": "Updates user profile. gender: MALE | FEMALE | OTHER"
           },
           "event": [
             {
@@ -263,14 +296,8 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "pm.test('Has user profile', () => pm.expect(json.user).to.have.property('profile'));",
-                  "if (json.accessToken)  pm.collectionVariables.set('accessToken',  json.accessToken);",
-                  "if (json.refreshToken) {",
-                  "  pm.collectionVariables.set('refreshToken', json.refreshToken);",
-                  "  console.log('refreshToken saved:', json.refreshToken);",
-                  "}",
-                  "console.log('Profile setup complete. Use refreshToken to renew accessToken.');"
+                  "const d = pm.response.json().data;",
+                  "pm.test('Has user', () => pm.expect(d).to.have.property('user'));"
                 ],
                 "type": "text/javascript"
               }
@@ -293,8 +320,7 @@
               "raw": "{{baseUrl}}{{userPrefix}}/vehicles",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["vehicles"]
-            },
-            "description": "Returns all vehicles for the authenticated user."
+            }
           },
           "event": [
             {
@@ -302,9 +328,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has vehicles array', () => {",
-                  "  pm.expect(pm.response.json()).to.have.property('vehicles');",
-                  "});"
+                  "pm.test('Has vehicles array', () => pm.expect(pm.response.json().data).to.have.property('vehicles'));"
                 ],
                 "type": "text/javascript"
               }
@@ -328,7 +352,7 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["vehicles"]
             },
-            "description": "Creates a new vehicle. fuelType: petrol | diesel | hybrid | electric"
+            "description": "fuelType: petrol | diesel | hybrid | electric"
           },
           "event": [
             {
@@ -336,10 +360,10 @@
               "script": {
                 "exec": [
                   "pm.test('Status 201', () => pm.response.to.have.status(201));",
-                  "const json = pm.response.json();",
-                  "if (json.vehicle?.id) {",
-                  "  pm.collectionVariables.set('vehicleId', json.vehicle.id);",
-                  "  console.log('vehicleId saved:', json.vehicle.id);",
+                  "const d = pm.response.json().data;",
+                  "if (d && d.vehicle && d.vehicle.id) {",
+                  "  pm.collectionVariables.set('vehicleId', d.vehicle.id);",
+                  "  console.log('vehicleId saved:', d.vehicle.id);",
                   "}"
                 ],
                 "type": "text/javascript"
@@ -358,8 +382,7 @@
               "raw": "{{baseUrl}}{{userPrefix}}/vehicles/{{vehicleId}}",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["vehicles", "{{vehicleId}}"]
-            },
-            "description": "Returns a single vehicle by ID."
+            }
           },
           "event": [
             {
@@ -367,9 +390,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has vehicle', () => {",
-                  "  pm.expect(pm.response.json()).to.have.property('vehicle');",
-                  "});"
+                  "pm.test('Has vehicle', () => pm.expect(pm.response.json().data).to.have.property('vehicle'));"
                 ],
                 "type": "text/javascript"
               }
@@ -379,7 +400,7 @@
         {
           "name": "Update Vehicle",
           "request": {
-            "method": "PUT",
+            "method": "PATCH",
             "header": [
               { "key": "Content-Type", "value": "application/json" },
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
@@ -392,8 +413,7 @@
               "raw": "{{baseUrl}}{{userPrefix}}/vehicles/{{vehicleId}}",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["vehicles", "{{vehicleId}}"]
-            },
-            "description": "Updates an existing vehicle. Only send fields you want to change."
+            }
           },
           "event": [
             {
@@ -401,9 +421,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has vehicle', () => {",
-                  "  pm.expect(pm.response.json()).to.have.property('vehicle');",
-                  "});"
+                  "pm.test('Has vehicle', () => pm.expect(pm.response.json().data).to.have.property('vehicle'));"
                 ],
                 "type": "text/javascript"
               }
@@ -422,15 +440,14 @@
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["vehicles", "{{vehicleId}}"]
             },
-            "description": "Deletes a vehicle. Returns { success: true }."
+            "description": "Returns 204 No Content on success."
           },
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));",
                   "pm.collectionVariables.set('vehicleId', '');"
                 ],
                 "type": "text/javascript"
@@ -447,17 +464,15 @@
           "name": "Refresh Token",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"sessionId\": \"{{refreshToken}}\"\n}"
-            },
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{refreshToken}}" }
+            ],
             "url": {
               "raw": "{{baseUrl}}{{userPrefix}}/token/refresh",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["token", "refresh"]
             },
-            "description": "Gets a new 30-min accessToken using the refreshToken (sessionId). Call this when accessToken expires."
+            "description": "Gets a new 30-min accessToken. Send the refreshToken UUID as the Bearer header — no request body needed."
           },
           "event": [
             {
@@ -465,11 +480,14 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "if (json.accessToken) {",
-                  "  pm.collectionVariables.set('accessToken', json.accessToken);",
-                  "  console.log('accessToken refreshed.');",
-                  "}"
+                  "const d = pm.response.json().data;",
+                  "pm.test('Has new accessToken', () => pm.expect(d).to.have.property('accessToken'));",
+                  "pm.test('state is refresh', () => pm.expect(d.state).to.eql('refresh'));",
+                  "pm.test('accessTokenExpiresAt is human-readable UTC', () => {",
+                  "  pm.expect(d.accessTokenExpiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC$/);",
+                  "});",
+                  "pm.collectionVariables.set('accessToken', d.accessToken);",
+                  "console.log('accessToken refreshed. Expires:', d.accessTokenExpiresAt);"
                 ],
                 "type": "text/javascript"
               }
@@ -481,14 +499,14 @@
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              { "key": "Authorization", "value": "Bearer {{refreshToken}}" }
             ],
             "url": {
               "raw": "{{baseUrl}}{{userPrefix}}/logout",
               "host": ["{{baseUrl}}{{userPrefix}}"],
               "path": ["logout"]
             },
-            "description": "Revokes the session. After this, refreshToken is invalid."
+            "description": "Revokes the session. After this, both accessToken and refreshToken are invalid."
           },
           "event": [
             {
@@ -496,9 +514,10 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);",
-                  "pm.collectionVariables.set('accessToken', '');",
-                  "pm.collectionVariables.set('refreshToken', '');"
+                  "pm.test('status is success', () => pm.expect(pm.response.json().status).to.eql('success'));",
+                  "pm.collectionVariables.set('accessToken',  '');",
+                  "pm.collectionVariables.set('refreshToken', '');",
+                  "console.log('Logged out. Tokens cleared.');"
                 ],
                 "type": "text/javascript"
               }
@@ -526,8 +545,7 @@
               "raw": "{{baseUrl}}/webhook/authentik/sms",
               "host": ["{{baseUrl}}"],
               "path": ["webhook", "authentik", "sms"]
-            },
-            "description": "Receives SMS delivery requests from Authentik and forwards to PlasGate gateway."
+            }
           },
           "event": [
             {
@@ -535,7 +553,7 @@
               "script": {
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('success', () => pm.expect(pm.response.json().success).to.be.true);"
+                  "pm.test('status is success', () => pm.expect(pm.response.json().status).to.eql('success'));"
                 ],
                 "type": "text/javascript"
               }

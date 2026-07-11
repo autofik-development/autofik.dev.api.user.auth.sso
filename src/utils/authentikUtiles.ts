@@ -1,12 +1,10 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
-import { AuthentikClient, AppDataSource } from '../config';
+import { AuthentikClient, AppDataSource, getRedisClient } from '../config';
 import { User } from '../entities';
 
 export interface ProvisionResult {
   authentikSub: string;
-  appPasswordIdentifier: string;
-  appPasswordKey: string;
 }
 
 export class AuthentikServiceUtiles {
@@ -17,7 +15,7 @@ export class AuthentikServiceUtiles {
     this.userRepo = AppDataSource.getRepository(User);
   }
 
-  async provisionUser(phone: string, userId: string, deviceId: string): Promise<ProvisionResult> {
+  async provisionUser(phone: string, userId: string): Promise<ProvisionResult> {
     try {
       const strippedPhone = phone.replace(/^\+/, '');
       const result = await this.getClient().loginUserByPhone(
@@ -30,51 +28,57 @@ export class AuthentikServiceUtiles {
         console.warn(
           `[AuthentikService] provisionUser failed for userId=${userId}: ${result.error}`,
         );
-        return { authentikSub: '', appPasswordIdentifier: '', appPasswordKey: '' };
+        return { authentikSub: '' };
       }
 
       const pk = String(result.user.pk);
       await this.userRepo.update(userId, { authentikUserId: pk });
 
-      const appPassword = await this.getClient().createAppPassword(pk, deviceId);
-      if (!appPassword.success || !appPassword.identifier || !appPassword.key) {
-        console.warn(
-          `[AuthentikService] createAppPassword failed for userId=${userId}: ${appPassword.success ? 'missing fields' : appPassword.error}`,
-        );
-        return { authentikSub: pk, appPasswordIdentifier: '', appPasswordKey: '' };
-      }
-
-      return {
-        authentikSub: pk,
-        appPasswordIdentifier: appPassword.identifier,
-        appPasswordKey: appPassword.key,
-      };
+      return { authentikSub: pk };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       console.warn(`[AuthentikService] provisionUser threw for userId=${userId}: ${message}`);
-      return { authentikSub: '', appPasswordIdentifier: '', appPasswordKey: '' };
+      return { authentikSub: '' };
     }
   }
 
-  async getOrCreateAppPassword(
+  async getTokensForUser(
     authentikPk: string,
-    deviceId: string,
-  ): Promise<{ identifier: string; key: string }> {
-    const identifier = `tg-${authentikPk}-${deviceId}`;
-    const existing = await this.getClient().getAppPasswordKey(identifier);
-    if (existing.success && existing.key) {
-      return { identifier, key: existing.key };
-    }
-    const created = await this.getClient().createAppPassword(authentikPk, deviceId);
-    if (!created.success || !created.key || !created.identifier) {
-      throw new Error('Failed to create app password');
-    }
-    return { identifier: created.identifier, key: created.key };
+    phone: string,
+  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    return this.withUserLock(authentikPk, async () => {
+      const username = phone.replace(/^\+/, '');
+      const freshPassword = crypto.randomBytes(24).toString('base64url');
+      await this.getClient().setUserPassword(authentikPk, freshPassword);
+      const state = Buffer.from(
+        JSON.stringify({ deviceId: phone, nonce: crypto.randomUUID() }),
+      ).toString('base64url');
+      const { code, codeVerifier } = await this.getClient().getAuthCodeViaRecovery(authentikPk, state, username, freshPassword);
+      return await this.getClient().exchangeAuthCode(code, codeVerifier);
+    });
   }
 
-  async mintToken(phone: string, appPasswordKey: string) {
-    const username = phone.replace(/^\+/, '');
-    return await this.getClient().mintToken(username, appPasswordKey);
+  // Prevents concurrent logins for the same user from overwriting each other's
+  // temporary password mid-flow. Falls through silently if Redis is unavailable.
+  private async withUserLock<T>(authentikPk: string, fn: () => Promise<T>): Promise<T> {
+    const key = `lock:authentik:${authentikPk}`;
+    const token = crypto.randomUUID();
+    let acquired = false;
+    try {
+      acquired = (await getRedisClient().set(key, token, 'PX', 30000, 'NX')) === 'OK';
+    } catch {
+      // Redis unavailable — proceed without lock
+    }
+    try {
+      return await fn();
+    } finally {
+      if (acquired) {
+        try {
+          const current = await getRedisClient().get(key);
+          if (current === token) await getRedisClient().del(key);
+        } catch { /* ignore */ }
+      }
+    }
   }
 
   async setProfileVerified(authentikPk: string): Promise<void> {
@@ -85,19 +89,60 @@ export class AuthentikServiceUtiles {
     await this.getClient().addUserToGroup(authentikPk, groupName);
   }
 
-  async deleteAppPassword(identifier: string): Promise<void> {
-    await this.getClient().deleteAppPassword(identifier);
+  buildAuthUrl(deviceId: string): string {
+    const state = Buffer.from(JSON.stringify({ deviceId, nonce: crypto.randomUUID() })).toString(
+      'base64url',
+    );
+    return this.getClient().buildAuthUrl(state);
   }
 
-  async refreshAccessToken(
-    identifier: string,
-    phone: string,
-  ): Promise<{ accessToken: string; expiresIn: number }> {
-    const result = await this.getClient().getAppPasswordKey(identifier);
-    if (!result.success || !result.key) {
-      throw new Error(`Failed to retrieve app password key for identifier: ${identifier}`);
+  async exchangeCode(
+    code: string,
+    codeVerifier?: string,
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    preferredUsername: string;
+    authentikPk: string;
+  }> {
+    const tokens = await this.getClient().exchangeAuthCode(code, codeVerifier);
+    const userInfo = await this.getClient().getUserInfo(tokens.accessToken);
+    if (!userInfo.success) {
+      throw new Error('Failed to get user info from Authentik after code exchange');
     }
-    return await this.mintToken(phone, result.key);
+    const preferredUsername: string = userInfo.user.preferred_username || '';
+    const found = await this.getClient().findUserByUsername(preferredUsername);
+    if (!found.success || !found.user) {
+      throw new Error(`Authentik user not found for username: ${preferredUsername}`);
+    }
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresIn: tokens.expiresIn,
+      preferredUsername,
+      authentikPk: String(found.user.pk),
+    };
+  }
+
+  async refreshOAuthToken(
+    refreshToken: string,
+  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    return await this.getClient().refreshOAuthToken(refreshToken);
+  }
+
+  async revokeAccessToken(accessToken: string): Promise<void> {
+    const result = await this.getClient().revokeToken(accessToken, 'access_token');
+    if (!result.success) {
+      console.warn('[AuthentikService] revokeAccessToken failed:', result.error);
+    }
+  }
+
+  async revokeRefreshToken(refreshToken: string): Promise<void> {
+    const result = await this.getClient().revokeToken(refreshToken, 'refresh_token');
+    if (!result.success) {
+      console.warn('[AuthentikService] revokeRefreshToken failed:', result.error);
+    }
   }
 
   private getClient(): AuthentikClient {

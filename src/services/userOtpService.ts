@@ -128,67 +128,32 @@ export class UserOtpService {
 
     const key = `otp:${requestId}`;
 
+    if ((await redis.type(key)) !== 'string') {
+      return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
+    }
+
+    const peeked = await redis.get(key);
+    if (!peeked) {
+      return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
+    }
+    const peekedData = JSON.parse(peeked) as OtpRedisData;
+
     let data: OtpRedisData;
 
-    if (
-      // SMS path: atomically consume before validating — prevents replay race
-      (await redis.type(key)) === 'string'
-    ) {
-      // Peek channel without consuming so Telegram path can call the gateway first
-      const peeked = await redis.get(key);
-      if (!peeked)
-        return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
-      const peekedData = JSON.parse(peeked) as OtpRedisData;
-
-      if (peekedData.channel === Channel.OTP_SMS) {
-        // Atomically consume so no second request can reuse the same key
-        const consumed = await redis.getdel(key);
-        if (!consumed)
-          return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
-        data = JSON.parse(consumed) as OtpRedisData;
-        if (!data.smsCode || data.smsCode !== code) {
-          return { status: 'failure', verified: false, error: 'Invalid verification code' };
-        }
-      } else {
-        // Telegram path
-        if (peekedData.smsCode) {
-          // Test mode: validate against the locally stored code, no gateway call
-          if (peekedData.smsCode !== code) {
-            return { status: 'failure', verified: false, error: 'Invalid verification code' };
-          }
-          await redis.del(key);
-        } else {
-          // Production: verify via Telegram gateway
-          const status = await this.getGatewayClient().checkVerificationStatus(requestId, code);
-          if (!status.success) {
-            throw new AuthError(
-              'TELEGRAM_GATEWAY_ERROR',
-              502,
-              status.error || 'Failed to verify code',
-            );
-          }
-          const verificationStatus = status.result.verification_status?.status;
-          if (verificationStatus !== 'code_valid') {
-            return {
-              status: 'failure',
-              verified: false,
-              error: VERIFICATION_ERROR_MESSAGES[verificationStatus || ''] || 'Verification failed',
-            };
-          }
-          await redis.del(key);
-        }
-        data = peekedData;
-      }
+    if (peekedData.channel === Channel.OTP_SMS) {
+      const result = await this.verifySmsCode(redis, key, code);
+      if (!result.ok) return { status: 'failure', verified: false, error: result.error };
+      data = result.data!;
     } else {
-      return { status: 'failure', verified: false, error: 'OTP request not found or expired' };
+      const result = await this.verifyTelegramCode(redis, key, peekedData, code, requestId);
+      if (!result.ok) return { status: 'failure', verified: false, error: result.error };
+      data = peekedData;
     }
 
     await redis.del(`otp_active:${data.phone}`);
 
-    // Generate a new token for the profile-setup window (30 min TTL)
     const otpToken = crypto.randomUUID();
     const otpTokenExp = new Date(Date.now() + OTP_TOKEN_TTL_MS);
-
     const record = this.repo.create({
       userId: data.userId,
       channel: data.channel,
@@ -205,6 +170,48 @@ export class UserOtpService {
       channel: data.channel,
       phone: data.phone,
     };
+  }
+
+  private async verifySmsCode(
+    redis: ReturnType<typeof getRedisClient>,
+    key: string,
+    code: string,
+  ): Promise<{ ok: boolean; data?: OtpRedisData; error?: string }> {
+    // Atomically consume so no second request can replay the same key
+    const consumed = await redis.getdel(key);
+    if (!consumed) return { ok: false, error: 'OTP request not found or expired' };
+    const data = JSON.parse(consumed) as OtpRedisData;
+    if (!data.smsCode || data.smsCode !== code) return { ok: false, error: 'Invalid verification code' };
+    return { ok: true, data };
+  }
+
+  private async verifyTelegramCode(
+    redis: ReturnType<typeof getRedisClient>,
+    key: string,
+    peekedData: OtpRedisData,
+    code: string,
+    requestId: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (peekedData.smsCode) {
+      // Test mode: validate against locally stored code, no gateway call
+      if (peekedData.smsCode !== code) return { ok: false, error: 'Invalid verification code' };
+      await redis.del(key);
+      return { ok: true };
+    }
+    // Production: verify via Telegram gateway
+    const status = await this.getGatewayClient().checkVerificationStatus(requestId, code);
+    if (!status.success) {
+      throw new AuthError('TELEGRAM_GATEWAY_ERROR', 502, status.error || 'Failed to verify code');
+    }
+    const verificationStatus = status.result.verification_status?.status;
+    if (verificationStatus !== 'code_valid') {
+      return {
+        ok: false,
+        error: VERIFICATION_ERROR_MESSAGES[verificationStatus || ''] || 'Verification failed',
+      };
+    }
+    await redis.del(key);
+    return { ok: true };
   }
 
   async linkToUser(otpToken: string, userId: string): Promise<void> {

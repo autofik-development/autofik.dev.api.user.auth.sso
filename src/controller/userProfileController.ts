@@ -21,6 +21,25 @@ export class UserProfileController {
     this.updateProfileJson = this.updateProfileJson.bind(this);
   }
 
+  private formatProfile(profile: Record<string, any> | null) {
+    if (!profile) return null;
+    const OFFSET_MS = 7 * 60 * 60 * 1000;
+    const fmt = (d: Date | string | null | undefined, dateOnly = false) => {
+      if (!d) return null;
+      const date = d instanceof Date ? d : new Date(d);
+      if (isNaN(date.getTime())) return null;
+      const local = new Date(date.getTime() + OFFSET_MS);
+      if (dateOnly) return local.toISOString().slice(0, 10);
+      return local.toISOString().replace('T', ' ').slice(0, 19);
+    };
+    return {
+      ...profile,
+      dob: fmt(profile.dob, true),
+      createdAt: fmt(profile.createdAt),
+      updatedAt: fmt(profile.updatedAt),
+    };
+  }
+
   private handleError(res: Response, err: unknown) {
     if (err instanceof AuthError) {
       return ApiResponse.failure(res, err.message, err.code, err.statusCode);
@@ -61,7 +80,7 @@ export class UserProfileController {
           user: {
             id: user.id,
             phoneNumber: user.phoneNumber,
-            profile,
+            profile: this.formatProfile(profile),
           },
         },
         'Profile retrieved successfully',
@@ -127,11 +146,25 @@ export class UserProfileController {
       const user = await this.userService.findById(auth.sub);
 
       if (user?.authentikUserId) {
-        await this.authentikService.setProfileVerified(user.authentikUserId);
+        try {
+          await this.authentikService.setProfileVerified(user.authentikUserId);
+        } catch (err) {
+          console.error(
+            '[updateProfile] setProfileVerified failed:',
+            err instanceof Error ? err.message : err,
+          );
+        }
         const groupName = user.role || 'user';
         await this.authentikService
           .assignRoleGroup(user.authentikUserId, groupName)
-          .catch(() => {});
+          .catch((err) => {
+            console.warn(
+              '[updateProfile] assignRoleGroup failed for group',
+              groupName,
+              ':',
+              err instanceof Error ? err.message : err,
+            );
+          });
       }
 
       const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
@@ -142,14 +175,12 @@ export class UserProfileController {
       let accessToken: string | undefined;
       let accessTokenExpiresAt: Date | undefined;
       const session = await this.sessionService.findById(auth.sessionId);
-      if (session?.refreshToken && user?.phoneNumber) {
+      if (session?.refreshToken) {
         try {
-          const minted = await this.authentikService.refreshAccessToken(
-            session.refreshToken,
-            user.phoneNumber,
-          );
+          const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+          await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
         } catch {}
       }
 
@@ -159,7 +190,7 @@ export class UserProfileController {
           user: {
             id: user?.id,
             phoneNumber: user?.phoneNumber,
-            profile,
+            profile: this.formatProfile(profile),
           },
           ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
           refreshToken: auth.sessionId,
@@ -185,7 +216,7 @@ export class UserProfileController {
         );
       }
 
-      const { username, gender, dob, role, profileImage } = req.body || {};
+      const { username, gender, dob, profileImage } = req.body || {};
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       const genderValue =
@@ -227,11 +258,25 @@ export class UserProfileController {
       const user = await this.userService.findById(auth.sub);
 
       if (user?.authentikUserId) {
-        await this.authentikService.setProfileVerified(user.authentikUserId);
-        const groupName = role || user.role || 'user';
+        try {
+          await this.authentikService.setProfileVerified(user.authentikUserId);
+        } catch (err) {
+          console.error(
+            '[updateProfile] setProfileVerified failed:',
+            err instanceof Error ? err.message : err,
+          );
+        }
+        const groupName = user.role || 'user';
         await this.authentikService
           .assignRoleGroup(user.authentikUserId, groupName)
-          .catch(() => {});
+          .catch((err) => {
+            console.warn(
+              '[updateProfile] assignRoleGroup failed for group',
+              groupName,
+              ':',
+              err instanceof Error ? err.message : err,
+            );
+          });
       }
 
       const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
@@ -242,14 +287,12 @@ export class UserProfileController {
       let accessToken: string | undefined;
       let accessTokenExpiresAt: Date | undefined;
       const session = await this.sessionService.findById(auth.sessionId);
-      if (session?.refreshToken && user?.phoneNumber) {
+      if (session?.refreshToken) {
         try {
-          const minted = await this.authentikService.refreshAccessToken(
-            session.refreshToken,
-            user.phoneNumber,
-          );
+          const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
           accessToken = minted.accessToken;
           accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
+          await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
         } catch {}
       }
 
@@ -259,7 +302,7 @@ export class UserProfileController {
           user: {
             id: user?.id,
             phoneNumber: user?.phoneNumber,
-            profile,
+            profile: this.formatProfile(profile),
           },
           ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
           refreshToken: auth.sessionId,

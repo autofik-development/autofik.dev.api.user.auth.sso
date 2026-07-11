@@ -156,12 +156,8 @@ export class UserVehicleController {
           401,
         );
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
-      return ApiResponse.success(
-        res,
-        { deleted: true },
-        'Vehicle deleted successfully',
-        'VEHICLE_DELETE_SUCCESS',
-      );
+      res.status(204).end();
+      return;
     } catch (err) {
       return this.handleError(res, err);
     }
