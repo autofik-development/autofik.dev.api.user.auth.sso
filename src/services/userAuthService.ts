@@ -4,7 +4,7 @@ import { AuthError, AuthentikServiceUtiles, SessionServiceUtiles } from '../util
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
-import { AuthProvider, Channel, LoginType, UserGender, UserStatus } from '../enum';
+import { AuthProvider, Channel, LoginType, UserGender, UserRole, UserStatus } from '../enum';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
@@ -33,6 +33,7 @@ export interface VerifyOtpResult {
   user: {
     id: string;
     phoneNumber?: string;
+    role: UserRole;
     profile?: {
       username?: string;
       profileImage?: string;
@@ -304,6 +305,7 @@ export class UserAuthService {
       user: {
         id: user.id,
         phoneNumber: user.phoneNumber,
+        role: user.role,
         profile: user.profile
           ? {
               username: user.profile.username,
@@ -394,6 +396,7 @@ export class UserAuthService {
       user: {
         id: user.id,
         phoneNumber: user.phoneNumber,
+        role: user.role,
         profile: user.profile
           ? {
               username: user.profile.username,
