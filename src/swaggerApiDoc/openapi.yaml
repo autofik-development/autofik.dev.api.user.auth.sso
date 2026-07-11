@@ -1121,37 +1121,37 @@ paths:
           description: Vehicle not found or access denied
 
   # ========== Session ==========
-  /api/user/token/refresh:
-    post:
-      tags: [Session]
-      summary: Refresh access token
-      description: >
-        Obtains a new 30-minute `accessToken` for the authenticated session.
-        Send the `refreshToken` (session UUID) as the `Authorization: Bearer`
-        header. Call this endpoint when the current `accessToken` has expired
-        or is about to expire.
-      operationId: refreshSession
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: New access token issued
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RefreshTokenEnvelope'
-              example:
-                status: success
-                message: "Session refreshed successfully"
-                code: TOKEN_REFRESH_SUCCESS
-                data:
-                  status: success
-                  state: refresh
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing, invalid, or expired session token
+  # /api/user/token/refresh:            # endpoint disabled — clients use refreshToken UUID directly
+  #   post:
+  #     tags: [Session]
+  #     summary: Refresh access token
+  #     description: >
+  #       Obtains a new 30-minute `accessToken` for the authenticated session.
+  #       Send the `refreshToken` (session UUID) as the `Authorization: Bearer`
+  #       header. Call this endpoint when the current `accessToken` has expired
+  #       or is about to expire.
+  #     operationId: refreshSession
+  #     security:
+  #       - bearerAuth: []
+  #     responses:
+  #       '200':
+  #         description: New access token issued
+  #         content:
+  #           application/json:
+  #             schema:
+  #               $ref: '#/components/schemas/RefreshTokenEnvelope'
+  #             example:
+  #               status: success
+  #               message: "Session refreshed successfully"
+  #               code: TOKEN_REFRESH_SUCCESS
+  #               data:
+  #                 status: success
+  #                 state: refresh
+  #                 accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  #                 accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+  #       '401':
+  #         $ref: '#/components/responses/Unauthorized'
+  #         description: Missing, invalid, or expired session token
 
   /api/user/logout:
     post:
