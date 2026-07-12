@@ -185,6 +185,29 @@ describe('requireAuth', () => {
       });
     });
 
+    it('old accessToken still works after /token/refresh — JWTs cannot be revoked mid-lifetime', async () => {
+      // After refresh the session row is still SUCCESS (only the stored OAuth2 refresh
+      // token rotates internally). The old Authentik JWT keeps passing JWKS verification
+      // until its exp claim lapses (~30 min). This is expected behaviour.
+      hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+      hoisted.mockUserRepoFindOne.mockResolvedValue({
+        id: 'user-1',
+        phoneNumber: '+15551234567',
+        role: 'user',
+      });
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: 'session-1',
+        deviceId: 'device-1',
+        status: 'success', // session still active after refresh
+      });
+
+      const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuth(req, res, next);
+
+      // Old JWT still accepted — session is active and signature is valid
+      expect(next).toHaveBeenCalledTimes(1);
+    });
+
     it('returns 401 when JWT is valid but no active session exists — e.g. after logout', async () => {
       hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
       hoisted.mockUserRepoFindOne.mockResolvedValue({

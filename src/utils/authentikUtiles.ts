@@ -89,10 +89,8 @@ export class AuthentikServiceUtiles {
     await this.getClient().addUserToGroup(authentikPk, groupName);
   }
 
-  buildAuthUrl(deviceId: string): string {
-    const state = Buffer.from(JSON.stringify({ deviceId, nonce: crypto.randomUUID() })).toString(
-      'base64url',
-    );
+  buildAuthUrl(deviceId: string, nonce: string): string {
+    const state = Buffer.from(JSON.stringify({ deviceId, nonce })).toString('base64url');
     return this.getClient().buildAuthUrl(state);
   }
 

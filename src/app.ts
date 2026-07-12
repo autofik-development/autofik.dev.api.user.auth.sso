@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import express, { Express } from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { userRouter, webhookRouter } from './routers';
 import { AppDataSource, getRedisClient } from './config';
@@ -79,6 +80,7 @@ async function startServer() {
       .map((s) => s.trim())
       .filter(Boolean);
     app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
+    app.use(cookieParser());
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
 
