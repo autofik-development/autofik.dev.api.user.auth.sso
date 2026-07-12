@@ -29,6 +29,19 @@ export class UserVehicleController {
     );
   }
 
+  private formatVehicle(vehicle: Record<string, any> | null) {
+    if (!vehicle) return null;
+    const OFFSET_MS = 7 * 60 * 60 * 1000;
+    const fmt = (d: Date | string | null | undefined) => {
+      if (!d) return null;
+      const date = d instanceof Date ? d : new Date(d);
+      if (isNaN(date.getTime())) return null;
+      return new Date(date.getTime() + OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19);
+    };
+    const { userId: _userId, ...rest } = vehicle;
+    return { ...rest, createdAt: fmt(rest.createdAt), updatedAt: fmt(rest.updatedAt) };
+  }
+
   private parseFuelType(value: unknown): FuelType | undefined {
     if (typeof value === 'string' && Object.values(FuelType).includes(value as FuelType)) {
       return value as FuelType;
@@ -49,7 +62,7 @@ export class UserVehicleController {
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
       return ApiResponse.success(
         res,
-        { vehicles },
+        { vehicles: vehicles.map((v) => this.formatVehicle(v)) },
         'Vehicles retrieved successfully',
         'VEHICLE_LIST_SUCCESS',
       );
@@ -71,7 +84,7 @@ export class UserVehicleController {
       const vehicle = await this.vehicleService.getVehicle(String(req.params.id), auth.sub);
       return ApiResponse.success(
         res,
-        { vehicle },
+        { vehicle: this.formatVehicle(vehicle) },
         'Vehicle retrieved successfully',
         'VEHICLE_GET_SUCCESS',
       );
@@ -107,7 +120,7 @@ export class UserVehicleController {
 
       return ApiResponse.success(
         res,
-        { vehicle },
+        { vehicle: this.formatVehicle(vehicle) },
         'Vehicle created successfully',
         'VEHICLE_CREATE_SUCCESS',
         201,
@@ -136,7 +149,7 @@ export class UserVehicleController {
       });
       return ApiResponse.success(
         res,
-        { vehicle },
+        { vehicle: this.formatVehicle(vehicle) },
         'Vehicle updated successfully',
         'VEHICLE_UPDATE_SUCCESS',
       );

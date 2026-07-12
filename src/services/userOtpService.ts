@@ -8,10 +8,9 @@ import { Channel } from '../enum';
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
 
 export interface OtpRequestResult {
-  status: 'success' | 'failure';
   requestId: string;
-  expiresAt: Date;
-  expiredCodeIn: string;
+  expiresAt: string;
+  expiredCodeIn: number;
   channel: 'telegram' | 'sms';
 }
 
@@ -60,7 +59,6 @@ export class UserOtpService {
       await this.invalidateActiveOtp(phone);
       const requestId = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + ttl * 1000);
-      const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
       const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM, smsCode: '12345' };
       const redis = getRedisClient();
       await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
@@ -68,10 +66,9 @@ export class UserOtpService {
       console.log(`[OtpService] TEST MODE — requestId: ${requestId}, code: 12345`);
 
       return {
-        status: 'success',
         requestId,
-        expiresAt: expiresAt,
-        expiredCodeIn: expiredCodeIn,
+        expiresAt: this.formatExpiresAt(expiresAt),
+        expiredCodeIn: ttl,
         channel: 'telegram',
       };
     }
@@ -264,17 +261,15 @@ export class UserOtpService {
 
     const requestId = sent.result.request_id;
     const expiresAt = new Date(Date.now() + ttl * 1000);
-    const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM };
     const redis = getRedisClient();
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
     return {
-      status: 'success',
       requestId,
-      expiresAt,
-      expiredCodeIn: expiredCodeIn,
+      expiresAt: this.formatExpiresAt(expiresAt),
+      expiredCodeIn: ttl,
       channel: 'telegram',
     };
   }
@@ -308,8 +303,12 @@ export class UserOtpService {
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    const expiredCodeIn = `${Math.ceil(ttl / 60)} min`;
-    return { status: 'success', requestId, expiresAt, expiredCodeIn, channel: 'sms' };
+    return { requestId, expiresAt: this.formatExpiresAt(expiresAt), expiredCodeIn: ttl, channel: 'sms' };
+  }
+
+  private formatExpiresAt(date: Date): string {
+    const OFFSET_MS = 7 * 60 * 60 * 1000;
+    return new Date(date.getTime() + OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19);
   }
 
   private generateCode(): string {

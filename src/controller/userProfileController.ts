@@ -32,11 +32,12 @@ export class UserProfileController {
       if (dateOnly) return local.toISOString().slice(0, 10);
       return local.toISOString().replace('T', ' ').slice(0, 19);
     };
+    const { id: _id, userId: _userId, ...rest } = profile;
     return {
-      ...profile,
-      dob: fmt(profile.dob, true),
-      createdAt: fmt(profile.createdAt),
-      updatedAt: fmt(profile.updatedAt),
+      ...rest,
+      dob: fmt(rest.dob, true),
+      createdAt: fmt(rest.createdAt),
+      updatedAt: fmt(rest.updatedAt),
     };
   }
 
@@ -172,14 +173,10 @@ export class UserProfileController {
       await this.otpService.clearSetupToken(auth.sub);
       await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-      let accessToken: string | undefined;
-      let accessTokenExpiresAt: Date | undefined;
       const session = await this.sessionService.findById(auth.sessionId);
       if (session?.refreshToken) {
         try {
           const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-          accessToken = minted.accessToken;
-          accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
           await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
         } catch {}
       }
@@ -192,8 +189,6 @@ export class UserProfileController {
             phoneNumber: user?.phoneNumber,
             profile: this.formatProfile(profile),
           },
-          ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
-          refreshToken: auth.sessionId,
         },
         'Profile updated successfully',
         'PROFILE_UPDATE_SUCCESS',
@@ -284,14 +279,10 @@ export class UserProfileController {
       await this.otpService.clearSetupToken(auth.sub);
       await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-      let accessToken: string | undefined;
-      let accessTokenExpiresAt: Date | undefined;
       const session = await this.sessionService.findById(auth.sessionId);
       if (session?.refreshToken) {
         try {
           const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-          accessToken = minted.accessToken;
-          accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000);
           await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
         } catch {}
       }
@@ -304,8 +295,6 @@ export class UserProfileController {
             phoneNumber: user?.phoneNumber,
             profile: this.formatProfile(profile),
           },
-          ...(accessToken ? { accessToken, accessTokenExpiresAt } : {}),
-          refreshToken: auth.sessionId,
         },
         'Profile updated successfully',
         'PROFILE_UPDATE_SUCCESS',
