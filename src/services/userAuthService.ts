@@ -28,7 +28,6 @@ export interface VerifySmsOtpParams {
 }
 
 export interface VerifyOtpResult {
-  status: 'success' | 'failure';
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
   user: {
@@ -170,7 +169,6 @@ export class UserAuthService {
   }
 
   async refreshSession(sessionId: string): Promise<{
-    status: 'success';
     state: 'refresh';
     accessToken: string;
     accessTokenExpiresAt: string;
@@ -202,7 +200,6 @@ export class UserAuthService {
       .replace(/\.\d{3}Z$/, ' UTC');
 
     return {
-      status: 'success',
       state: 'refresh',
       accessToken: minted.accessToken,
       accessTokenExpiresAt,
@@ -323,7 +320,6 @@ export class UserAuthService {
     await this.userService.updateLastLogin(user.id);
 
     return {
-      status: 'success',
       state: loginState,
       isNewUser,
       user: {
@@ -414,7 +410,6 @@ export class UserAuthService {
     await this.userService.updateLastLogin(user.id);
 
     return {
-      status: 'success',
       state,
       isNewUser,
       user: {
