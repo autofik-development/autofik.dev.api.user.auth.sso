@@ -73,6 +73,8 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
       state: 'refresh',
       accessToken: 'new-jwt',
       accessTokenExpiresAt: '2026-07-11 07:00:00 UTC',
+      refreshToken: 'owner-session-id',
+      refreshTokenExpiresAt: '2026-08-11 07:00:00 UTC',
     });
 
     const controller = new UserLoginController();

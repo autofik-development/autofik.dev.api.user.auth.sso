@@ -5,6 +5,7 @@ import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
 import { AuthProvider, Channel, LoginType, UserGender, UserRole, UserStatus } from '../enum';
+import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 
@@ -173,6 +174,8 @@ export class UserAuthService {
     state: 'refresh';
     accessToken: string;
     accessTokenExpiresAt: string;
+    refreshToken: string;
+    refreshTokenExpiresAt: string;
   }> {
     const record = await this.sessionService.findById(sessionId);
     if (!record || !record.user || !record.refreshToken) {
@@ -192,11 +195,19 @@ export class UserAuthService {
       .toISOString()
       .replace('T', ' ')
       .replace(/\.\d{3}Z$/, ' UTC');
+
+    const refreshTokenExpiresAt = (record.expiresAt ?? new Date())
+      .toISOString()
+      .replace('T', ' ')
+      .replace(/\.\d{3}Z$/, ' UTC');
+
     return {
       status: 'success',
       state: 'refresh',
       accessToken: minted.accessToken,
       accessTokenExpiresAt,
+      refreshToken: sessionId,
+      refreshTokenExpiresAt,
     };
   }
 
@@ -214,20 +225,33 @@ export class UserAuthService {
     await this.sessionService.revoke(sessionId);
   }
 
-  buildOAuthUrl(deviceId?: string): string {
-    return this.authentikService.buildAuthUrl(deviceId || crypto.randomUUID());
+  async buildOAuthUrl(deviceId: string, cookieToken: string): Promise<string> {
+    const nonce = crypto.randomUUID();
+    await getRedisClient().set(`oauth:nonce:${cookieToken}`, nonce, 'EX', 300);
+    return this.authentikService.buildAuthUrl(deviceId, nonce);
   }
 
   async handleOAuthCallback(
     code: string,
     state: string,
-    params: { ipAddress?: string; userAgent?: string },
+    params: { ipAddress?: string; userAgent?: string; cookieToken?: string },
   ): Promise<VerifyOtpResult> {
     let clientDeviceId: string;
     try {
       const decoded = JSON.parse(Buffer.from(state, 'base64url').toString());
+
+      if (!params.cookieToken) {
+        throw new AuthError('INVALID_STATE', 400, 'OAuth session cookie missing');
+      }
+      const storedNonce = await getRedisClient().get(`oauth:nonce:${params.cookieToken}`);
+      if (!storedNonce || decoded.nonce !== storedNonce) {
+        throw new AuthError('INVALID_STATE', 400, 'OAuth state mismatch');
+      }
+      await getRedisClient().del(`oauth:nonce:${params.cookieToken}`);
+
       clientDeviceId = decoded.deviceId || crypto.randomUUID();
-    } catch {
+    } catch (err) {
+      if (err instanceof AuthError) throw err;
       clientDeviceId = crypto.randomUUID();
     }
 

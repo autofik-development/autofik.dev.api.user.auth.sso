@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { UserAuthService, VerifyOtpParams, VerifyOtpResult } from '../services';
 import { AuthError, ErrorCodeUtiles, ApiResponse, UUID_RE } from '../utils';
@@ -158,9 +159,23 @@ export class UserLoginController {
   }
 
   async authStart(req: Request, res: Response) {
-    const { deviceId } = req.query;
-    const authUrl = this.authService.buildOAuthUrl(deviceId as string | undefined);
-    return ApiResponse.success(res, { authUrl }, 'Authorization URL generated', 'OAUTH_START');
+    try {
+      const { deviceId } = req.query;
+      const cookieToken = crypto.randomUUID();
+      const authUrl = await this.authService.buildOAuthUrl(
+        (deviceId as string) || crypto.randomUUID(),
+        cookieToken,
+      );
+      res.cookie('oauth_session', cookieToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 5 * 60 * 1000,
+      });
+      return ApiResponse.success(res, { authUrl }, 'Authorization URL generated', 'OAUTH_START');
+    } catch (err) {
+      return this.handleError(res, err);
+    }
   }
 
   async authCallback(req: Request, res: Response) {
@@ -172,10 +187,13 @@ export class UserLoginController {
       if (!code || !state) {
         return ApiResponse.failure(res, 'Missing code or state', 'VALIDATION_ERROR', 400);
       }
+      const cookieToken = req.cookies?.oauth_session as string | undefined;
+      res.clearCookie('oauth_session');
       const { ipAddress, userAgent } = this.getClientInfo(req);
       const result = await this.authService.handleOAuthCallback(String(code), String(state), {
         ipAddress,
         userAgent,
+        cookieToken,
       });
       return ApiResponse.success(res, result, 'OAuth login successful', 'OAUTH_LOGIN_SUCCESS');
     } catch (err) {

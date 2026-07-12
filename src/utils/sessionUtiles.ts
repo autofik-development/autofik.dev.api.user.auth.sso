@@ -32,14 +32,12 @@ export class SessionServiceUtiles {
     authentikToken: string,
     opts?: { profileVerify?: boolean; expiresIn?: number },
   ): Promise<IssuedTokens> {
-    let record = await this.repo.findOne({ where: { userId: user.id, deviceId } });
-    if (!record) {
-      record = this.repo.create({ userId: user.id, deviceId });
-    }
+    await this.repo.delete({ userId: user.id, deviceId });
 
+    const record = this.repo.create({ userId: user.id, deviceId });
     record.refreshToken = oauthRefreshToken;
     record.otpVerify = true;
-    record.profileVerify = opts?.profileVerify ?? record.profileVerify ?? false;
+    record.profileVerify = opts?.profileVerify ?? false;
     record.status = TokenStatus.SUCCESS;
     record.expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
@@ -71,6 +69,12 @@ export class SessionServiceUtiles {
 
   async updateRefreshToken(sessionId: string, newRefreshToken: string): Promise<void> {
     await this.repo.update(sessionId, { refreshToken: newRefreshToken });
+  }
+
+  async extendExpiry(sessionId: string): Promise<Date> {
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    await this.repo.update(sessionId, { expiresAt });
+    return expiresAt;
   }
 
   async revoke(sessionId: string): Promise<void> {

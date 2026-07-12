@@ -6,6 +6,7 @@ const hoisted = vi.hoisted(() => ({
     save: vi.fn(async (x: Record<string, unknown>) => ({ id: x.id ?? 'session-id', ...x })),
     findOne: vi.fn(async (..._args: unknown[]): Promise<any> => null),
     update: vi.fn(),
+    delete: vi.fn(async () => {}),
   },
 }));
 
@@ -52,19 +53,12 @@ describe('SessionServiceUtiles', () => {
       expect(tokens.sessionId).toBe('session-id');
     });
 
-    it('reuses an existing session record for the same user/device', async () => {
-      hoisted.mockRepo.findOne.mockResolvedValue({
-        id: 'existing-session',
-        userId: 'user-1',
-        deviceId: 'device-1',
-        status: TokenStatus.UNAUTH,
-      });
-
+    it('deletes any existing session for the same user/device and always creates a fresh record', async () => {
       const service = new SessionServiceUtiles();
-      const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'tg-pk-device-1');
+      await service.issueTokens(baseUser, 'device-1', 'tok', 'tg-pk-device-1');
 
-      expect(hoisted.mockRepo.create).not.toHaveBeenCalled();
-      expect(tokens.sessionId).toBe('existing-session');
+      expect(hoisted.mockRepo.delete).toHaveBeenCalledWith({ userId: 'user-1', deviceId: 'device-1' });
+      expect(hoisted.mockRepo.create).toHaveBeenCalled();
     });
 
     it('sets profileVerify when opt is true', async () => {

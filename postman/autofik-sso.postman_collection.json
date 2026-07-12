@@ -483,11 +483,18 @@
                   "const d = pm.response.json().data;",
                   "pm.test('Has new accessToken', () => pm.expect(d).to.have.property('accessToken'));",
                   "pm.test('state is refresh', () => pm.expect(d.state).to.eql('refresh'));",
+                  "pm.test('Has refreshToken', () => pm.expect(d).to.have.property('refreshToken'));",
+                  "pm.test('Has refreshTokenExpiresAt', () => pm.expect(d).to.have.property('refreshTokenExpiresAt'));",
                   "pm.test('accessTokenExpiresAt is human-readable UTC', () => {",
                   "  pm.expect(d.accessTokenExpiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC$/);",
                   "});",
+                  "pm.test('refreshTokenExpiresAt is human-readable UTC', () => {",
+                  "  pm.expect(d.refreshTokenExpiresAt).to.match(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} UTC$/);",
+                  "});",
                   "pm.collectionVariables.set('accessToken', d.accessToken);",
-                  "console.log('accessToken refreshed. Expires:', d.accessTokenExpiresAt);"
+                  "pm.collectionVariables.set('refreshToken', d.refreshToken);",
+                  "console.log('accessToken refreshed. Expires:', d.accessTokenExpiresAt);",
+                  "console.log('refreshToken:', d.refreshToken, '| Expires:', d.refreshTokenExpiresAt);"
                 ],
                 "type": "text/javascript"
               }

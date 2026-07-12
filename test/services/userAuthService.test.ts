@@ -445,6 +445,7 @@ describe('UserAuthService', () => {
       hoisted.mockFindSessionById.mockResolvedValue({
         id: 'session-1',
         refreshToken: 'stored-oauth-refresh',
+        expiresAt: new Date('2026-08-11T06:00:00.000Z'),
         user: { id: 'user-1' },
       });
       hoisted.mockRefreshOAuthToken.mockResolvedValue({
@@ -461,6 +462,8 @@ describe('UserAuthService', () => {
       expect(result.state).toBe('refresh');
       expect(result.accessToken).toBe('refreshed-jwt');
       expect(result.accessTokenExpiresAt).toMatch(/ UTC$/);
+      expect(result.refreshToken).toBe('session-1');
+      expect(result.refreshTokenExpiresAt).toMatch(/ UTC$/);
     });
 
     it('throws AUTHENTIK_ERROR when the refresh call fails', async () => {
