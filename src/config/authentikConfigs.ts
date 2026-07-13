@@ -91,6 +91,7 @@ export class AuthentikClient {
             email,
             name,
             is_active: true,
+            type: 'external',
           },
           { headers: this.getAuthHeader() },
         );
@@ -162,6 +163,7 @@ export class AuthentikClient {
             email,
             name,
             is_active: true,
+            type: 'external',
           },
           { headers: this.getAuthHeader() },
         );
