@@ -112,11 +112,11 @@ export class UserProfileController {
           ? (gender as UserGender)
           : undefined;
 
-      let uploadedImageUrl: string | undefined;
+      let profileImage: string | undefined;
 
       if (uploadedFile) {
         try {
-          uploadedImageUrl = await this.userService.uploadProfileImage(
+          profileImage = await this.userService.uploadProfileImage(
             auth.sub,
             uploadedFile.buffer,
             uploadedFile.mimetype,
@@ -135,7 +135,7 @@ export class UserProfileController {
 
       const profile = await this.userService.updateProfile(auth.sub, {
         username: username ? String(username) : undefined,
-        profileImage: uploadedImageUrl,
+        profileImage,
         gender: genderValue,
         dob: dob ? new Date(dob) : undefined,
       });
