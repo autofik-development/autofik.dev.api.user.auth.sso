@@ -872,7 +872,7 @@ paths:
       description: >
         Updates the authenticated user's profile fields. Requires a valid
         `accessToken`. Returns refreshed tokens if the profile state changed.
-      operationId: updateProfileJson
+      operationId: updateProfile
       security:
         - bearerAuth: []
       requestBody:
@@ -896,10 +896,6 @@ paths:
                   format: date
                   description: Date of birth (YYYY-MM-DD).
                   example: "2004-06-15"
-                profileImage:
-                  type: string
-                  description: URL of the profile image.
-                  example: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
                 image:
                   type: string
                   format: binary
