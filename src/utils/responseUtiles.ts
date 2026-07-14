@@ -19,14 +19,12 @@ export interface ApiFailureResponse {
   status: 'failure';
   message: string;
   code: string;
-  error: ApiError;
 }
 
 export interface ApiErrorResponse {
   status: 'error';
   message: string;
   code: string;
-  error: ApiError;
 }
 
 export type ApiResponseEnvelope<T = unknown> =
@@ -61,7 +59,6 @@ export class ApiResponse {
       status: 'failure',
       message,
       code,
-      error: { code, message, details },
     });
   }
 
@@ -76,7 +73,6 @@ export class ApiResponse {
       status: 'error',
       message,
       code,
-      error: { code, message, details },
     });
   }
 }
