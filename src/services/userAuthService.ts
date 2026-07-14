@@ -34,6 +34,8 @@ export interface VerifyOtpResult {
     id: string;
     phoneNumber?: string;
     role: UserRole;
+    referralCode?: string;
+    userStatus?: UserStatus;
     profile?: {
       username?: string;
       profileImage?: string;
@@ -416,6 +418,8 @@ export class UserAuthService {
         id: user.id,
         phoneNumber: user.phoneNumber,
         role: user.role,
+        referralCode: user.referralCode,
+        userStatus: user.userStatus,
         profile: user.profile
           ? {
               username: user.profile.username,
