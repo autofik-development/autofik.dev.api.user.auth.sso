@@ -356,7 +356,10 @@ components:
       type: object
       description: >
         Standard API response envelope used by all endpoints.
-        Frontend should always parse `status` first, then handle `data` or `error` accordingly.
+        Frontend should always parse `status` first.
+        When `status` is `success`, `data` contains the response payload.
+        When `status` is `failure` or `error`, no `error` wrapper is returned;
+        `message` and `code` describe the error directly.
       properties:
         status:
           type: string
@@ -364,8 +367,8 @@ components:
           description: >
             Response status indicator:
             - `success`: Request completed successfully. `data` field contains the response payload.
-            - `failure`: Client-side error (validation, auth, not found). `error` field contains details.
-            - `error`: Server-side error. `error` field contains details.
+            - `failure`: Client-side error (validation, auth, not found).
+            - `error`: Server-side error.
           example: success
         message:
           type: string
@@ -378,9 +381,6 @@ components:
         data:
           type: object
           description: Response payload. Present when `status` is `success`. Structure varies by endpoint.
-        error:
-          $ref: '#/components/schemas/ApiError'
-          description: Error details. Present when `status` is `failure` or `error`.
 
     # ========== Envelope Variants ==========
     ApiSuccessResponse:
@@ -494,10 +494,6 @@ components:
             status: failure
             message: "phone is required"
             code: VALIDATION_ERROR
-            error:
-              code: VALIDATION_ERROR
-              message: "phone is required"
-            data: null
 
     Unauthorized:
       description: Unauthorized — missing or invalid access token
@@ -509,10 +505,6 @@ components:
             status: failure
             message: "Invalid or expired token"
             code: INVALID_TOKEN
-            error:
-              code: INVALID_TOKEN
-              message: "Invalid or expired token"
-            data: null
 
     NotFound:
       description: Resource not found
@@ -524,10 +516,6 @@ components:
             status: failure
             message: "Vehicle not found"
             code: VEHICLE_NOT_FOUND
-            error:
-              code: VEHICLE_NOT_FOUND
-              message: "Vehicle not found"
-            data: null
 
     InternalServerError:
       description: Internal server error
@@ -539,10 +527,6 @@ components:
             status: error
             message: "Internal server error"
             code: INTERNAL_SERVER_ERROR
-            error:
-              code: INTERNAL_SERVER_ERROR
-              message: "Internal server error"
-            data: null
 
 paths:
   # ========== Health ==========
@@ -581,14 +565,10 @@ paths:
                 status: error
                 message: Service degraded
                 code: HEALTH_DEGRADED
-                error:
-                  code: HEALTH_DEGRADED
-                  message: Service degraded
-                  details:
-                    database: connected
-                    redis: error
-                    redisError: ECONNREFUSED ::1:6379
-                data: null
+                details:
+                  database: connected
+                  redis: error
+                  redisError: ECONNREFUSED ::1:6379
 
   # ========== Telegram OTP ==========
   /api/user/otp/request:

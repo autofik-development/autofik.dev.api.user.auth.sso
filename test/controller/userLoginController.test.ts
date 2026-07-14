@@ -36,10 +36,10 @@ vi.mock('../../src/utils', () => ({
       res.status(200).json({ code, data }),
     ),
     failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ code, message }),
+      res.status(status).json({ status: 'failure', message, code }),
     ),
     error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ code, message }),
+      res.status(status).json({ status: 'error', message, code }),
     ),
   },
   UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
