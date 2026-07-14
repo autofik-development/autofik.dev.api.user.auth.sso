@@ -26,6 +26,13 @@ router.put(
   handleUploadError,
   profileController.updateProfile,
 );
+router.put(
+  '/profile/image',
+  requireAuth,
+  profileImageUpload.single('image'),
+  handleUploadError,
+  profileController.updateProfileImage,
+);
 
 router.get('/vehicles', requireAuth, vehicleController.listVehicles);
 router.post('/vehicles', requireAuth, vehicleController.createVehicle);

@@ -913,6 +913,58 @@ paths:
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
 
+  /api/user/profile/image:
+    put:
+      tags: [Profile]
+      summary: Update profile image
+      description: >
+        Updates only the authenticated user's profile image. Requires a valid
+        `accessToken`. Returns refreshed tokens if the profile state changed.
+      operationId: updateProfileImage
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: Profile image file (JPEG/PNG, max 20MB).
+              encoding:
+                image:
+                  contentType: image/jpeg,image/png
+      responses:
+        '200':
+          description: Profile image updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileEnvelope'
+              example:
+                status: success
+                message: "Profile image updated successfully"
+                code: PROFILE_IMAGE_UPDATE_SUCCESS
+                data:
+                  user:
+                    id: "user-uuid-123"
+                    phoneNumber: "+855123456789"
+                    profile:
+                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: Invalid image file
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+
   # ========== Vehicles ==========
   /api/user/vehicles:
     get:
