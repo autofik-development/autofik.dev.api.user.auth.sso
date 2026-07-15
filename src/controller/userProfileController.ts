@@ -143,8 +143,6 @@ export class UserProfileController {
         dob: dob ? new Date(dob) : undefined,
       });
 
-      await this.userService.setUserActive(auth.sub);
-
       const user = await this.userService.findById(auth.sub);
 
       if (user?.authentikUserId) {
@@ -229,8 +227,6 @@ export class UserProfileController {
         );
 
         await this.userService.updateProfile(auth.sub, { profileImage });
-
-        await this.userService.setUserActive(auth.sub);
 
         const user = await this.userService.findById(auth.sub);
         const profile = await this.userService.getProfile(auth.sub);

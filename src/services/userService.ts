@@ -68,10 +68,6 @@ export class UserService {
     await this.userRepository.update(id, { lastLogin: new Date() });
   }
 
-  async setUserActive(id: string): Promise<void> {
-    await this.userRepository.update(id, { userStatus: UserStatus.ACTIVE });
-  }
-
   async updateProfile(userId: string, updates: UserProfileUpdate): Promise<UserProfile> {
     const existing = await this.profileRepository.findOne({ where: { userId } });
 
@@ -108,9 +104,6 @@ export class UserService {
     const existing = await this.verifyProfileRepository.findOne({ where: { userId } });
 
     if (!eligible) {
-      if (existing?.verified) {
-        await this.verifyProfileRepository.update(existing.id, { verified: false });
-      }
       return false;
     }
 
@@ -122,6 +115,7 @@ export class UserService {
       if (!existing.verified) {
         await this.verifyProfileRepository.update(existing.id, { verified: true });
       }
+      await this.userRepository.update(userId, { userStatus: UserStatus.ACTIVE });
       return true;
     }
 
@@ -131,6 +125,7 @@ export class UserService {
       verified: true,
     });
     await this.verifyProfileRepository.save(record);
+    await this.userRepository.update(userId, { userStatus: UserStatus.ACTIVE });
     return true;
   }
 
