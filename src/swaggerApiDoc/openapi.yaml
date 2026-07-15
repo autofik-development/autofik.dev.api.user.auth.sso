@@ -647,6 +647,9 @@ paths:
                   user:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
+                    role: USER
+                    referralCode: "USC-123-4567"
+                    userState: pending
                     profile:
                       username: bothtest15
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
@@ -835,6 +838,8 @@ paths:
                   user:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
+                    referralCode: "USC-123-4567"
+                    userState: pending
                     profile:
                       username: bothtest15
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
@@ -898,6 +903,8 @@ paths:
                   user:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
+                    referralCode: "USC-123-4567"
+                    userState: active
                     profile:
                       username: bothtest15
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
@@ -953,6 +960,8 @@ paths:
                   user:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
+                    referralCode: "USC-123-4567"
+                    userState: active
                     profile:
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
