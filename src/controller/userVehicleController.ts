@@ -169,6 +169,10 @@ export class UserVehicleController {
           401,
         );
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
+
+      const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
+      await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+      
       res.status(204).end();
       return;
     } catch (err) {
