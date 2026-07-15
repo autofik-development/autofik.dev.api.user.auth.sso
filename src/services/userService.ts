@@ -40,7 +40,7 @@ export class UserService {
       phoneNumber,
       loginType,
       role: UserRole.USER,
-      userStatus: UserStatus.ACTIVE,
+      userStatus: UserStatus.PENDING,
       referralCode: this.generateReferralCode(),
     });
 
@@ -66,6 +66,10 @@ export class UserService {
 
   async updateLastLogin(id: string): Promise<void> {
     await this.userRepository.update(id, { lastLogin: new Date() });
+  }
+
+  async setUserActive(id: string): Promise<void> {
+    await this.userRepository.update(id, { userStatus: UserStatus.ACTIVE });
   }
 
   async updateProfile(userId: string, updates: UserProfileUpdate): Promise<UserProfile> {
