@@ -168,36 +168,6 @@ components:
           type: boolean
           description: Whether this is a newly registered user.
           example: false
-        user:
-          type: object
-          description: Authenticated user information.
-          properties:
-            id:
-              type: string
-              description: Unique user ID.
-              example: "user-uuid-123"
-            phoneNumber:
-              type: string
-              description: E.164 formatted phone number.
-              example: "+855123456789"
-            profile:
-              type: object
-              description: User profile data, if available.
-              properties:
-                username:
-                  type: string
-                  example: bothtest15
-                profileImage:
-                  type: string
-                  example: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                gender:
-                  type: string
-                  enum: [MALE, FEMALE, OTHER]
-                  example: MALE
-                dob:
-                  type: string
-                  format: date
-                  example: "2004-06-15"
         accessToken:
           type: string
           description: JWT access token. Valid for 30 minutes.
@@ -433,6 +403,54 @@ components:
             data:
               $ref: '#/components/schemas/ProfileResponse'
 
+    InfoResponse:
+      type: object
+      description: Authenticated user info with refreshed access token.
+      properties:
+        user:
+          type: object
+          description: Authenticated user information.
+          properties:
+            id:
+              type: string
+              description: Unique user ID.
+              example: "user-uuid-123"
+            phoneNumber:
+              type: string
+              description: E.164 formatted phone number.
+              example: "+855123456789"
+            role:
+              type: string
+              description: User role.
+              example: USER
+            referralCode:
+              type: string
+              description: User referral code.
+              example: "USC-123-4567"
+            userStatus:
+              type: string
+              description: Current user account status.
+              example: pending
+            profile:
+              $ref: '#/components/schemas/Profile'
+        accessToken:
+          type: string
+          description: Refreshed JWT access token valid for 30 minutes.
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp when the new access token expires.
+          example: "2024-01-15T11:00:00Z"
+
+    InfoEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/InfoResponse'
+
     VehicleListEnvelope:
       allOf:
         - $ref: '#/components/schemas/ApiSuccessResponse'
@@ -644,17 +662,6 @@ paths:
                   status: success
                   state: login
                   isNewUser: false
-                  user:
-                    id: "user-uuid-123"
-                    phoneNumber: "+855123456789"
-                    role: USER
-                    referralCode: "USC-123-4567"
-                    userState: pending
-                    profile:
-                      username: bothtest15
-                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                      gender: MALE
-                      dob: "2004-06-15"
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                   accessTokenExpiresAt: "2024-01-15T11:00:00Z"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
@@ -767,10 +774,6 @@ paths:
                   status: success
                   state: register
                   isNewUser: true
-                  user:
-                    id: "user-uuid-456"
-                    phoneNumber: "+855123456789"
-                    profile: {}
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
                   accessTokenExpiresAt: "2024-01-15T11:00:00Z"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
@@ -856,7 +859,7 @@ paths:
       summary: Update profile
       description: >
         Updates the authenticated user's profile fields. Requires a valid
-        `accessToken`. Returns refreshed tokens if the profile state changed.
+        `accessToken`. Returns only status, message, and code on success.
       operationId: updateProfile
       security:
         - bearerAuth: []
@@ -899,20 +902,6 @@ paths:
                 status: success
                 message: "Profile updated successfully"
                 code: PROFILE_UPDATE_SUCCESS
-                data:
-                  user:
-                    id: "user-uuid-123"
-                    phoneNumber: "+855123456789"
-                    referralCode: "USC-123-4567"
-                    userState: active
-                    profile:
-                      username: bothtest15
-                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                      gender: MALE
-                      dob: "2004-06-15"
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid input data
@@ -926,7 +915,7 @@ paths:
       summary: Update profile image
       description: >
         Updates only the authenticated user's profile image. Requires a valid
-        `accessToken`. Returns refreshed tokens if the profile state changed.
+        `accessToken`. Returns only status, message, and code on success.
       operationId: updateProfileImage
       security:
         - bearerAuth: []
@@ -956,23 +945,54 @@ paths:
                 status: success
                 message: "Profile image updated successfully"
                 code: PROFILE_IMAGE_UPDATE_SUCCESS
-                data:
-                  user:
-                    id: "user-uuid-123"
-                    phoneNumber: "+855123456789"
-                    referralCode: "USC-123-4567"
-                    userState: active
-                    profile:
-                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid image file
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
+
+  /api/user/info:
+    get:
+      tags: [Profile]
+      summary: Get user info
+      description: >
+        Returns the authenticated user's info and a refreshed
+        access token. Requires a valid `accessToken`.
+      operationId: info
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User info retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InfoEnvelope'
+              example:
+                status: success
+                message: "Profile verified successfully"
+                code: PROFILE_VERIFY_SUCCESS
+                data:
+                  user:
+                    id: "user-uuid-123"
+                    phoneNumber: "+855123456789"
+                    role: USER
+                    referralCode: "USC-123-4567"
+                    userStatus: pending
+                    profile:
+                      username: bothtest15
+                      profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
+                      gender: MALE
+                      dob: "2004-06-15"
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+        '404':
+          $ref: '#/components/responses/NotFound'
+          description: User not found
 
   # ========== Vehicles ==========
   /api/user/vehicles:

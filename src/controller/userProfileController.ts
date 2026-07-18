@@ -19,6 +19,7 @@ export class UserProfileController {
     this.updateProfile = this.updateProfile.bind(this);
     this.getProfile = this.getProfile.bind(this);
     this.updateProfileImage = this.updateProfileImage.bind(this);
+    this.info = this.info.bind(this);
   }
 
   private formatProfile(profile: Record<string, any> | null) {
@@ -52,6 +53,23 @@ export class UserProfileController {
       'INTERNAL_SERVER_ERROR',
       500,
     );
+  }
+
+  private async resolveAccessToken(sessionId?: string): Promise<{ accessToken?: string; accessTokenExpiresAt?: string }> {
+    if (!sessionId) return {};
+    const session = await this.sessionService.findById(sessionId);
+    if (!session?.refreshToken) return {};
+    try {
+      const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
+      const expiresInSeconds = minted.expiresIn ?? 30 * 60;
+      const accessTokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000)
+        .toISOString()
+        .replace('T', ' ')
+        .replace(/\.\d{3}Z$/, ' UTC');
+      return { accessToken: minted.accessToken, accessTokenExpiresAt };
+    } catch {
+      return {};
+    }
   }
 
   async getProfile(req: Request, res: Response) {
@@ -172,25 +190,9 @@ export class UserProfileController {
       await this.otpService.clearSetupToken(auth.sub);
       await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-      const session = await this.sessionService.findById(auth.sessionId);
-      if (session?.refreshToken) {
-        try {
-          const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-          await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
-        } catch {}
-      }
-
       return ApiResponse.success(
         res,
-        {
-          user: {
-            id: user?.id,
-            phoneNumber: user?.phoneNumber,
-            referralCode: user?.referralCode,
-            userStatus: user?.userStatus,
-            profile: this.formatProfile(profile),
-          },
-        },
+        undefined,
         'Profile updated successfully',
         'PROFILE_UPDATE_SUCCESS',
       );
@@ -258,25 +260,9 @@ export class UserProfileController {
         await this.otpService.clearSetupToken(auth.sub);
         await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-        const session = await this.sessionService.findById(auth.sessionId);
-        if (session?.refreshToken) {
-          try {
-            const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-            await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
-          } catch {}
-        }
-
         return ApiResponse.success(
           res,
-          {
-            user: {
-              id: user?.id,
-              phoneNumber: user?.phoneNumber,
-              referralCode: user?.referralCode,
-              userStatus: user?.userStatus,
-              profile: this.formatProfile(profile),
-            },
-          },
+          undefined,
           'Profile image updated successfully',
           'PROFILE_IMAGE_UPDATE_SUCCESS',
         );
@@ -289,6 +275,53 @@ export class UserProfileController {
           500,
         );
       }
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async info(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const [user, profile, session] = await Promise.all([
+        this.userService.findById(auth.sub),
+        this.userService.getProfile(auth.sub),
+        this.sessionService.findById(auth.sessionId),
+      ]);
+
+      if (!user) {
+        return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
+      }
+
+      const { accessToken, accessTokenExpiresAt } = await this.resolveAccessToken(auth.sessionId);
+
+      return ApiResponse.success(
+        res,
+        {
+          user: {
+            id: user.id,
+            phoneNumber: user.phoneNumber,
+            role: user.role,
+            referralCode: user.referralCode,
+            userStatus: user.userStatus,
+            profile: this.formatProfile(profile),
+          },
+          accessToken,
+          accessTokenExpiresAt,
+        },
+        'Profile verified successfully',
+        'PROFILE_VERIFY_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
