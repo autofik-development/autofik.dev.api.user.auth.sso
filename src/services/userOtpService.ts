@@ -178,7 +178,8 @@ export class UserOtpService {
     const consumed = await redis.getdel(key);
     if (!consumed) return { ok: false, error: 'OTP request not found or expired' };
     const data = JSON.parse(consumed) as OtpRedisData;
-    if (!data.smsCode || data.smsCode !== code) return { ok: false, error: 'Invalid verification code' };
+    if (!data.smsCode || data.smsCode !== code)
+      return { ok: false, error: 'Invalid verification code' };
     return { ok: true, data };
   }
 
@@ -303,7 +304,12 @@ export class UserOtpService {
     await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
     await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
 
-    return { requestId, expiresAt: this.formatExpiresAt(expiresAt), expiredCodeIn: ttl, channel: 'sms' };
+    return {
+      requestId,
+      expiresAt: this.formatExpiresAt(expiresAt),
+      expiredCodeIn: ttl,
+      channel: 'sms',
+    };
   }
 
   private formatExpiresAt(date: Date): string {

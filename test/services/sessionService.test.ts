@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import jwt from 'jsonwebtoken';
 
 const hoisted = vi.hoisted(() => ({
   mockRepo: {
@@ -59,6 +60,46 @@ describe('SessionServiceUtiles', () => {
 
       expect(hoisted.mockRepo.delete).toHaveBeenCalledWith({ userId: 'user-1', deviceId: 'device-1' });
       expect(hoisted.mockRepo.create).toHaveBeenCalled();
+    });
+
+    it('decodes and stores the sid claim from the minted access token', async () => {
+      const token = jwt.sign({ sid: 'ak-sid-xyz', sub: 'hashed-sub' }, 'secret');
+
+      const service = new SessionServiceUtiles();
+      await service.issueTokens(baseUser, 'device-1', 'oauth-refresh', token);
+
+      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ authentikSid: 'ak-sid-xyz' }),
+      );
+    });
+
+    it('stores null sid when the access token is not a decodable JWT', async () => {
+      const service = new SessionServiceUtiles();
+      await service.issueTokens(baseUser, 'device-1', 'oauth-refresh', 'not-a-jwt');
+
+      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ authentikSid: null }),
+      );
+    });
+
+    it('stores the captured Authentik session uuid on the session row', async () => {
+      const service = new SessionServiceUtiles();
+      await service.issueTokens(baseUser, 'device-1', 'tok', 'ident', {
+        authentikSessionUuid: 'ak-sess-uuid-1',
+      });
+
+      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ authentikSessionUuid: 'ak-sess-uuid-1' }),
+      );
+    });
+
+    it('stores null for the Authentik session uuid when none was captured', async () => {
+      const service = new SessionServiceUtiles();
+      await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
+
+      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ authentikSessionUuid: null }),
+      );
     });
 
     it('sets profileVerify when opt is true', async () => {
@@ -172,12 +213,53 @@ describe('SessionServiceUtiles', () => {
   });
 
   describe('revoke', () => {
-    it('sets the session status to UNAUTH', async () => {
+    it('sets the session status to UNAUTH and clears the stored refresh token', async () => {
       const service = new SessionServiceUtiles();
       await service.revoke('session-1');
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', {
         status: TokenStatus.UNAUTH,
+        refreshToken: null,
       });
+    });
+  });
+
+  describe('syncAuthentikSid', () => {
+    it('updates the row sid from a freshly minted token', async () => {
+      const token = jwt.sign({ sid: 'rotated-sid' }, 'secret');
+
+      const service = new SessionServiceUtiles();
+      await service.syncAuthentikSid('session-1', token);
+
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', {
+        authentikSid: 'rotated-sid',
+      });
+    });
+
+    it('leaves the stored sid untouched when the token has no sid claim', async () => {
+      const token = jwt.sign({ sub: 'only-sub' }, 'secret');
+
+      const service = new SessionServiceUtiles();
+      await service.syncAuthentikSid('session-1', token);
+
+      expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves the stored sid untouched when the token is not decodable', async () => {
+      const service = new SessionServiceUtiles();
+      await service.syncAuthentikSid('session-1', 'not-a-jwt');
+
+      expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('revokeAllForUser', () => {
+    it('revokes every active session for the user and clears their stored refresh tokens', async () => {
+      const service = new SessionServiceUtiles();
+      await service.revokeAllForUser('user-1');
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith(
+        { userId: 'user-1', status: TokenStatus.SUCCESS },
+        { status: TokenStatus.UNAUTH, refreshToken: null },
+      );
     });
   });
 });

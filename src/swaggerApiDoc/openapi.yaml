@@ -35,11 +35,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
       description: >
-        Short-lived JWT access token (valid 30 minutes), obtained via OTP
-        verification. Include it in the Authorization header as:
-        `Authorization: Bearer {accessToken}`.
+        Two bearer token shapes are accepted on all authenticated endpoints:
+        the `accessToken` (short-lived JWT) or the `refreshToken` (opaque
+        session UUID, valid 30 days). Both are returned by OTP verification.
+        Send either as `Authorization: Bearer {token}`.
     webhookAuth:
       type: http
       scheme: bearer
@@ -200,17 +200,27 @@ components:
                   example: "2004-06-15"
         accessToken:
           type: string
-          description: JWT access token. Valid for 30 minutes.
+          description: >
+            JWT access token issued by the identity provider (lifetime is
+            configured at the identity provider — use `accessTokenExpiresAt`).
+            Treat it as a secret — avoid writing it to logs.
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         accessTokenExpiresAt:
           type: string
-          format: date-time
-          description: ISO 8601 timestamp when the access token expires.
-          example: "2024-01-15T11:00:00Z"
+          description: Expiry of the access token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
+          example: "2024-01-15 11:00:00 UTC"
         refreshToken:
           type: string
-          description: Long-lived session token (sessionId). Use this to refresh expired access tokens.
+          description: >
+            Opaque session token (UUID, valid 30 days). Also accepted as the
+            Authorization bearer on all API calls; contains no readable data.
           example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+        refreshTokenExpiresAt:
+          type: string
+          description: >
+            Expiry of the session token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
+            Re-authenticate via OTP after it expires.
+          example: "2024-02-14 11:00:00 UTC"
 
     Profile:
       type: object
@@ -253,20 +263,6 @@ components:
               example: "+855123456789"
             profile:
               $ref: '#/components/schemas/Profile'
-        accessToken:
-          type: string
-          description: Refreshed JWT access token (only returned if profile verification triggered a token refresh).
-          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        accessTokenExpiresAt:
-          type: string
-          format: date-time
-          description: ISO 8601 timestamp when the new access token expires.
-          example: "2024-01-15T11:00:00Z"
-        refreshToken:
-          type: string
-          description: Current session ID. Use this for token refresh.
-          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-
     Vehicle:
       type: object
       description: Vehicle details.
@@ -615,9 +611,10 @@ paths:
       tags: [Telegram OTP]
       summary: Verify Telegram OTP
       description: >
-        Verifies the OTP code received via Telegram. Returns an `accessToken`
-        (valid 30 minutes) and optionally a `refreshToken` depending on the
-        authentication state (`register`, `resume_onboarding`, or `login`).
+        Verifies the OTP code received via Telegram. Always returns an
+        `accessToken` (JWT; expiry in `accessTokenExpiresAt`) and a
+        `refreshToken` (session UUID, 30 days), along with the authentication
+        state (`register`, `resume_onboarding`, or `login`).
       operationId: verifyTelegramOtp
       requestBody:
         required: true
@@ -656,8 +653,9 @@ paths:
                       gender: MALE
                       dob: "2004-06-15"
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
@@ -738,8 +736,9 @@ paths:
       tags: [SMS OTP]
       summary: Verify SMS OTP
       description: >
-        Verifies the 6-digit SMS OTP code. Returns an `accessToken` (valid 30
-        minutes) and optionally a `refreshToken` depending on authentication state.
+        Verifies the 6-digit SMS OTP code. Always returns an `accessToken`
+        (JWT; expiry in `accessTokenExpiresAt`) and a `refreshToken` (session
+        UUID, 30 days), along with the authentication state.
       operationId: verifySmsOtp
       requestBody:
         required: true
@@ -772,8 +771,9 @@ paths:
                     phoneNumber: "+855123456789"
                     profile: {}
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
@@ -855,8 +855,9 @@ paths:
       tags: [Profile]
       summary: Update profile
       description: >
-        Updates the authenticated user's profile fields. Requires a valid
-        `accessToken`. Returns refreshed tokens if the profile state changed.
+        Updates the authenticated user's profile fields. Tokens are not
+        affected — the client keeps using its current `accessToken` and
+        `refreshToken`.
       operationId: updateProfile
       security:
         - bearerAuth: []
@@ -910,9 +911,6 @@ paths:
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
                       gender: MALE
                       dob: "2004-06-15"
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid input data
@@ -925,8 +923,9 @@ paths:
       tags: [Profile]
       summary: Update profile image
       description: >
-        Updates only the authenticated user's profile image. Requires a valid
-        `accessToken`. Returns refreshed tokens if the profile state changed.
+        Updates only the authenticated user's profile image. Tokens are not
+        affected — the client keeps using its current `accessToken` and
+        `refreshToken`.
       operationId: updateProfileImage
       security:
         - bearerAuth: []
@@ -964,9 +963,6 @@ paths:
                     userState: active
                     profile:
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
-                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15T11:00:00Z"
-                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid image file
@@ -1185,7 +1181,7 @@ paths:
   #                 status: success
   #                 state: refresh
   #                 accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-  #                 accessTokenExpiresAt: "2024-01-15T11:00:00Z"
+  #                 accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
   #       '401':
   #         $ref: '#/components/responses/Unauthorized'
   #         description: Missing, invalid, or expired session token
@@ -1193,13 +1189,37 @@ paths:
   /api/user/logout:
     post:
       tags: [Session]
-      summary: Logout
+      summary: Logout (this device)
       description: >
-        Revokes the current session. After this call, the `refreshToken`
-        (sessionId) is invalidated and cannot be used to obtain new access tokens.
+        Logs out the current device only: the `refreshToken` (sessionId) is
+        invalidated, this session's Authentik access and refresh tokens are
+        revoked, and this device's own Authentik login session is deleted.
+        Other devices — their tokens, sessions, and logins — are never
+        touched; use `/logout/all` to sign out everywhere. Pass the
+        current `accessToken` in the body so it is revoked immediately as
+        well — recommended when authenticating this call with the
+        `refreshToken` (session UUID). The client should delete its stored
+        `accessToken` and `refreshToken` after this call. To sign out
+        everywhere, use `/logout/all`.
       operationId: logout
       security:
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accessToken:
+                  type: string
+                  description: >
+                    The current JWT access token, so it can be revoked at
+                    Authentik. Recommended when authenticating this call with
+                    the `refreshToken` (session UUID) instead of the JWT.
+                  example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            example:
+              accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
       responses:
         '200':
           description: Logged out successfully
@@ -1216,6 +1236,82 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
+
+  /api/user/logout/all:
+    post:
+      tags: [Session]
+      summary: Logout from all devices
+      description: >
+        Signs the user out everywhere: every Authentik session and OAuth
+        access/refresh token belonging to the user is deleted via the admin
+        API, and all local device sessions are revoked. Every device must
+        re-authenticate via OTP afterwards. Use this for "sign out of all
+        devices" or when a device may be compromised.
+      operationId: logoutAll
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accessToken:
+                  type: string
+                  description: >
+                    The current JWT access token, so it can be revoked at
+                    Authentik. Recommended when authenticating this call with
+                    the `refreshToken` (session UUID) instead of the JWT.
+                  example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            example:
+              accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+      responses:
+        '200':
+          description: Logged out from all devices successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Logged out from all devices successfully"
+                code: LOGOUT_ALL_SUCCESS
+                data:
+                  sessionId: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+
+  /api/user/auth/logout:
+    post:
+      tags: [Session]
+      summary: OIDC back-channel logout (called by Authentik)
+      description: >
+        Receiver for OIDC Back-Channel Logout notifications — this is the
+        Logout URI configured on the Authentik provider, called
+        server-to-server by Authentik itself when a user's identity-provider
+        session ends (e.g. an admin terminates it). Not for use by API
+        clients. Authentication is the signature of the `logout_token` JWT
+        (verified against Authentik's JWKS), not a bearer token. On a valid
+        token, all of the identified user's device sessions are revoked.
+      operationId: backchannelLogout
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [logout_token]
+              properties:
+                logout_token:
+                  type: string
+                  description: Signed OIDC logout token issued by Authentik.
+      responses:
+        '200':
+          description: Notification accepted and processed.
+        '400':
+          description: Missing or invalid logout_token.
 
   # ========== Webhook ==========
   /webhook/authentik/sms:

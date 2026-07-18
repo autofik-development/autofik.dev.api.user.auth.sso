@@ -1,7 +1,13 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { UserAuthService, VerifyOtpParams, VerifyOtpResult } from '../services';
-import { AuthError, ErrorCodeUtiles, ApiResponse, UUID_RE } from '../utils';
+import {
+  AuthError,
+  ErrorCodeUtiles,
+  ApiResponse,
+  extractNonUuidBearer,
+  verifyLogoutToken,
+} from '../utils';
 
 export class UserLoginController {
   private authService: UserAuthService;
@@ -17,6 +23,8 @@ export class UserLoginController {
     this.resendSmsOtp = this.resendSmsOtp.bind(this);
     this.refreshSession = this.refreshSession.bind(this);
     this.logout = this.logout.bind(this);
+    this.logoutAll = this.logoutAll.bind(this);
+    this.backchannelLogout = this.backchannelLogout.bind(this);
     this.authStart = this.authStart.bind(this);
     this.authCallback = this.authCallback.bind(this);
   }
@@ -51,7 +59,12 @@ export class UserLoginController {
     try {
       const { phone, code, requestId, deviceId } = req.body || {};
       if (!code || (!phone && !requestId)) {
-        return ApiResponse.failure(res, 'code is required (phone or requestId)', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(
+          res,
+          'code is required (phone or requestId)',
+          'VALIDATION_ERROR',
+          400,
+        );
       }
       const { ipAddress, userAgent } = this.getClientInfo(req);
       const result = await serviceFn({
@@ -75,7 +88,12 @@ export class UserLoginController {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
       const result = await this.authService.requestOtp(String(phone));
-      return ApiResponse.success(res, result, 'OTP request sent successfully', 'REQUEST_OTP_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'OTP request sent successfully',
+        'REQUEST_OTP_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -88,7 +106,12 @@ export class UserLoginController {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
       const result = await this.authService.requestSmsOtp(String(phone));
-      return ApiResponse.success(res, result, 'SMS OTP request sent successfully', 'REQUEST_SMS_OTP_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'SMS OTP request sent successfully',
+        'REQUEST_SMS_OTP_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -121,7 +144,12 @@ export class UserLoginController {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
       const result = await this.authService.resendOtpViaTelegram(String(phone));
-      return ApiResponse.success(res, result, 'Telegram OTP resent successfully', 'RESEND_OTP_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'Telegram OTP resent successfully',
+        'RESEND_OTP_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -134,7 +162,12 @@ export class UserLoginController {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
       const result = await this.authService.resendOtpViaSms(String(phone));
-      return ApiResponse.success(res, result, 'SMS OTP resent successfully', 'RESEND_SMS_OTP_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'SMS OTP resent successfully',
+        'RESEND_SMS_OTP_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -152,7 +185,12 @@ export class UserLoginController {
         );
       }
       const result = await this.authService.refreshSession(auth.sessionId);
-      return ApiResponse.success(res, result, 'Session refreshed successfully', 'TOKEN_REFRESH_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'Session refreshed successfully',
+        'TOKEN_REFRESH_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }
@@ -201,7 +239,15 @@ export class UserLoginController {
     }
   }
 
-  async logout(req: Request, res: Response) {
+  // Shared body of /logout and /logout/all: same auth guard and token
+  // extraction, different service call and response wording.
+  private async handleLogoutRequest(
+    req: Request,
+    res: Response,
+    doLogout: (sessionId: string, bearerToken?: string, bodyAccessToken?: string) => Promise<void>,
+    successMsg: string,
+    successCode: string,
+  ) {
     try {
       const auth = req.auth;
       if (!auth) {
@@ -212,22 +258,63 @@ export class UserLoginController {
           401,
         );
       }
-      const rawBearer = (req.headers.authorization?.match(/^Bearer (.+)$/i) ?? [])[1] ?? '';
-      const bearerToken = rawBearer && !UUID_RE.test(rawBearer) ? rawBearer : undefined;
+      const bearerToken = extractNonUuidBearer(req);
       const { accessToken: bodyAccessToken } = req.body || {};
-      await this.authService.logout(
+      await doLogout(
         auth.sessionId,
         bearerToken,
         typeof bodyAccessToken === 'string' ? bodyAccessToken : undefined,
       );
-      return ApiResponse.success(
-        res,
-        { sessionId: auth.sessionId },
-        'Logged out successfully',
-        'LOGOUT_SUCCESS',
-      );
+      return ApiResponse.success(res, { sessionId: auth.sessionId }, successMsg, successCode);
     } catch (err) {
       return this.handleError(res, err);
+    }
+  }
+
+  async logout(req: Request, res: Response) {
+    return this.handleLogoutRequest(
+      req,
+      res,
+      (sessionId, bearer, bodyToken) => this.authService.logout(sessionId, bearer, bodyToken),
+      'Logged out successfully',
+      'LOGOUT_SUCCESS',
+    );
+  }
+
+  async logoutAll(req: Request, res: Response) {
+    return this.handleLogoutRequest(
+      req,
+      res,
+      (sessionId, bearer, bodyToken) =>
+        this.authService.logoutAllDevices(sessionId, bearer, bodyToken),
+      'Logged out from all devices successfully',
+      'LOGOUT_ALL_SUCCESS',
+    );
+  }
+
+  // OIDC Back-Channel Logout receiver (the provider's configured Logout URI).
+  // Called server-to-server by Authentik, not by our clients — authentication
+  // is the logout_token's signature, not requireAuth. Per spec: 200 on
+  // success, 400 for an invalid token, Cache-Control: no-store on responses.
+  async backchannelLogout(req: Request, res: Response) {
+    res.set('Cache-Control', 'no-store');
+    const logoutToken = req.body?.logout_token;
+    if (typeof logoutToken !== 'string' || !logoutToken) {
+      return res.status(400).json({ error: 'invalid_request' });
+    }
+    try {
+      const payload = await verifyLogoutToken(logoutToken);
+      await this.authService.handleBackchannelLogout({
+        sub: typeof payload.sub === 'string' ? payload.sub : undefined,
+        sid: typeof payload.sid === 'string' ? payload.sid : undefined,
+      });
+      return res.status(200).end();
+    } catch (err) {
+      console.warn(
+        '[BackchannelLogout] rejected logout_token:',
+        err instanceof Error ? err.message : err,
+      );
+      return res.status(400).json({ error: 'invalid_request' });
     }
   }
 }

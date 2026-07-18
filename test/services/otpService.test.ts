@@ -71,7 +71,7 @@ describe('UserOtpService', () => {
 
       expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
       expect(result.requestId).toBeDefined();
-      expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      expect(result.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(warnSpy).toHaveBeenCalledWith(
         expect.stringContaining('+15551234567'),
       );
@@ -118,7 +118,7 @@ describe('UserOtpService', () => {
       const result = await service.requestOtp('+15551234567', 'user-1');
 
       expect(result.requestId).toBe('req_123');
-      expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      expect(result.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
         'otp:req_123',
         expect.stringContaining('+15551234567'),
@@ -220,7 +220,7 @@ describe('UserOtpService', () => {
       expect(result.requestId).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
       );
-      expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      expect(result.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     });
 
     it('also writes the otp_active key for the phone on SMS path', async () => {

@@ -18,6 +18,10 @@ router.post('/otp/resend/telegram', controller.resendTelegramOtp);
 router.post('/otp/resend/sms', controller.resendSmsOtp);
 // router.post('/token/refresh', requireAuth, controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
+router.post('/logout/all', requireAuth, controller.logoutAll);
+// OIDC back-channel logout — called by Authentik itself (Logout URI on the
+// provider). Authenticated by logout_token signature, NOT requireAuth.
+router.post('/auth/logout', controller.backchannelLogout);
 router.get('/profile', requireAuth, profileController.getProfile);
 router.put(
   '/profile',

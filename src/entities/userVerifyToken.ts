@@ -16,6 +16,7 @@ import { TokenStatus } from '../enum';
 @Index(['userId'])
 @Index(['deviceId'])
 @Index(['refreshToken'])
+@Index(['authentikSid'])
 export class VerifyToken {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -36,7 +37,19 @@ export class VerifyToken {
   status!: TokenStatus;
 
   @Column({ type: 'varchar', length: 255, name: 'refresh_token', nullable: true })
-  refreshToken?: string;
+  refreshToken?: string | null;
+
+  // OIDC `sid` claim from this session's access token — the per-device handle
+  // Authentik puts in back-channel logout_tokens. Lets a sid-carrying
+  // notification revoke exactly one device's session instead of all of them.
+  @Column({ type: 'varchar', length: 255, name: 'authentik_sid', nullable: true })
+  authentikSid?: string | null;
+
+  // uuid of the Authentik authenticated session this login created, captured
+  // right after the login flow (the sid cannot be matched via the API). Lets
+  // logout delete exactly this device's Authentik session.
+  @Column({ type: 'varchar', length: 255, name: 'authentik_session_uuid', nullable: true })
+  authentikSessionUuid?: string | null;
 
   @Column({ type: 'timestamp', name: 'expires_at', nullable: true })
   expiresAt?: Date;

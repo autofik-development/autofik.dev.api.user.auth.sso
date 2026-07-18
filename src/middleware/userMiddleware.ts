@@ -1,11 +1,17 @@
-import jwt from 'jsonwebtoken';
-import jwksRsa from 'jwks-rsa';
 import { NextFunction, Request, Response } from 'express';
 import { MoreThan } from 'typeorm';
 import { AppDataSource } from '../config';
 import { VerifyToken, User } from '../entities';
 import { TokenStatus, UserStatus } from '../enum';
-import { AccessTokenPayload, ErrorCodeUtiles, ApiResponse, UUID_RE } from '../utils';
+import {
+  AccessTokenPayload,
+  ErrorCodeUtiles,
+  ApiResponse,
+  UUID_RE,
+  resolveAccessTokenSession,
+  ACCESS_TOKEN_REVOKED,
+  verifyAuthentikJwt,
+} from '../utils';
 
 declare global {
   namespace Express {
@@ -14,15 +20,6 @@ declare global {
     }
   }
 }
-
-const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
-const slug = process.env.AUTHENTIK_APP_SLUG || 'authentik-user';
-
-const jwksClient = jwksRsa({
-  jwksUri: `${baseUrl}/application/o/${slug}/jwks/`,
-  cache: true,
-  rateLimit: true,
-});
 
 const UNAUTHORIZED = (res: Response) =>
   ApiResponse.failure(
@@ -83,18 +80,45 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
   // Access token path: Authentik JWT verified via JWKS
   try {
-    const decoded = jwt.decode(token, { complete: true });
-    const kid = (decoded?.header as jwt.JwtHeader)?.kid;
-
-    const signingKey = await jwksClient.getSigningKey(kid);
-    const publicKey = signingKey.getPublicKey();
-
-    const issuer = `${baseUrl}/application/o/${slug}/`;
-    const audience = process.env.AUTHENTIK_CLIENT_ID;
-
-    const payload = jwt.verify(token, publicKey, { issuer, audience }) as Record<string, unknown>;
+    const payload = await verifyAuthentikJwt(token);
     const preferredUsername = payload.preferred_username as string | undefined;
 
+    // Tokens issued by this backend are bound to the exact session that minted
+    // them. A bound token dies with its session (logout) or when superseded by
+    // rotation — signature validity alone is not enough. This path needs no
+    // claims beyond a valid signature, so it keeps working if the
+    // preferred_username claim is stripped from tokens at Authentik.
+    const boundSessionId = await resolveAccessTokenSession(token);
+    if (boundSessionId === ACCESS_TOKEN_REVOKED) {
+      UNAUTHORIZED(res);
+      return;
+    }
+    if (boundSessionId) {
+      const tokenRepo = AppDataSource.getRepository(VerifyToken);
+      const session = await tokenRepo.findOne({
+        where: { id: boundSessionId, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
+        relations: { user: true },
+      });
+
+      if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
+        UNAUTHORIZED(res);
+        return;
+      }
+
+      req.auth = {
+        sub: session.user.id,
+        deviceId: session.deviceId,
+        role: session.user.role,
+        sessionId: session.id,
+      };
+
+      next();
+      return;
+    }
+
+    // Legacy fallback for tokens without a binding (issued before this
+    // mechanism existed, or Redis unavailable at issue time). This path is the
+    // only one that needs the preferred_username claim.
     if (!preferredUsername) {
       UNAUTHORIZED(res);
       return;

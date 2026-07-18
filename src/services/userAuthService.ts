@@ -1,10 +1,19 @@
 import crypto from 'crypto';
 import { UserAuthRepository } from '../repositories';
-import { AuthError, AuthentikServiceUtiles, SessionServiceUtiles } from '../utils';
+import {
+  AuthError,
+  AuthentikServiceUtiles,
+  SessionServiceUtiles,
+  bindAccessTokenToSession,
+  formatUtcTimestamp,
+  markAccessTokenRevoked,
+  suppressBackchannelLogout,
+  isBackchannelLogoutSuppressed,
+} from '../utils';
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
-import { AuthProvider, Channel, LoginType, UserGender, UserRole, UserStatus } from '../enum';
+import { AuthProvider, Channel, LoginType, TokenStatus, UserGender, UserRole, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -46,6 +55,7 @@ export interface VerifyOtpResult {
   accessToken: string;
   accessTokenExpiresAt: string;
   refreshToken: string;
+  refreshTokenExpiresAt: string;
 }
 
 export class UserAuthService {
@@ -190,38 +200,115 @@ export class UserAuthService {
     }
 
     await this.sessionService.updateRefreshToken(sessionId, minted.refreshToken);
-
-    const accessTokenExpiresAt = new Date(Date.now() + minted.expiresIn * 1000)
-      .toISOString()
-      .replace('T', ' ')
-      .replace(/\.\d{3}Z$/, ' UTC');
-
-    const refreshTokenExpiresAt = (record.expiresAt ?? new Date())
-      .toISOString()
-      .replace('T', ' ')
-      .replace(/\.\d{3}Z$/, ' UTC');
+    await bindAccessTokenToSession(minted.accessToken, sessionId, minted.expiresIn);
+    // Keep the stored sid aligned with the newest token so back-channel logout
+    // keeps matching this one device even after the Authentik session rotates.
+    await this.sessionService.syncAuthentikSid(sessionId, minted.accessToken);
 
     return {
       state: 'refresh',
       accessToken: minted.accessToken,
-      accessTokenExpiresAt,
+      accessTokenExpiresAt: formatUtcTimestamp(new Date(Date.now() + minted.expiresIn * 1000)),
       refreshToken: sessionId,
-      refreshTokenExpiresAt,
+      refreshTokenExpiresAt: formatUtcTimestamp(record.expiresAt ?? new Date()),
     };
   }
 
+  // Per-device logout: everything revoked belongs to exactly this session —
+  // its tokens (the row always holds the device's current refresh token) and
+  // its own Authentik login session (uuid captured at login). Other devices'
+  // tokens and sessions are never touched; the user-wide sweeps are reserved
+  // for logoutAllDevices. Legacy rows without a captured uuid skip the
+  // Authentik session delete — those sessions self-expire within ~a day.
   async logout(sessionId: string, bearerToken?: string, bodyAccessToken?: string): Promise<void> {
-    if (bearerToken) {
-      await this.authentikService.revokeAccessToken(bearerToken).catch(() => {});
-    }
-    if (bodyAccessToken) {
-      await this.authentikService.revokeAccessToken(bodyAccessToken).catch(() => {});
-    }
+    if (bearerToken) await markAccessTokenRevoked(bearerToken);
+    if (bodyAccessToken) await markAccessTokenRevoked(bodyAccessToken);
+
     const record = await this.sessionService.findById(sessionId);
-    if (record?.refreshToken) {
-      await this.authentikService.revokeRefreshToken(record.refreshToken).catch(() => {});
-    }
+    // Deleting our own Authentik session below makes Authentik POST a
+    // back-channel echo; its sid maps to this row, which may not be UNAUTH
+    // yet when the echo lands. The flag closes that race window.
+    if (record?.userId) await suppressBackchannelLogout(record.userId);
+    await this.authentikService.endSession({
+      accessTokens: [bearerToken, bodyAccessToken].filter((t): t is string => !!t),
+      refreshToken: record?.refreshToken ?? undefined,
+      sessionUuid: record?.authentikSessionUuid ?? undefined,
+    });
     await this.sessionService.revoke(sessionId);
+  }
+
+  // Handles an OIDC back-channel logout notification from Authentik (already
+  // signature-verified by the caller). Prefers the token's `sid` — it maps to
+  // exactly one device's session, so e.g. an admin terminating one Authentik
+  // session logs out only that device. Falls back to `sub` (hashed user id),
+  // which can only be resolved user-wide. Either way, echoes of logouts we
+  // initiated ourselves are ignored: our own sweeps delete ALL of the user's
+  // Authentik sessions, so the echoes carry other devices' sids too — acting
+  // on them would turn a per-device logout into logout-everywhere.
+  async handleBackchannelLogout(params: { sub?: string; sid?: string }): Promise<void> {
+    if (params.sid) {
+      const session = await this.sessionService.findByAuthentikSid(params.sid);
+      if (session) {
+        if (session.status !== TokenStatus.SUCCESS) return; // stale echo/retry — already dead
+        if (await isBackchannelLogoutSuppressed(session.userId)) return;
+        await this.sessionService.revoke(session.id);
+        return;
+      }
+      // sid never seen — token predates sid capture; fall through to sub.
+    }
+
+    if (!params.sub) {
+      console.warn('[BackchannelLogout] no matching session for sid and no sub claim');
+      return;
+    }
+    const user = await this.userService.findByAuthentikSub(params.sub);
+    if (!user) {
+      console.warn(`[BackchannelLogout] no local user for sub=${params.sub.slice(0, 8)}…`);
+      return;
+    }
+    if (await isBackchannelLogoutSuppressed(user.id)) {
+      return;
+    }
+    await this.sessionService.revokeAllForUser(user.id);
+  }
+
+  // Global logout: deletes every Authentik session and OAuth token for the
+  // user via the admin API, and revokes all local sessions. Revoking the local
+  // rows is what actually kills other devices' access tokens — the middleware
+  // rejects a bound JWT once its session row is no longer SUCCESS.
+  async logoutAllDevices(
+    sessionId: string,
+    bearerToken?: string,
+    bodyAccessToken?: string,
+  ): Promise<void> {
+    if (bearerToken) await markAccessTokenRevoked(bearerToken);
+    if (bodyAccessToken) await markAccessTokenRevoked(bodyAccessToken);
+
+    const record = await this.sessionService.findById(sessionId);
+    // Everything is being revoked here anyway — suppress the resulting
+    // back-channel echo so it doesn't do redundant work.
+    if (record?.userId) await suppressBackchannelLogout(record.userId);
+    // Authentik usernames are the phone number without the leading '+' (same
+    // convention as provisionUser); the sessions endpoint can only filter by
+    // username, not by user pk.
+    await this.authentikService.endSession({
+      accessTokens: [bearerToken, bodyAccessToken].filter((t): t is string => !!t),
+      username: record?.user?.phoneNumber?.replace(/^\+/, ''),
+      authentikUserId: record?.user?.authentikUserId,
+    });
+    if (record?.user?.authentikUserId) {
+      // Admin-API delete by user — the OAuth revoke endpoint returns 200 even
+      // for token strings it doesn't recognize, so this is the reliable sweep
+      // of every refresh/access token the user holds, not just this device's.
+      await this.authentikService
+        .purgeUserOauthTokens(record.user.authentikUserId)
+        .catch(() => {});
+    }
+    if (record?.userId) {
+      await this.sessionService.revokeAllForUser(record.userId);
+    } else {
+      await this.sessionService.revoke(sessionId);
+    }
   }
 
   async buildOAuthUrl(deviceId: string, cookieToken: string): Promise<string> {
@@ -260,6 +347,7 @@ export class UserAuthService {
       expiresIn: number;
       preferredUsername: string;
       authentikPk: string;
+      sessionUuid?: string;
     };
     try {
       oauthResult = await this.authentikService.exchangeCode(code);
@@ -311,12 +399,23 @@ export class UserAuthService {
       ip: params.ipAddress,
     });
 
+    // Revoke the previous login's refresh token before issueTokens discards
+    // the row holding it — otherwise it stays valid at Authentik for months.
+    const previousSession = await this.sessionService.findByUserAndDevice(user.id, device.id);
+    if (previousSession?.refreshToken) {
+      await this.authentikService.revokeRefreshToken(previousSession.refreshToken).catch(() => {});
+    }
+
     const tokens = await this.sessionService.issueTokens(
       user,
       device.id,
       oauthResult.refreshToken,
       oauthResult.accessToken,
-      { profileVerify: profileVerified, expiresIn: oauthResult.expiresIn },
+      {
+        profileVerify: profileVerified,
+        expiresIn: oauthResult.expiresIn,
+        authentikSessionUuid: oauthResult.sessionUuid,
+      },
     );
 
     await this.userService.updateLastLogin(user.id);
@@ -340,6 +439,7 @@ export class UserAuthService {
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       refreshToken: tokens.sessionId,
+      refreshTokenExpiresAt: tokens.sessionExpiresAt,
     };
   }
 
@@ -383,7 +483,12 @@ export class UserAuthService {
       throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user in identity provider');
     }
 
-    let oauthTokens: { accessToken: string; refreshToken: string; expiresIn: number };
+    let oauthTokens: {
+      accessToken: string;
+      refreshToken: string;
+      expiresIn: number;
+      sessionUuid?: string;
+    };
     try {
       oauthTokens = await this.authentikService.getTokensForUser(authentikSub, phone);
     } catch (err) {
@@ -401,12 +506,23 @@ export class UserAuthService {
         ? 'resume_onboarding'
         : 'login';
 
+    // Revoke the previous login's refresh token before issueTokens discards
+    // the row holding it — otherwise it stays valid at Authentik for months.
+    const previousSession = await this.sessionService.findByUserAndDevice(user.id, device.id);
+    if (previousSession?.refreshToken) {
+      await this.authentikService.revokeRefreshToken(previousSession.refreshToken).catch(() => {});
+    }
+
     const tokens = await this.sessionService.issueTokens(
       user,
       device.id,
       oauthTokens.refreshToken,
       oauthTokens.accessToken,
-      { profileVerify: profileVerified, expiresIn: oauthTokens.expiresIn },
+      {
+        profileVerify: profileVerified,
+        expiresIn: oauthTokens.expiresIn,
+        authentikSessionUuid: oauthTokens.sessionUuid,
+      },
     );
 
     await this.userService.updateLastLogin(user.id);
@@ -432,6 +548,7 @@ export class UserAuthService {
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       refreshToken: tokens.sessionId,
+      refreshTokenExpiresAt: tokens.sessionExpiresAt,
     };
   }
 

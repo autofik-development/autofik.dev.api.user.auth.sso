@@ -172,14 +172,6 @@ export class UserProfileController {
       await this.otpService.clearSetupToken(auth.sub);
       await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-      const session = await this.sessionService.findById(auth.sessionId);
-      if (session?.refreshToken) {
-        try {
-          const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-          await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
-        } catch {}
-      }
-
       return ApiResponse.success(
         res,
         {
@@ -257,14 +249,6 @@ export class UserProfileController {
 
         await this.otpService.clearSetupToken(auth.sub);
         await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
-
-        const session = await this.sessionService.findById(auth.sessionId);
-        if (session?.refreshToken) {
-          try {
-            const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-            await this.sessionService.updateRefreshToken(auth.sessionId, minted.refreshToken);
-          } catch {}
-        }
 
         return ApiResponse.success(
           res,
