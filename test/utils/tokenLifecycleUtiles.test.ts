@@ -16,7 +16,7 @@ vi.mock('../../src/config', () => ({
 import {
   markAccessTokenRevoked,
   ACCESS_TOKEN_REVOKED,
-  formatUtcTimestamp,
+  formatLocalTimestamp,
 } from '../../src/utils/sessionUtiles';
 
 describe('markAccessTokenRevoked — TTL derivation', () => {
@@ -70,10 +70,9 @@ describe('markAccessTokenRevoked — TTL derivation', () => {
   });
 });
 
-describe('formatUtcTimestamp', () => {
-  it('renders the documented wire format', () => {
-    expect(formatUtcTimestamp(new Date('2026-01-15T11:00:00.123Z'))).toBe(
-      '2026-01-15 11:00:00 UTC',
-    );
+describe('formatLocalTimestamp', () => {
+  it('renders the documented wire format in UTC+7', () => {
+    // 11:00 UTC → 18:00 in UTC+7, no suffix
+    expect(formatLocalTimestamp(new Date('2026-01-15T11:00:00.123Z'))).toBe('2026-01-15 18:00:00');
   });
 });

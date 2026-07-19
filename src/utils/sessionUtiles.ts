@@ -7,13 +7,17 @@ import { TokenStatus } from '../enum';
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-// Wire format for all expiry timestamps in API responses ("YYYY-MM-DD
-// HH:mm:ss UTC") — documented in openapi.yaml; change both together.
-export function formatUtcTimestamp(date: Date): string {
-  return date
+// Display timezone for user-facing timestamps. UTC+7 (Indochina Time) matches
+// the OTP, profile, and vehicle timestamps elsewhere in the API.
+const LOCAL_TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+// Wire format for token/session expiry timestamps ("YYYY-MM-DD HH:mm:ss" in
+// UTC+7, no suffix) — documented in openapi.yaml; change both together.
+export function formatLocalTimestamp(date: Date): string {
+  return new Date(date.getTime() + LOCAL_TZ_OFFSET_MS)
     .toISOString()
     .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, ' UTC');
+    .slice(0, 19);
 }
 
 // ── Access-token → session binding ──────────────────────────────────────────
@@ -189,9 +193,9 @@ export class SessionServiceUtiles {
 
     return {
       accessToken: authentikToken,
-      accessTokenExpiresAt: formatUtcTimestamp(new Date(Date.now() + expiresInSeconds * 1000)),
+      accessTokenExpiresAt: formatLocalTimestamp(new Date(Date.now() + expiresInSeconds * 1000)),
       sessionId: saved.id,
-      sessionExpiresAt: formatUtcTimestamp(record.expiresAt as Date),
+      sessionExpiresAt: formatLocalTimestamp(record.expiresAt as Date),
     };
   }
 

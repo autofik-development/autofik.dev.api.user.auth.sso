@@ -125,7 +125,7 @@ describe('SessionServiceUtiles', () => {
       const before = Date.now();
       const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
 
-      expect(tokens.accessTokenExpiresAt).toMatch(/ UTC$/);
+      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       const diff = new Date(tokens.accessTokenExpiresAt).getTime() - before;
       expect(diff).toBeGreaterThan(29 * 60 * 1000);
       expect(diff).toBeLessThanOrEqual(30 * 60 * 1000 + 1000);
@@ -151,7 +151,7 @@ describe('SessionServiceUtiles', () => {
       expect(diff).toBeLessThanOrEqual(thirtyDays + 1000);
     });
 
-    it('returns accessTokenExpiresAt in "YYYY-MM-DD HH:MM:SS UTC" human-readable format', async () => {
+    it('returns accessTokenExpiresAt in "YYYY-MM-DD HH:mm:ss" (UTC+7) human-readable format', async () => {
       const service = new SessionServiceUtiles();
       const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
 

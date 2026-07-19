@@ -5,7 +5,7 @@ import {
   AuthentikServiceUtiles,
   SessionServiceUtiles,
   bindAccessTokenToSession,
-  formatUtcTimestamp,
+  formatLocalTimestamp,
   markAccessTokenRevoked,
   suppressBackchannelLogout,
   isBackchannelLogoutSuppressed,
@@ -214,9 +214,9 @@ export class UserAuthService {
     return {
       state: 'refresh',
       accessToken: minted.accessToken,
-      accessTokenExpiresAt: formatUtcTimestamp(new Date(Date.now() + minted.expiresIn * 1000)),
+      accessTokenExpiresAt: formatLocalTimestamp(new Date(Date.now() + minted.expiresIn * 1000)),
       refreshToken: sessionId,
-      refreshTokenExpiresAt: formatUtcTimestamp(slidExpiry),
+      refreshTokenExpiresAt: formatLocalTimestamp(slidExpiry),
     };
   }
 

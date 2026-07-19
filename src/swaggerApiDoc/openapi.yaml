@@ -207,8 +207,8 @@ components:
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         accessTokenExpiresAt:
           type: string
-          description: Expiry of the access token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
-          example: "2024-01-15 11:00:00 UTC"
+          description: Expiry of the access token, formatted as `YYYY-MM-DD HH:mm:ss` (UTC+7).
+          example: "2024-01-15 18:00:00"
         refreshToken:
           type: string
           description: >
@@ -218,9 +218,9 @@ components:
         refreshTokenExpiresAt:
           type: string
           description: >
-            Expiry of the session token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
+            Expiry of the session token, formatted as `YYYY-MM-DD HH:mm:ss` (UTC+7).
             Re-authenticate via OTP after it expires.
-          example: "2024-02-14 11:00:00 UTC"
+          example: "2024-02-14 18:00:00"
 
     Profile:
       type: object
@@ -323,8 +323,8 @@ components:
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         accessTokenExpiresAt:
           type: string
-          description: Expiry of the new access token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
-          example: "2024-01-15 11:00:00 UTC"
+          description: Expiry of the new access token, formatted as `YYYY-MM-DD HH:mm:ss` (UTC+7).
+          example: "2024-01-15 18:00:00"
         refreshToken:
           type: string
           description: The session UUID (unchanged).
@@ -333,8 +333,8 @@ components:
           type: string
           description: >
             New session expiry — 30 days from this refresh (sliding
-            expiration), formatted as `YYYY-MM-DD HH:mm:ss UTC`.
-          example: "2024-02-14 11:00:00 UTC"
+            expiration), formatted as `YYYY-MM-DD HH:mm:ss` (UTC+7).
+          example: "2024-02-14 18:00:00"
 
     # ========== Standard Response Envelope ==========
     ApiError:
@@ -661,9 +661,9 @@ paths:
                       gender: MALE
                       dob: "2004-06-15"
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
+                  accessTokenExpiresAt: "2024-01-15 18:00:00"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
+                  refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
@@ -779,9 +779,9 @@ paths:
                     phoneNumber: "+855123456789"
                     profile: {}
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
+                  accessTokenExpiresAt: "2024-01-15 18:00:00"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
+                  refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
@@ -1193,9 +1193,9 @@ paths:
                 data:
                   state: refresh
                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
+                  accessTokenExpiresAt: "2024-01-15 18:00:00"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
-                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
+                  refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing, invalid, or expired session token — re-login via OTP

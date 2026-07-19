@@ -41,9 +41,9 @@ const hoisted = vi.hoisted(() => ({
   // SessionServiceUtiles
   mockIssueTokens: vi.fn(async () => ({
     accessToken: 'jwt-from-authentik',
-    accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'),
+    accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
     sessionId: 'session-id',
-    sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'),
+    sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
   })),
   mockFindSessionById: vi.fn(async (): Promise<any> => null),
   mockFindByAuthentikSid: vi.fn(async (): Promise<any> => null),
@@ -123,8 +123,8 @@ vi.mock('../../src/utils', () => ({
   markAccessTokenRevoked: hoisted.mockMarkAccessTokenRevoked,
   suppressBackchannelLogout: hoisted.mockSuppressBackchannelLogout,
   isBackchannelLogoutSuppressed: hoisted.mockIsBackchannelLogoutSuppressed,
-  formatUtcTimestamp: vi.fn((d: Date) =>
-    d.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'),
+  formatLocalTimestamp: vi.fn((d: Date) =>
+    new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
   ),
   AuthError: class AuthError extends Error {
     constructor(public code: string, public statusCode: number, message: string) {
@@ -174,9 +174,9 @@ describe('UserAuthService', () => {
     hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
     hoisted.mockIssueTokens.mockResolvedValue({
       accessToken: 'jwt-from-authentik',
-      accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'),
+      accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
       sessionId: 'session-id',
-      sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC'),
+      sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
     });
   });
 
@@ -275,9 +275,9 @@ describe('UserAuthService', () => {
       expect(result.state).toBe('register');
       expect(result.user.phoneNumber).toBe('+15551234567');
       expect(result.accessToken).toBe('jwt-from-authentik');
-      expect(result.accessTokenExpiresAt).toMatch(/ UTC$/);
+      expect(result.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(result.refreshToken).toBe('session-id');
-      expect(result.refreshTokenExpiresAt).toMatch(/ UTC$/);
+      expect(result.refreshTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(hoisted.mockCreateWithPhone).toHaveBeenCalledWith('+15551234567', 'telegram');
       expect(hoisted.mockProvisionUser).toHaveBeenCalledWith('+15551234567', 'new-user-id');
       expect(hoisted.mockGetTokensForUser).toHaveBeenCalledWith('ak-sub', '+15551234567');
@@ -506,9 +506,10 @@ describe('UserAuthService', () => {
       expect(hoisted.mockExtendExpiry).toHaveBeenCalledWith('session-1');
       expect(result.state).toBe('refresh');
       expect(result.accessToken).toBe('refreshed-jwt');
-      expect(result.accessTokenExpiresAt).toMatch(/ UTC$/);
+      expect(result.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(result.refreshToken).toBe('session-1');
-      expect(result.refreshTokenExpiresAt).toBe('2026-08-17 06:00:00 UTC');
+      // extendExpiry mock returns 2026-08-17T06:00:00Z → +7 → 13:00:00
+      expect(result.refreshTokenExpiresAt).toBe('2026-08-17 13:00:00');
     });
 
     it('throws AUTHENTIK_ERROR when the refresh call fails — and does NOT slide the session', async () => {
