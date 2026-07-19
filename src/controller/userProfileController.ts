@@ -67,8 +67,12 @@ export class UserProfileController {
         .replace('T', ' ')
         .replace(/\.\d{3}Z$/, ' UTC');
       return { accessToken: minted.accessToken, accessTokenExpiresAt };
-    } catch {
-      return {};
+    } catch (err) {
+      console.error('[resolveAccessToken] refreshOAuthToken failed:', err instanceof Error ? err.message : err);
+      return {
+        accessToken: undefined,
+        accessTokenExpiresAt: undefined,
+      };
     }
   }
 
@@ -154,12 +158,13 @@ export class UserProfileController {
         }
       }
 
-      const profile = await this.userService.updateProfile(auth.sub, {
-        username: username ? String(username) : undefined,
-        profileImage,
-        gender: genderValue,
-        dob: dob ? new Date(dob) : undefined,
-      });
+      const updates: Record<string, unknown> = {};
+      if (username) updates.username = String(username);
+      if (profileImage) updates.profileImage = profileImage;
+      if (genderValue) updates.gender = genderValue;
+      if (dob) updates.dob = new Date(dob);
+          
+      const profile = await this.userService.updateProfile(auth.sub, updates);
 
       const user = await this.userService.findById(auth.sub);
 
@@ -293,10 +298,9 @@ export class UserProfileController {
         );
       }
 
-      const [user, profile, session] = await Promise.all([
+      const [user, profile] = await Promise.all([
         this.userService.findById(auth.sub),
         this.userService.getProfile(auth.sub),
-        this.sessionService.findById(auth.sessionId),
       ]);
 
       if (!user) {

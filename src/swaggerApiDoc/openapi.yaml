@@ -887,7 +887,7 @@ paths:
                 image:
                   type: string
                   format: binary
-                  description: Profile image file (JPEG/PNG, max 20MB).
+                  description: Profile image file (JPEG/PNG, max 5MB).
               encoding:
                 image:
                   contentType: image/jpeg,image/png
@@ -930,7 +930,7 @@ paths:
                 image:
                   type: string
                   format: binary
-                  description: Profile image file (JPEG/PNG, max 20MB).
+                  description: Profile image file (JPEG/PNG, max 5MB).
               encoding:
                 image:
                   contentType: image/jpeg,image/png
@@ -990,9 +990,6 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
-        '404':
-          $ref: '#/components/responses/NotFound'
-          description: User not found
 
   # ========== Vehicles ==========
   /api/user/vehicles:
