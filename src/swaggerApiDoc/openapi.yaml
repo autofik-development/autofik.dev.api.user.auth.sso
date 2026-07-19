@@ -308,25 +308,33 @@ components:
 
     RefreshTokenResponse:
       type: object
-      description: New access token issued after refresh.
+      description: New access token issued after refresh; the session's 30-day window restarts.
       properties:
-        status:
-          type: string
-          enum: [success]
-          example: success
         state:
           type: string
           enum: [refresh]
           example: refresh
         accessToken:
           type: string
-          description: New JWT access token valid for 30 minutes.
+          description: >
+            New JWT access token (lifetime configured at the identity
+            provider — use `accessTokenExpiresAt`). Replace the stored token
+            with this one.
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         accessTokenExpiresAt:
           type: string
-          format: date-time
-          description: ISO 8601 timestamp when the new access token expires.
-          example: "2024-01-15T11:00:00Z"
+          description: Expiry of the new access token, formatted as `YYYY-MM-DD HH:mm:ss UTC`.
+          example: "2024-01-15 11:00:00 UTC"
+        refreshToken:
+          type: string
+          description: The session UUID (unchanged).
+          example: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+        refreshTokenExpiresAt:
+          type: string
+          description: >
+            New session expiry — 30 days from this refresh (sliding
+            expiration), formatted as `YYYY-MM-DD HH:mm:ss UTC`.
+          example: "2024-02-14 11:00:00 UTC"
 
     # ========== Standard Response Envelope ==========
     ApiError:
@@ -1154,37 +1162,45 @@ paths:
           description: Vehicle not found or access denied
 
   # ========== Session ==========
-  # /api/user/token/refresh:            # endpoint disabled — clients use refreshToken UUID directly
-  #   post:
-  #     tags: [Session]
-  #     summary: Refresh access token
-  #     description: >
-  #       Obtains a new 30-minute `accessToken` for the authenticated session.
-  #       Send the `refreshToken` (session UUID) as the `Authorization: Bearer`
-  #       header. Call this endpoint when the current `accessToken` has expired
-  #       or is about to expire.
-  #     operationId: refreshSession
-  #     security:
-  #       - bearerAuth: []
-  #     responses:
-  #       '200':
-  #         description: New access token issued
-  #         content:
-  #           application/json:
-  #             schema:
-  #               $ref: '#/components/schemas/RefreshTokenEnvelope'
-  #             example:
-  #               status: success
-  #               message: "Session refreshed successfully"
-  #               code: TOKEN_REFRESH_SUCCESS
-  #               data:
-  #                 status: success
-  #                 state: refresh
-  #                 accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-  #                 accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
-  #       '401':
-  #         $ref: '#/components/responses/Unauthorized'
-  #         description: Missing, invalid, or expired session token
+  /api/user/token/refresh:
+    post:
+      tags: [Session]
+      summary: Refresh access token (slides the session)
+      description: >
+        Obtains a fresh `accessToken` for the authenticated session. Send the
+        `refreshToken` (session UUID) as the `Authorization: Bearer` header —
+        typically after the current `accessToken` expired (the API returned
+        401). The previous access token is superseded; replace the stored one
+        with the returned value. Each successful refresh also restarts the
+        session's 30-day window (sliding expiration): active devices stay
+        logged in indefinitely, and only 30 days of inactivity requires a new
+        OTP login. A 401 from this endpoint means the session itself is dead —
+        re-authenticate via OTP.
+      operationId: refreshSession
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: New access token issued, session window extended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenEnvelope'
+              example:
+                status: success
+                message: "Session refreshed successfully"
+                code: TOKEN_REFRESH_SUCCESS
+                data:
+                  state: refresh
+                  accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                  accessTokenExpiresAt: "2024-01-15 11:00:00 UTC"
+                  refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
+                  refreshTokenExpiresAt: "2024-02-14 11:00:00 UTC"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing, invalid, or expired session token — re-login via OTP
+        '503':
+          description: Identity provider unreachable — retry later; the session is still valid
 
   /api/user/logout:
     post:

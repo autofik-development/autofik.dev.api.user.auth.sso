@@ -205,12 +205,18 @@ export class UserAuthService {
     // keeps matching this one device even after the Authentik session rotates.
     await this.sessionService.syncAuthentikSid(sessionId, minted.accessToken);
 
+    // Sliding session: a successful refresh is proof of activity, so the
+    // 30-day window restarts from now. Only 30 days of *inactivity* forces a
+    // new OTP login; stolen-session risk is handled by revocation
+    // (logout, logout/all, back-channel), not by a hard time cap.
+    const slidExpiry = await this.sessionService.extendExpiry(sessionId);
+
     return {
       state: 'refresh',
       accessToken: minted.accessToken,
       accessTokenExpiresAt: formatUtcTimestamp(new Date(Date.now() + minted.expiresIn * 1000)),
       refreshToken: sessionId,
-      refreshTokenExpiresAt: formatUtcTimestamp(record.expiresAt ?? new Date()),
+      refreshTokenExpiresAt: formatUtcTimestamp(slidExpiry),
     };
   }
 

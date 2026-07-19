@@ -51,6 +51,7 @@ const hoisted = vi.hoisted(() => ({
   mockSyncAuthentikSid: vi.fn(async () => undefined),
   mockSessionRevoke: vi.fn(async () => undefined),
   mockRevokeAllForUser: vi.fn(async () => undefined),
+  mockExtendExpiry: vi.fn(async () => new Date('2026-08-17T06:00:00.000Z')),
   mockBindAccessTokenToSession: vi.fn(async () => undefined),
   mockMarkAccessTokenRevoked: vi.fn(async () => undefined),
   mockSuppressBackchannelLogout: vi.fn(async () => undefined),
@@ -112,6 +113,7 @@ vi.mock('../../src/utils', () => ({
       findByUserAndDevice: vi.fn(),
       updateRefreshToken: hoisted.mockUpdateRefreshToken,
       syncAuthentikSid: hoisted.mockSyncAuthentikSid,
+      extendExpiry: hoisted.mockExtendExpiry,
       setProfileVerified: vi.fn(),
       revoke: hoisted.mockSessionRevoke,
       revokeAllForUser: hoisted.mockRevokeAllForUser,
@@ -499,14 +501,17 @@ describe('UserAuthService', () => {
       );
       // Re-aligns the stored sid with the newly minted token
       expect(hoisted.mockSyncAuthentikSid).toHaveBeenCalledWith('session-1', 'refreshed-jwt');
+      // Sliding session: a successful refresh restarts the 30-day window and
+      // the response reflects the slid expiry, not the original one
+      expect(hoisted.mockExtendExpiry).toHaveBeenCalledWith('session-1');
       expect(result.state).toBe('refresh');
       expect(result.accessToken).toBe('refreshed-jwt');
       expect(result.accessTokenExpiresAt).toMatch(/ UTC$/);
       expect(result.refreshToken).toBe('session-1');
-      expect(result.refreshTokenExpiresAt).toMatch(/ UTC$/);
+      expect(result.refreshTokenExpiresAt).toBe('2026-08-17 06:00:00 UTC');
     });
 
-    it('throws AUTHENTIK_ERROR when the refresh call fails', async () => {
+    it('throws AUTHENTIK_ERROR when the refresh call fails — and does NOT slide the session', async () => {
       hoisted.mockFindSessionById.mockResolvedValue({
         id: 'session-1',
         refreshToken: 'stored-oauth-refresh',
@@ -519,6 +524,8 @@ describe('UserAuthService', () => {
         code: 'AUTHENTIK_ERROR',
         statusCode: 503,
       });
+      // A failed refresh must not count as activity
+      expect(hoisted.mockExtendExpiry).not.toHaveBeenCalled();
     });
   });
 
