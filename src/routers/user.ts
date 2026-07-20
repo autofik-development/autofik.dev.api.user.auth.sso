@@ -19,6 +19,7 @@ router.post('/otp/resend/sms', controller.resendSmsOtp);
 // router.post('/token/refresh', requireAuth, controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
 router.get('/profile', requireAuth, profileController.getProfile);
+router.get('/info', requireAuth, profileController.info);
 router.put(
   '/profile',
   requireAuth,

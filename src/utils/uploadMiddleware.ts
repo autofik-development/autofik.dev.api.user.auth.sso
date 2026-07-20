@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { ApiResponse } from './responseUtiles';
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
 
