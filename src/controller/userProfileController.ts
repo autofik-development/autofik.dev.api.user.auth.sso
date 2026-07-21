@@ -19,6 +19,7 @@ export class UserProfileController {
     this.updateProfile = this.updateProfile.bind(this);
     this.getProfile = this.getProfile.bind(this);
     this.updateProfileImage = this.updateProfileImage.bind(this);
+    this.info = this.info.bind(this);
   }
 
   private formatProfile(profile: Record<string, any> | null) {
@@ -52,6 +53,27 @@ export class UserProfileController {
       'INTERNAL_SERVER_ERROR',
       500,
     );
+  }
+
+  private async resolveAccessToken(sessionId?: string): Promise<{ accessToken?: string; accessTokenExpiresAt?: string }> {
+    if (!sessionId) return {};
+    const session = await this.sessionService.findById(sessionId);
+    if (!session?.refreshToken) return {};
+    try {
+      const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
+      const expiresInSeconds = minted.expiresIn ?? 30 * 60;
+      const accessTokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000)
+        .toISOString()
+        .replace('T', ' ')
+        .replace(/\.\d{3}Z$/, ' UTC');
+      return { accessToken: minted.accessToken, accessTokenExpiresAt };
+    } catch (err) {
+      console.error('[resolveAccessToken] refreshOAuthToken failed:', err instanceof Error ? err.message : err);
+      return {
+        accessToken: undefined,
+        accessTokenExpiresAt: undefined,
+      };
+    }
   }
 
   async getProfile(req: Request, res: Response) {
@@ -136,12 +158,13 @@ export class UserProfileController {
         }
       }
 
-      const profile = await this.userService.updateProfile(auth.sub, {
-        username: username ? String(username) : undefined,
-        profileImage,
-        gender: genderValue,
-        dob: dob ? new Date(dob) : undefined,
-      });
+      const updates: Record<string, unknown> = {};
+      if (username) updates.username = String(username);
+      if (profileImage) updates.profileImage = profileImage;
+      if (genderValue) updates.gender = genderValue;
+      if (dob) updates.dob = new Date(dob);
+          
+      await this.userService.updateProfile(auth.sub, updates);
 
       const user = await this.userService.findById(auth.sub);
 
@@ -174,15 +197,7 @@ export class UserProfileController {
 
       return ApiResponse.success(
         res,
-        {
-          user: {
-            id: user?.id,
-            phoneNumber: user?.phoneNumber,
-            referralCode: user?.referralCode,
-            userStatus: user?.userStatus,
-            profile: this.formatProfile(profile),
-          },
-        },
+        undefined,
         'Profile updated successfully',
         'PROFILE_UPDATE_SUCCESS',
       );
@@ -221,7 +236,6 @@ export class UserProfileController {
         await this.userService.updateProfile(auth.sub, { profileImage });
 
         const user = await this.userService.findById(auth.sub);
-        const profile = await this.userService.getProfile(auth.sub);
 
         if (user?.authentikUserId) {
           try {
@@ -252,15 +266,7 @@ export class UserProfileController {
 
         return ApiResponse.success(
           res,
-          {
-            user: {
-              id: user?.id,
-              phoneNumber: user?.phoneNumber,
-              referralCode: user?.referralCode,
-              userStatus: user?.userStatus,
-              profile: this.formatProfile(profile),
-            },
-          },
+          undefined,
           'Profile image updated successfully',
           'PROFILE_IMAGE_UPDATE_SUCCESS',
         );
@@ -273,6 +279,52 @@ export class UserProfileController {
           500,
         );
       }
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async info(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const [user, profile] = await Promise.all([
+        this.userService.findById(auth.sub),
+        this.userService.getProfile(auth.sub),
+      ]);
+
+      if (!user) {
+        return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
+      }
+
+      const { accessToken, accessTokenExpiresAt } = await this.resolveAccessToken(auth.sessionId);
+
+      return ApiResponse.success(
+        res,
+        {
+          user: {
+            id: user.id,
+            phoneNumber: user.phoneNumber,
+            role: user.role,
+            referralCode: user.referralCode,
+            userStatus: user.userStatus,
+            profile: this.formatProfile(profile),
+          },
+          accessToken,
+          accessTokenExpiresAt,
+        },
+        'Profile verified successfully',
+        'PROFILE_VERIFY_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }

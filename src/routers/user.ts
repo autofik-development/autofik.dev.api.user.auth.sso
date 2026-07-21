@@ -23,6 +23,7 @@ router.post('/logout/all', requireAuth, controller.logoutAll);
 // provider). Authenticated by logout_token signature, NOT requireAuth.
 router.post('/auth/logout', controller.backchannelLogout);
 router.get('/profile', requireAuth, profileController.getProfile);
+router.get('/info', requireAuth, profileController.info);
 router.put(
   '/profile',
   requireAuth,

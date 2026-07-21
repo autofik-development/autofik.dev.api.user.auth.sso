@@ -39,19 +39,6 @@ export interface VerifySmsOtpParams {
 export interface VerifyOtpResult {
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
-  user: {
-    id: string;
-    phoneNumber?: string;
-    role: UserRole;
-    referralCode?: string;
-    userStatus?: UserStatus;
-    profile?: {
-      username?: string;
-      profileImage?: string;
-      gender?: UserGender;
-      dob?: Date;
-    };
-  };
   accessToken: string;
   accessTokenExpiresAt: string;
   refreshToken: string;
@@ -429,19 +416,6 @@ export class UserAuthService {
     return {
       state: loginState,
       isNewUser,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        role: user.role,
-        profile: user.profile
-          ? {
-              username: user.profile.username,
-              profileImage: user.profile.profileImage,
-              gender: user.profile.gender,
-              dob: user.profile.dob,
-            }
-          : undefined,
-      },
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       refreshToken: tokens.sessionId,
@@ -536,21 +510,6 @@ export class UserAuthService {
     return {
       state,
       isNewUser,
-      user: {
-        id: user.id,
-        phoneNumber: user.phoneNumber,
-        role: user.role,
-        referralCode: user.referralCode,
-        userStatus: user.userStatus,
-        profile: user.profile
-          ? {
-              username: user.profile.username,
-              profileImage: user.profile.profileImage,
-              gender: user.profile.gender,
-              dob: user.profile.dob,
-            }
-          : undefined,
-      },
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
       refreshToken: tokens.sessionId,
