@@ -27,6 +27,12 @@ export class User {
   @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, nullable: true, unique: true })
   authentikUserId?: string;
 
+  // OIDC `sub` claim from Authentik tokens (provider sub_mode: hashed_user_id).
+  // Needed to resolve back-channel logout_tokens, whose only user reference is
+  // this hash — it is not queryable via the Authentik admin API.
+  @Column({ type: 'varchar', name: 'authentik_sub', length: 255, nullable: true, unique: true })
+  authentikSub?: string;
+
   @Column({
     type: 'enum',
     enum: UserRole,

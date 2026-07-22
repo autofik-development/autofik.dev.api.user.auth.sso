@@ -18,6 +18,12 @@ export class AuthentikServiceUtiles {
   async provisionUser(phone: string, userId: string): Promise<ProvisionResult> {
     try {
       const strippedPhone = phone.replace(/^\+/, '');
+      if (!strippedPhone) {
+        console.warn(
+          `[AuthentikService] provisionUser called with empty phone for userId=${userId}`,
+        );
+        return { authentikSub: '' };
+      }
       const result = await this.getClient().loginUserByPhone(
         strippedPhone,
         `${strippedPhone}@phone.autofik.dev`,
@@ -45,7 +51,12 @@ export class AuthentikServiceUtiles {
   async getTokensForUser(
     authentikPk: string,
     phone: string,
-  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+  ): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    sessionUuid?: string;
+  }> {
     return this.withUserLock(authentikPk, async () => {
       const username = phone.replace(/^\+/, '');
       const freshPassword = crypto.randomBytes(24).toString('base64url');
@@ -54,7 +65,22 @@ export class AuthentikServiceUtiles {
         JSON.stringify({ deviceId: phone, nonce: crypto.randomUUID() }),
       ).toString('base64url');
       const { code, codeVerifier } = await this.getClient().getAuthCodeViaRecovery(authentikPk, state, username, freshPassword);
-      return await this.getClient().exchangeAuthCode(code, codeVerifier);
+      const tokens = await this.getClient().exchangeAuthCode(code, codeVerifier);
+
+      // Identify the Authentik session this login flow just created, while
+      // still inside the per-user lock (so a concurrent login can't be the
+      // "newest"). Stored per device session, it lets logout delete exactly
+      // this session instead of sweeping the user's. Best-effort: without it,
+      // logout skips session deletion and the session self-expires (~1 day).
+      let sessionUuid: string | undefined;
+      const found = await this.getClient().findNewestSessionUuid(username, authentikPk);
+      if (found.success) {
+        sessionUuid = found.uuid;
+      } else {
+        console.warn('[AuthentikService] could not capture login session uuid:', found.error);
+      }
+
+      return { ...tokens, sessionUuid };
     });
   }
 
@@ -103,6 +129,7 @@ export class AuthentikServiceUtiles {
     expiresIn: number;
     preferredUsername: string;
     authentikPk: string;
+    sessionUuid?: string;
   }> {
     const tokens = await this.getClient().exchangeAuthCode(code, codeVerifier);
     const userInfo = await this.getClient().getUserInfo(tokens.accessToken);
@@ -114,12 +141,30 @@ export class AuthentikServiceUtiles {
     if (!found.success || !found.user) {
       throw new Error(`Authentik user not found for username: ${preferredUsername}`);
     }
+
+    // Same session-uuid capture as getTokensForUser, so browser-flow logins
+    // also get per-device session deletion at logout. This path runs without
+    // the per-user lock, so a concurrent login could in theory be the
+    // "newest" — worst case logout deletes a sibling login artifact, never
+    // its tokens. Best-effort.
+    let sessionUuid: string | undefined;
+    const session = await this.getClient().findNewestSessionUuid(
+      preferredUsername,
+      String(found.user.pk),
+    );
+    if (session.success) {
+      sessionUuid = session.uuid;
+    } else {
+      console.warn('[AuthentikService] could not capture login session uuid:', session.error);
+    }
+
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresIn: tokens.expiresIn,
       preferredUsername,
       authentikPk: String(found.user.pk),
+      sessionUuid,
     };
   }
 
@@ -141,6 +186,61 @@ export class AuthentikServiceUtiles {
     if (!result.success) {
       console.warn('[AuthentikService] revokeRefreshToken failed:', result.error);
     }
+  }
+
+  async terminateUserSessions(username: string, authentikPk: string): Promise<void> {
+    const result = await this.getClient().deleteUserSessions(username, authentikPk);
+    if (!result.success) {
+      console.warn('[AuthentikService] terminateUserSessions failed:', result.error);
+    }
+  }
+
+  async terminateSession(sessionUuid: string): Promise<void> {
+    const result = await this.getClient().deleteSessionByUuid(sessionUuid);
+    if (!result.success) {
+      console.warn('[AuthentikService] terminateSession failed:', result.error);
+    }
+  }
+
+  async purgeUserOauthTokens(authentikPk: string): Promise<void> {
+    const result = await this.getClient().deleteUserOauthTokens(authentikPk);
+    if (!result.success) {
+      console.warn('[AuthentikService] purgeUserOauthTokens failed:', result.error);
+    }
+  }
+
+  // Manual stand-in for OIDC's end-session endpoint. That endpoint identifies
+  // the session to end purely from the caller's browser cookie — this backend
+  // never holds one (logins are driven server-side via recovery-code
+  // exchange), so calling it does nothing real. This does the same net
+  // effect ourselves through the admin/OAuth APIs: revoke the specific
+  // access/refresh tokens by value, and delete Authentik login sessions —
+  // exactly one when `sessionUuid` identifies the device's own session
+  // (per-device logout), or the user's whole set when only `username` +
+  // `authentikUserId` are given (logout-all / legacy rows have no uuid, and
+  // those sessions self-expire within ~a day anyway). The steps are
+  // independent, so they run in parallel — this sits on the user-facing
+  // logout path and must not serialize several Authentik round-trips.
+  // Failures are logged by each step, never thrown.
+  async endSession(params: {
+    accessTokens?: string[];
+    refreshToken?: string;
+    sessionUuid?: string;
+    username?: string;
+    authentikUserId?: string;
+  }): Promise<void> {
+    const steps: Promise<void>[] = (params.accessTokens ?? []).map((token) =>
+      this.revokeAccessToken(token),
+    );
+    if (params.refreshToken) {
+      steps.push(this.revokeRefreshToken(params.refreshToken));
+    }
+    if (params.sessionUuid) {
+      steps.push(this.terminateSession(params.sessionUuid));
+    } else if (params.username && params.authentikUserId) {
+      steps.push(this.terminateUserSessions(params.username, params.authentikUserId));
+    }
+    await Promise.allSettled(steps);
   }
 
   private getClient(): AuthentikClient {

@@ -38,6 +38,20 @@ export interface AuthentikConfig {
   apiToken?: string;
 }
 
+// Scope for tokens handed to API clients. Strips `profile` from the
+// configured scope: profile claims embed the user's phone number in the JWT
+// payload (readable by anyone holding the token, even after revocation), and
+// the API authenticates via the session binding, which needs no identity
+// claims. The browser SSO flow (buildAuthUrl/exchangeCode) keeps the full
+// configured scope — it reads preferred_username from userinfo.
+function clientTokenScope({ offline = true }: { offline?: boolean } = {}): string {
+  const configured = (process.env.AUTHENTIK_SCOPE || 'openid profile offline_access').split(/\s+/);
+  const scopes = configured.filter((s) => s && s !== 'profile');
+  if (!scopes.includes('openid')) scopes.push('openid');
+  if (offline && !scopes.includes('offline_access')) scopes.push('offline_access');
+  return scopes.join(' ');
+}
+
 export class AuthentikClient {
   private client: AxiosInstance;
 
@@ -150,7 +164,11 @@ export class AuthentikClient {
     lastName?: string,
   ) {
     try {
-      const name = `${firstName || ''} ${lastName || ''}`.trim();
+      // Authentik rejects blank username/name on user creation.
+      if (!username) {
+        return { success: false, error: 'username is required to provision an Authentik user' };
+      }
+      const name = `${firstName || ''} ${lastName || ''}`.trim() || username;
 
       let user;
 
@@ -284,7 +302,7 @@ export class AuthentikClient {
     appPasswordKey: string,
   ): Promise<{ accessToken: string; expiresIn: number }> {
     try {
-      const scope = process.env.AUTHENTIK_SCOPE || 'openid profile';
+      const scope = clientTokenScope({ offline: false });
       const response = await this.client.post(
         '/application/o/token/',
         qs.stringify({
@@ -351,6 +369,164 @@ export class AuthentikClient {
       };
     }
   }
+  // The authenticated_sessions list endpoint does NOT support filtering by
+  // user pk — an unknown `?user=` param is silently ignored and the API
+  // returns every user's sessions. Filter server-side by `user__username`
+  // (the only user filter this endpoint supports) and additionally verify
+  // each session's owner pk before deleting, so a filter regression can
+  // never wipe other users' sessions.
+  async deleteUserSessions(username: string, expectedUserPk: string) {
+    if (!username || !expectedUserPk) {
+      return {
+        success: false,
+        error: 'username and user pk are required to delete sessions',
+      };
+    }
+    try {
+      let deleted = 0;
+      let total = 0;
+
+      // The list endpoint is paginated; re-fetch page 1 until it comes back
+      // empty (deleting shifts remaining items forward). Bail if a whole page
+      // fails to delete so a persistent error can't loop forever.
+      for (;;) {
+        const res = await this.client.get(
+          `/api/v3/core/authenticated_sessions/?user__username=${encodeURIComponent(username)}`,
+          { headers: this.getAuthHeader() },
+        );
+
+        const sessions: Array<{ uuid: string; user: number | string }> = res.data?.results ?? [];
+        const owned = sessions.filter((s) => String(s.user) === String(expectedUserPk));
+        if (owned.length === 0) break;
+        total += owned.length;
+
+        let deletedThisPage = 0;
+        for (const session of owned) {
+          try {
+            await this.client.delete(`/api/v3/core/authenticated_sessions/${session.uuid}/`, {
+              headers: this.getAuthHeader(),
+            });
+            deleted += 1;
+            deletedThisPage += 1;
+          } catch (error: any) {
+            console.warn(
+              `[AuthentikClient] failed to delete session ${session.uuid}:`,
+              parseAuthentikError(error),
+            );
+          }
+        }
+        if (deletedThisPage === 0) break;
+      }
+
+      return { success: true, deleted, total };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
+  // The token's `sid` claim cannot be matched to a session via the API (it
+  // hashes the internal cookie key, which is never exposed). Instead we
+  // identify "our" session right after the login flow creates it: logins per
+  // user are serialized by a Redis lock, so the newest owned session is the
+  // one this flow just made.
+  async findNewestSessionUuid(username: string, expectedUserPk: string) {
+    if (!username || !expectedUserPk) {
+      return {
+        success: false as const,
+        error: 'username and user pk are required to find a session',
+      };
+    }
+    try {
+      const res = await this.client.get(
+        `/api/v3/core/authenticated_sessions/?user__username=${encodeURIComponent(username)}`,
+        { headers: this.getAuthHeader() },
+      );
+
+      const sessions: Array<{ uuid: string; user: number | string; last_used?: string }> =
+        res.data?.results ?? [];
+      const owned = sessions.filter((s) => String(s.user) === String(expectedUserPk));
+      if (owned.length === 0) {
+        return { success: true as const, uuid: undefined };
+      }
+      const newest = owned.reduce((a, b) =>
+        new Date(a.last_used ?? 0) >= new Date(b.last_used ?? 0) ? a : b,
+      );
+      return { success: true as const, uuid: newest.uuid };
+    } catch (error: any) {
+      return {
+        success: false as const,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
+  async deleteSessionByUuid(sessionUuid: string) {
+    try {
+      await this.client.delete(`/api/v3/core/authenticated_sessions/${sessionUuid}/`, {
+        headers: this.getAuthHeader(),
+      });
+      return { success: true as const };
+    } catch (error: any) {
+      // Already gone counts as done — sessions self-expire within ~a day.
+      if (error?.response?.status === 404) {
+        return { success: true as const };
+      }
+      return {
+        success: false as const,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
+  // Deletes OAuth2 tokens by user via the admin API instead of the OAuth revoke
+  // endpoint — revoke silently returns 200 for token strings it doesn't
+  // recognize, so stale stored tokens would otherwise survive.
+  async deleteUserOauthTokens(userPk: string) {
+    const endpoints = ['/api/v3/oauth2/refresh_tokens/', '/api/v3/oauth2/access_tokens/'];
+    try {
+      let deleted = 0;
+      let total = 0;
+
+      for (const base of endpoints) {
+        // Same pagination handling as deleteUserSessions.
+        for (;;) {
+          const res = await this.client.get(`${base}?user=${encodeURIComponent(userPk)}`, {
+            headers: this.getAuthHeader(),
+          });
+
+          const tokens: Array<{ pk: number }> = res.data?.results ?? [];
+          if (tokens.length === 0) break;
+          total += tokens.length;
+
+          let deletedThisPage = 0;
+          for (const t of tokens) {
+            try {
+              await this.client.delete(`${base}${t.pk}/`, { headers: this.getAuthHeader() });
+              deleted += 1;
+              deletedThisPage += 1;
+            } catch (error: any) {
+              console.warn(
+                `[AuthentikClient] failed to delete oauth token ${t.pk}:`,
+                parseAuthentikError(error),
+              );
+            }
+          }
+          if (deletedThisPage === 0) break;
+        }
+      }
+
+      return { success: true, deleted, total };
+    } catch (error: any) {
+      return {
+        success: false,
+        error: parseAuthentikError(error),
+      };
+    }
+  }
+
   async setUserPassword(userPk: string, password: string): Promise<void> {
     try {
       await this.client.post(
@@ -367,7 +543,7 @@ export class AuthentikClient {
     username: string,
     password: string,
   ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
-    const scope = process.env.AUTHENTIK_SCOPE || 'openid profile offline_access';
+    const scope = clientTokenScope();
 
     try {
       const response = await this.client.post(
@@ -471,8 +647,7 @@ export class AuthentikClient {
   async buildOneTimeLoginUrl(userPk: string, state: string): Promise<string> {
     const recoveryLink = await this.createRecoveryLink(userPk);
 
-    const baseScope = process.env.AUTHENTIK_SCOPE || 'openid profile';
-    const scope = baseScope.includes('offline_access') ? baseScope : `${baseScope} offline_access`;
+    const scope = clientTokenScope();
 
     const authorizeParams = new URLSearchParams({
       response_type: 'code',
@@ -518,8 +693,7 @@ export class AuthentikClient {
       flowIdx >= 0 && pathParts[flowIdx + 1] ? pathParts[flowIdx + 1] : 'default-recovery-flow';
 
 
-    const baseScope = process.env.AUTHENTIK_SCOPE || 'openid profile';
-    const scope = baseScope.includes('offline_access') ? baseScope : `${baseScope} offline_access`;
+    const scope = clientTokenScope();
     const authorizeParams = new URLSearchParams({
       response_type: 'code',
       client_id: this.config.clientId,

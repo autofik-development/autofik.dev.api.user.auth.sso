@@ -9,6 +9,16 @@ const hoisted = vi.hoisted(() => ({
   mockRefreshOAuthToken: vi.fn(),
   mockSetUserAttributes: vi.fn(),
   mockAddUserToGroup: vi.fn(),
+  mockRevokeToken: vi.fn(async () => ({ success: true })),
+  mockDeleteUserSessions: vi.fn(async () => ({ success: true, deleted: 0, total: 0 })),
+  mockDeleteUserOauthTokens: vi.fn(async () => ({ success: true, deleted: 0, total: 0 })),
+  mockFindNewestSessionUuid: vi.fn(
+    async (): Promise<{ success: boolean; uuid?: string; error?: string }> => ({
+      success: true,
+      uuid: 'sess-uuid-1',
+    }),
+  ),
+  mockDeleteSessionByUuid: vi.fn(async () => ({ success: true })),
 }));
 
 vi.mock('../../src/config/postgresqlConfigs', () => ({
@@ -25,6 +35,11 @@ vi.mock('../../src/config/authentikConfigs', () => ({
       refreshOAuthToken: hoisted.mockRefreshOAuthToken,
       setUserAttributes: hoisted.mockSetUserAttributes,
       addUserToGroup: hoisted.mockAddUserToGroup,
+      revokeToken: hoisted.mockRevokeToken,
+      deleteUserSessions: hoisted.mockDeleteUserSessions,
+      deleteUserOauthTokens: hoisted.mockDeleteUserOauthTokens,
+      findNewestSessionUuid: hoisted.mockFindNewestSessionUuid,
+      deleteSessionByUuid: hoisted.mockDeleteSessionByUuid,
     };
   }),
 }));
@@ -114,7 +129,33 @@ describe('AuthentikServiceUtiles', () => {
       expect(hoisted.mockSetUserPassword).toHaveBeenCalledWith('pk-42', expect.any(String));
       expect(hoisted.mockGetAuthCodeViaRecovery).toHaveBeenCalledWith('pk-42', expect.any(String), '6281234567', expect.any(String));
       expect(hoisted.mockExchangeAuthCode).toHaveBeenCalledWith('auth-code-xyz', 'verifier-abc');
-      expect(result).toEqual({ accessToken: 'access-tok', refreshToken: 'refresh-tok', expiresIn: 900 });
+      // Also captures the Authentik session this login created (for
+      // per-device session deletion at logout)
+      expect(hoisted.mockFindNewestSessionUuid).toHaveBeenCalledWith('6281234567', 'pk-42');
+      expect(result).toEqual({
+        accessToken: 'access-tok',
+        refreshToken: 'refresh-tok',
+        expiresIn: 900,
+        sessionUuid: 'sess-uuid-1',
+      });
+    });
+
+    it('returns tokens without a sessionUuid when session capture fails (best-effort)', async () => {
+      hoisted.mockGetAuthCodeViaRecovery.mockResolvedValue({ code: 'c', codeVerifier: 'v' });
+      hoisted.mockExchangeAuthCode.mockResolvedValue({
+        accessToken: 'access-tok',
+        refreshToken: 'refresh-tok',
+        expiresIn: 900,
+      });
+      hoisted.mockFindNewestSessionUuid.mockResolvedValue({ success: false, error: 'api down' });
+
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const service = new AuthentikServiceUtiles();
+      const result = await service.getTokensForUser('pk-42', '+6281234567');
+
+      expect(result.accessToken).toBe('access-tok');
+      expect(result.sessionUuid).toBeUndefined();
+      warnSpy.mockRestore();
     });
 
     it('propagates errors from getAuthCodeViaRecovery', async () => {
@@ -162,6 +203,76 @@ describe('AuthentikServiceUtiles', () => {
 
       expect(hoisted.mockRefreshOAuthToken).toHaveBeenCalledWith('old-refresh-token');
       expect(result).toEqual({ accessToken: 'new-access', refreshToken: 'new-refresh', expiresIn: 1800 });
+    });
+  });
+
+  describe('endSession', () => {
+    it('revokes each access token, revokes the refresh token, and sweeps login sessions', async () => {
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({
+        accessTokens: ['access-jwt-1', 'access-jwt-2'],
+        refreshToken: 'refresh-tok',
+        username: '15551234567',
+        authentikUserId: 'pk-42',
+      });
+
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledWith('access-jwt-1', 'access_token');
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledWith('access-jwt-2', 'access_token');
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledWith('refresh-tok', 'refresh_token');
+      expect(hoisted.mockDeleteUserSessions).toHaveBeenCalledWith('15551234567', 'pk-42');
+    });
+
+    it('deletes exactly one session when a sessionUuid is given — never the user-wide sweep', async () => {
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({
+        accessTokens: ['access-jwt'],
+        refreshToken: 'refresh-tok',
+        sessionUuid: 'sess-uuid-1',
+        username: '15551234567',
+        authentikUserId: 'pk-42',
+      });
+
+      expect(hoisted.mockDeleteSessionByUuid).toHaveBeenCalledWith('sess-uuid-1');
+      expect(hoisted.mockDeleteUserSessions).not.toHaveBeenCalled();
+    });
+
+    it('revokes exactly the access tokens it is given', async () => {
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({ accessTokens: ['access-jwt'] });
+
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledTimes(1);
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledWith('access-jwt', 'access_token');
+    });
+
+    it('skips the refresh-token revoke when none is given', async () => {
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({});
+
+      expect(hoisted.mockRevokeToken).not.toHaveBeenCalled();
+      expect(hoisted.mockDeleteUserSessions).not.toHaveBeenCalled();
+    });
+
+    it('skips the session sweep unless both username and authentikUserId are given', async () => {
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({ username: '15551234567' });
+      await service.endSession({ authentikUserId: 'pk-42' });
+
+      expect(hoisted.mockDeleteUserSessions).not.toHaveBeenCalled();
+    });
+
+    it('does not let one failing step block the others', async () => {
+      hoisted.mockRevokeToken.mockRejectedValueOnce(new Error('authentik down'));
+
+      const service = new AuthentikServiceUtiles();
+      await service.endSession({
+        accessTokens: ['access-jwt'],
+        refreshToken: 'refresh-tok',
+        username: '15551234567',
+        authentikUserId: 'pk-42',
+      });
+
+      expect(hoisted.mockRevokeToken).toHaveBeenCalledWith('refresh-tok', 'refresh_token');
+      expect(hoisted.mockDeleteUserSessions).toHaveBeenCalledWith('15551234567', 'pk-42');
     });
   });
 });

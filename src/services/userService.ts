@@ -35,6 +35,10 @@ export class UserService {
     });
   }
 
+  async findByAuthentikSub(authentikSub: string): Promise<User | null> {
+    return await this.userRepository.findOne({ where: { authentikSub } });
+  }
+
   async createWithPhone(phoneNumber: string, loginType: LoginType): Promise<User> {
     const user = this.userRepository.create({
       phoneNumber,
