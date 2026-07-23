@@ -1477,6 +1477,7 @@ paths:
                 code: VERIFY_TOKEN_GET_SUCCESS
                 data:
                   - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
                     otpVerify: true
                     profileVerify: false
                     TokenStatus: success
@@ -1508,6 +1509,7 @@ paths:
                 code: VERIFY_TOKEN_LIST_SUCCESS
                 data:
                   - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
                     otpVerify: true
                     profileVerify: false
                     TokenStatus: success

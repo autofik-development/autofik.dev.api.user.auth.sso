@@ -2,14 +2,6 @@ import { Request, Response } from 'express';
 import { UserVerifyTokenService, VerifyTokenResponse } from '../services/userVerifyTokenService';
 import { ApiResponse } from '../utils';
 
-type VerifyTokenResponseRaw = {
-  userId: string;
-  otpVerify: boolean;
-  profileVerify: boolean;
-  TokenStatus: string;
-  isLogout: boolean;
-};
-
 export class VerifyTokenController {
   private verifyTokenService = new UserVerifyTokenService();
 

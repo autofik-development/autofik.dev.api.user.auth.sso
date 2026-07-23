@@ -3,6 +3,7 @@ import { VerifyToken } from '../entities';
 
 export interface VerifyTokenResponse {
   userId: string;
+  deviceId: string;
   otpVerify: boolean;
   profileVerify: boolean;
   TokenStatus: string;
@@ -33,6 +34,7 @@ export class UserVerifyTokenService {
     if (!token) return null;
     return {
       userId: token.userId,
+      deviceId: token.deviceId,
       otpVerify: token.otpVerify,
       profileVerify: token.profileVerify,
       TokenStatus: token.status,
@@ -43,6 +45,7 @@ export class UserVerifyTokenService {
   toResponseList(tokens: VerifyToken[]): VerifyTokenResponse[] {
     return tokens.map((t) => ({
       userId: t.userId,
+      deviceId: t.deviceId,
       otpVerify: t.otpVerify,
       profileVerify: t.profileVerify,
       TokenStatus: t.status,
