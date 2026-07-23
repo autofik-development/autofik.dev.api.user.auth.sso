@@ -6,7 +6,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import { userRouter, webhookRouter } from './routers';
+import { userRouter, webhookRouter, verifyTokenRouter } from './routers';
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
 import { setupSwagger } from './swaggerApiDoc/swagger';
@@ -90,6 +90,7 @@ async function startServer() {
     setupSwagger(app);
 
     app.use('/api/user', userRouter);
+    app.use('/api/user', verifyTokenRouter);
     app.use('/webhook', webhookRouter);
     // Health check endpoint
     app.get('/health', async (req, res) => {

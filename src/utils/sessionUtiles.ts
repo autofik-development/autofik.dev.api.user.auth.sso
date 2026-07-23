@@ -254,15 +254,17 @@ export class SessionServiceUtiles {
   }
 
   async revoke(sessionId: string): Promise<void> {
-    // Clear the stored Authentik refresh token — it is revoked upstream at
-    // logout and must not remain readable in the database.
-    await this.repo.update(sessionId, { status: TokenStatus.UNAUTH, refreshToken: null });
+    await this.repo.update(sessionId, {
+      status: TokenStatus.UNAUTH,
+      refreshToken: null,
+      isLogout: true,
+    });
   }
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.repo.update(
       { userId, status: TokenStatus.SUCCESS },
-      { status: TokenStatus.UNAUTH, refreshToken: null },
+      { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
     );
   }
 }

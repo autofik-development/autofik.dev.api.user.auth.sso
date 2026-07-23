@@ -1,0 +1,52 @@
+import { AppDataSource } from '../config';
+import { VerifyToken } from '../entities';
+
+export interface VerifyTokenResponse {
+  userId: string;
+  otpVerify: boolean;
+  profileVerify: boolean;
+  TokenStatus: string;
+  isLogout: boolean;
+}
+
+export class UserVerifyTokenService {
+  private repo = AppDataSource.getRepository(VerifyToken);
+
+  async findById(id: string): Promise<VerifyToken | null> {
+    return await this.repo.findOne({
+      where: { id },
+      relations: { user: true },
+    });
+  }
+
+  async findByUserId(userId: string): Promise<VerifyToken[]> {
+    return await this.repo.find({
+      where: { userId },
+    });
+  }
+
+  async findAll(): Promise<VerifyToken[]> {
+    return await this.repo.find();
+  }
+
+  toResponse(token: VerifyToken | null): VerifyTokenResponse | null {
+    if (!token) return null;
+    return {
+      userId: token.userId,
+      otpVerify: token.otpVerify,
+      profileVerify: token.profileVerify,
+      TokenStatus: token.status,
+      isLogout: token.isLogout,
+    };
+  }
+
+  toResponseList(tokens: VerifyToken[]): VerifyTokenResponse[] {
+    return tokens.map((t) => ({
+      userId: t.userId,
+      otpVerify: t.otpVerify,
+      profileVerify: t.profileVerify,
+      TokenStatus: t.status,
+      isLogout: t.isLogout,
+    }));
+  }
+}

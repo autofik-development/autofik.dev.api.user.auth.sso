@@ -29,6 +29,8 @@ tags:
     description: Session and token management
   - name: Webhook
     description: Incoming webhook endpoints
+  - name: Verify Token
+    description: Verify token lookup endpoints exposed for trusted server-to-server use.
 
 components:
   securitySchemes:
@@ -44,6 +46,11 @@ components:
       type: http
       scheme: bearer
       description: Static bearer token used to authenticate inbound webhook calls from Authentik.
+    publishableApiKey:
+      type: apiKey
+      in: header
+      name: x-publishable-api-key
+      description: Publishable API key issued for trusted server-to-server integrations.
 
   schemas:
     # ========== Request Bodies ==========
@@ -491,6 +498,46 @@ components:
                   type: boolean
                   description: Indicates whether the SMS was successfully sent.
                   example: true
+
+    VerifyTokenResponse:
+      type: object
+      description: Metadata stored for a user's verify token.
+      properties:
+        userId:
+          type: string
+          example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+        otpVerify:
+          type: boolean
+          example: true
+        profileVerify:
+          type: boolean
+          example: false
+        TokenStatus:
+          type: string
+          enum: [success, unauth]
+          example: success
+        isLogout:
+          type: boolean
+          example: false
+
+    VerifyTokenListResponse:
+      type: object
+      description: List of verify tokens for a user.
+      properties:
+        status:
+          type: string
+          enum: [success]
+          example: success
+        message:
+          type: string
+          example: Verify tokens retrieved successfully
+        code:
+          type: string
+          example: VERIFY_TOKEN_LIST_SUCCESS
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyTokenResponse'
 
   # ========== Reusable Response Definitions ==========
   responses:
@@ -1399,3 +1446,72 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid webhook token
+
+  # ========== Verify Token ==========
+  /api/user/verify-token/{id}:
+    get:
+      tags: [Verify Token]
+      summary: Get verify tokens by user UUID
+      description: Returns verify token records for a user by UUID. Trusted integrations only.
+      operationId: getVerifyTokensByUserId
+      security:
+        - publishableApiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User UUID to filter verify tokens.
+          schema:
+            type: string
+            example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: Verify tokens retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_GET_SUCCESS
+                data:
+                  - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    otpVerify: true
+                    profileVerify: false
+                    TokenStatus: success
+                    isLogout: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid publishable API key
+        '404':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/user/verify-token:
+    get:
+      tags: [Verify Token]
+      summary: List all verify tokens
+      description: Returns all verify token records. Trusted integrations only.
+      operationId: listAllVerifyTokens
+      security:
+        - publishableApiKey: []
+      responses:
+        '200':
+          description: Verify tokens retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_LIST_SUCCESS
+                data:
+                  - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    otpVerify: true
+                    profileVerify: false
+                    TokenStatus: success
+                    isLogout: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid publishable API key
