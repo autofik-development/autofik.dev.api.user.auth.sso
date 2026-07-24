@@ -35,6 +35,10 @@ function accessTokenKey(accessToken: string): string {
   return `session:at:${crypto.createHash('sha256').update(accessToken).digest('hex')}`;
 }
 
+function sessionAtPointerKey(sessionId: string): string {
+  return `session:sid:${sessionId}`;
+}
+
 function withTimeout<T>(promise: Promise<T>, ms = 300): Promise<T> {
   return Promise.race([
     promise,
@@ -49,9 +53,17 @@ export async function bindAccessTokenToSession(
   sessionId: string,
   ttlSeconds: number,
 ): Promise<void> {
+  const atKey = accessTokenKey(accessToken);
+  const ttl = ttlSeconds + 60;
   try {
+    const redis = getRedisClient();
+    // Forward: AT hash → sessionId (used by requireAuth)
+    // Reverse: sessionId → AT key (used by issueTokens to revoke the old AT on re-login)
     await withTimeout(
-      getRedisClient().set(accessTokenKey(accessToken), sessionId, 'EX', ttlSeconds + 60),
+      Promise.all([
+        redis.set(atKey, sessionId, 'EX', ttl),
+        redis.set(sessionAtPointerKey(sessionId), atKey, 'EX', ttl),
+      ]),
     );
   } catch {
     // best-effort — middleware falls back to the legacy session check
@@ -156,6 +168,26 @@ export class SessionServiceUtiles {
     authentikToken: string,
     opts?: { profileVerify?: boolean; expiresIn?: number; authentikSessionUuid?: string },
   ): Promise<IssuedTokens> {
+    // Revoke the bound access token of any session being replaced so the old
+    // AT is rejected even via the legacy fallback when Redis was unavailable at
+    // the moment of re-login. Best-effort: if Redis is down the forward binding
+    // (AT hash → sessionId) will also be unresolvable, so the legacy fallback
+    // is the only risk path — acceptable given the narrow Redis-down window.
+    try {
+      const redis = getRedisClient();
+      const old = await this.repo.find({ where: { userId: user.id, deviceId } });
+      await Promise.all(
+        old.map(async (s) => {
+          const atKey = await withTimeout(redis.get(sessionAtPointerKey(s.id)));
+          if (atKey) {
+            await withTimeout(redis.set(atKey, ACCESS_TOKEN_REVOKED, 'EX', 3660));
+            await withTimeout(redis.del(sessionAtPointerKey(s.id)));
+          }
+        }),
+      );
+    } catch {
+      // best-effort
+    }
     await this.repo.delete({ userId: user.id, deviceId });
 
     // Capture the OIDC claims from the freshly minted token. Back-channel
