@@ -5,7 +5,7 @@ info:
   description: >
     Single Sign-On (SSO) API supporting OTP-based authentication via Telegram
     and SMS, user profile management, vehicle management, session lifecycle
-    control, and webhook integration.
+    control.
   contact:
     name: Autofik
 servers:
@@ -27,8 +27,6 @@ tags:
     description: Vehicle management
   - name: Session
     description: Session and token management
-  - name: Webhook
-    description: Incoming webhook endpoints
 
 components:
   securitySchemes:
@@ -40,10 +38,6 @@ components:
         the `accessToken` (short-lived JWT) or the `refreshToken` (opaque
         session UUID, valid 30 days). Both are returned by OTP verification.
         Send either as `Authorization: Bearer {token}`.
-    webhookAuth:
-      type: http
-      scheme: bearer
-      description: Static bearer token used to authenticate inbound webhook calls from Authentik.
 
   schemas:
     # ========== Request Bodies ==========
@@ -103,23 +97,6 @@ components:
           enum: [petrol, diesel, hybrid, electric]
           description: Type of fuel the vehicle uses.
           example: petrol
-
-    WebhookSmsRequest:
-      type: object
-      required: [From, To, Body]
-      properties:
-        From:
-          type: string
-          description: Sender phone number.
-          example: "+855123456789"
-        To:
-          type: string
-          description: Recipient phone number.
-          example: "+855987654321"
-        Body:
-          type: string
-          description: SMS message content.
-          example: "Your OTP code is 123456"
 
     # ========== Data Schemas ==========
     OtpRequestResponse:
@@ -478,19 +455,6 @@ components:
           properties:
             data:
               $ref: '#/components/schemas/RefreshTokenResponse'
-
-    WebhookEnvelope:
-      allOf:
-        - $ref: '#/components/schemas/ApiSuccessResponse'
-        - type: object
-          properties:
-            data:
-              type: object
-              properties:
-                sent:
-                  type: boolean
-                  description: Indicates whether the SMS was successfully sent.
-                  example: true
 
   # ========== Reusable Response Definitions ==========
   responses:
@@ -1363,40 +1327,3 @@ paths:
         '400':
           description: Missing or invalid logout_token.
 
-  # ========== Webhook ==========
-  /webhook/authentik/sms:
-    post:
-      tags: [Webhook]
-      summary: Authentik SMS webhook
-      description: >
-        Receives SMS delivery requests from Authentik and forwards them to
-        the PlasGate gateway. Requires webhook bearer token authentication.
-      operationId: authentikSmsWebhook
-      security:
-        - webhookAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/WebhookSmsRequest'
-            example:
-              From: "+855123456789"
-              To: "+855987654321"
-              Body: "Your OTP code is 123456"
-      responses:
-        '200':
-          description: SMS webhook processed successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/WebhookEnvelope'
-              example:
-                status: success
-                message: "SMS webhook processed successfully"
-                code: SUCCESS
-                data:
-                  sent: true
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid webhook token
