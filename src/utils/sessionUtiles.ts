@@ -185,8 +185,8 @@ export class SessionServiceUtiles {
           }
         }),
       );
-    } catch {
-      // best-effort
+    } catch (err) {
+      console.warn('[issueTokens] Failed to revoke old access token on re-login (best-effort)', { err, userId: user.id, deviceId });
     }
     await this.repo.delete({ userId: user.id, deviceId });
 
@@ -197,8 +197,8 @@ export class SessionServiceUtiles {
     let claims: { sub?: string; sid?: string } | null = null;
     try {
       claims = jwt.decode(authentikToken) as { sub?: string; sid?: string } | null;
-    } catch {
-      // best-effort — back-channel logout falls back to a warn-and-skip
+    } catch (err) {
+      console.warn('[issueTokens] Failed to decode Authentik token for sid/sub capture (best-effort)', { err });
     }
 
     const record = this.repo.create({ userId: user.id, deviceId });
