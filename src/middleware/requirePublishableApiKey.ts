@@ -1,7 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { PublishableApiKeyService } from '../services/publishableApiKeyService';
 import { ApiResponse } from '../utils';
-import { ErrorCodeUtiles } from '../utils/errorsUtiles';
 
 export async function requirePublishableApiKey(req: Request, res: Response, next: NextFunction): Promise<void> {
   const apiKey = req.header('x-publishable-api-key');
