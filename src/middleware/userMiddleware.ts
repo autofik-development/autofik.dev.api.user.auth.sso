@@ -29,14 +29,6 @@ const UNAUTHORIZED = (res: Response) =>
     401,
   );
 
-const INCOMPLETE_PROFILE = (res: Response) =>
-  ApiResponse.failure(
-    res,
-    'user not complete profile',
-    'unauthorized',
-    401,
-  );
-
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const auth = req.headers.authorization;
@@ -69,11 +61,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
       if (session.user.userStatus === UserStatus.SUSPENDED) {
         UNAUTHORIZED(res);
-        return;
-      }
-
-      if (!session.otpVerify || !session.profileVerify) {
-        INCOMPLETE_PROFILE(res);
         return;
       }
 
@@ -118,11 +105,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         return;
       }
 
-      if (!session.otpVerify || !session.profileVerify) {
-        INCOMPLETE_PROFILE(res);
-        return;
-      }
-
       req.auth = {
         sub: session.user.id,
         deviceId: session.deviceId,
@@ -159,11 +141,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     if (!session) {
       UNAUTHORIZED(res);
-      return;
-    }
-
-    if (!session.otpVerify || !session.profileVerify) {
-      INCOMPLETE_PROFILE(res);
       return;
     }
 
