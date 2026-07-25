@@ -392,11 +392,15 @@ export class UserAuthService {
       ip: params.ipAddress,
     });
 
-    // Revoke the previous login's refresh token before issueTokens discards
-    // the row holding it — otherwise it stays valid at Authentik for months.
+    // End the previous session at Authentik before issueTokens discards the
+    // local row — revokes the RT so it stays valid at Authentik for months,
+    // and terminates the Authentik session so it doesn't accumulate.
     const previousSession = await this.sessionService.findByUserAndDevice(user.id, device.id);
-    if (previousSession?.refreshToken) {
-      await this.authentikService.revokeRefreshToken(previousSession.refreshToken).catch(() => {});
+    if (previousSession) {
+      await this.authentikService.endSession({
+        refreshToken: previousSession.refreshToken ?? undefined,
+        sessionUuid: previousSession.authentikSessionUuid ?? undefined,
+      });
     }
 
     const tokens = await this.sessionService.issueTokens(
@@ -486,11 +490,15 @@ export class UserAuthService {
         ? 'resume_onboarding'
         : 'login';
 
-    // Revoke the previous login's refresh token before issueTokens discards
-    // the row holding it — otherwise it stays valid at Authentik for months.
+    // End the previous session at Authentik before issueTokens discards the
+    // local row — revokes the RT so it stays valid at Authentik for months,
+    // and terminates the Authentik session so it doesn't accumulate.
     const previousSession = await this.sessionService.findByUserAndDevice(user.id, device.id);
-    if (previousSession?.refreshToken) {
-      await this.authentikService.revokeRefreshToken(previousSession.refreshToken).catch(() => {});
+    if (previousSession) {
+      await this.authentikService.endSession({
+        refreshToken: previousSession.refreshToken ?? undefined,
+        sessionUuid: previousSession.authentikSessionUuid ?? undefined,
+      });
     }
 
     const tokens = await this.sessionService.issueTokens(
