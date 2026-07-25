@@ -71,6 +71,8 @@ async function startServer() {
     requireEnvVar('AUTHENTIK_CLIENT_SECRET');
     requireEnvVar('AUTHENTIK_REDIRECT_URI');
     requireEnvVar('AUTHENTIK_API_TOKEN');
+    requireEnvVar('PLASGATE_PRIVATE_KEY');
+    requireEnvVar('PLASGATE_SECRET_KEY');
     requireEnvVar('S3_ENDPOINT');
     requireEnvVar('S3_REGION');
     requireEnvVar('S3_ACCESS_KEY_ID');

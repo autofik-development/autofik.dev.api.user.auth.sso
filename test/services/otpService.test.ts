@@ -217,9 +217,7 @@ describe('UserOtpService', () => {
       expect(redisKey as string).toMatch(/^otp:/);
       expect(ttl).toBe(300);
 
-      expect(result.requestId).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-      );
+      expect(result.requestId).toMatch(/^\d{15}$/);
       expect(result.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     });
 
@@ -273,9 +271,7 @@ describe('UserOtpService', () => {
       const result = await service.sendSmsOtp('+15551234567', 'user-1');
 
       expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
-      expect(result.requestId).toMatch(
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-      );
+      expect(result.requestId).toMatch(/^\d{15}$/);
       expect(result.channel).toBe('sms');
     });
   });

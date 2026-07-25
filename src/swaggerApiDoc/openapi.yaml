@@ -5,7 +5,7 @@ info:
   description: >
     Single Sign-On (SSO) API supporting OTP-based authentication via Telegram
     and SMS, user profile management, vehicle management, session lifecycle
-    control, and webhook integration.
+    control.
   contact:
     name: Autofik
 servers:
@@ -78,7 +78,7 @@ components:
         requestId:
           type: string
           description: OTP request ID returned by the request OTP endpoint.
-          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+          example: "648123456789135"
         deviceId:
           type: string
           description: Unique identifier for the client device.
@@ -86,7 +86,7 @@ components:
       example:
         phone: "+855123456789"
         code: "771402"
-        requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+        requestId: "648123456789135"
         deviceId: "device-abc-123"
 
     VehicleInput:
@@ -111,23 +111,6 @@ components:
           description: Type of fuel the vehicle uses.
           example: petrol
 
-    WebhookSmsRequest:
-      type: object
-      required: [From, To, Body]
-      properties:
-        From:
-          type: string
-          description: Sender phone number.
-          example: "+855123456789"
-        To:
-          type: string
-          description: Recipient phone number.
-          example: "+855987654321"
-        Body:
-          type: string
-          description: SMS message content.
-          example: "Your OTP code is 123456"
-
     # ========== Data Schemas ==========
     OtpRequestResponse:
       type: object
@@ -141,7 +124,7 @@ components:
         requestId:
           type: string
           description: Unique ID for this OTP request. Required for verification.
-          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+          example: "648123456789135"
         expiresAt:
           type: string
           format: date-time
@@ -247,7 +230,7 @@ components:
         id:
           type: string
           description: Unique vehicle ID.
-          example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+          example: "648123456789135"
         carBrand:
           type: string
           description: Vehicle manufacturer/brand name.
@@ -700,7 +683,7 @@ paths:
                 message: "OTP request sent successfully"
                 code: REQUEST_OTP_SUCCESS
                 data:
-                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  requestId: "232230965384635"
                   expiresAt: "2024-01-15T10:35:00Z"
                   expiredCodeIn: "5 min"
                   channel: telegram
@@ -717,6 +700,7 @@ paths:
         `accessToken` (JWT; expiry in `accessTokenExpiresAt`) and a
         `refreshToken` (session UUID, 30 days), along with the authentication
         state (`register`, `resume_onboarding`, or `login`).
+        Supply `requestId` **or** `phone` — one of the two is required alongside `code`.
       operationId: verifyTelegramOtp
       requestBody:
         required: true
@@ -777,7 +761,7 @@ paths:
                 message: "Telegram OTP resent successfully"
                 code: RESEND_OTP_SUCCESS
                 data:
-                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  requestId: "232230965384635"
                   expiresAt: "2024-01-15T10:35:00Z"
                   expiredCodeIn: "5 min"
                   channel: telegram
@@ -814,7 +798,7 @@ paths:
                 message: "SMS OTP request sent successfully"
                 code: REQUEST_SMS_OTP_SUCCESS
                 data:
-                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  requestId: "648123456789135"
                   expiresAt: "2024-01-15T10:35:00Z"
                   expiredCodeIn: "5 min"
                   channel: sms
@@ -830,6 +814,7 @@ paths:
         Verifies the 6-digit SMS OTP code. Always returns an `accessToken`
         (JWT; expiry in `accessTokenExpiresAt`) and a `refreshToken` (session
         UUID, 30 days), along with the authentication state.
+        Supply `requestId` **or** `phone` — one of the two is required alongside `code`.
       operationId: verifySmsOtp
       requestBody:
         required: true
@@ -838,9 +823,8 @@ paths:
             schema:
               $ref: '#/components/schemas/OtpVerifyRequest'
             example:
-              phone: "+855123456789"
               code: "771402"
-              requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+              requestId: "648123456789135"
               deviceId: "device-abc-123"
       responses:
         '200':
@@ -891,7 +875,7 @@ paths:
                 message: "SMS OTP resent successfully"
                 code: RESEND_SMS_OTP_SUCCESS
                 data:
-                  requestId: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                  requestId: "648123456789135"
                   expiresAt: "2024-01-15T10:35:00Z"
                   expiredCodeIn: "5 min"
                   channel: sms
@@ -1109,7 +1093,7 @@ paths:
                 code: VEHICLE_LIST_SUCCESS
                 data:
                   vehicles:
-                    - id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    - id: "648123456789135"
                       carBrand: Toyota
                       carModel: Camry
                       carModelYear: "2022"
@@ -1154,7 +1138,7 @@ paths:
                 code: VEHICLE_CREATE_SUCCESS
                 data:
                   vehicle:
-                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    id: "648123456789135"
                     carBrand: Toyota
                     carModel: Camry
                     carModelYear: "2022"
@@ -1174,7 +1158,7 @@ paths:
         schema:
           type: string
         description: Unique vehicle ID.
-        example: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+        example: "648123456789135"
     get:
       tags: [Vehicle]
       summary: Get vehicle
@@ -1195,7 +1179,7 @@ paths:
                 code: VEHICLE_GET_SUCCESS
                 data:
                   vehicle:
-                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    id: "648123456789135"
                     carBrand: Toyota
                     carModel: Camry
                     carModelYear: "2022"
@@ -1238,7 +1222,7 @@ paths:
                 code: VEHICLE_UPDATE_SUCCESS
                 data:
                   vehicle:
-                    id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5b"
+                    id: "648123456789135"
                     carBrand: Toyota
                     carModel: Camry
                     carModelYear: "2023"

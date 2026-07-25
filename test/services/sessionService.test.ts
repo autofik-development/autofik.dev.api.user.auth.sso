@@ -155,7 +155,7 @@ describe('SessionServiceUtiles', () => {
       const service = new SessionServiceUtiles();
       const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
 
-      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
+      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     });
   });
 
