@@ -89,8 +89,7 @@ async function startServer() {
 
     setupSwagger(app);
 
-    app.use('/api/user', userRouter);
-    app.use('/api/user', verifyTokenRouter);
+    app.use('/api/user', userRouter, verifyTokenRouter);
     app.use('/webhook', webhookRouter);
     // Health check endpoint
     app.get('/health', async (req, res) => {
