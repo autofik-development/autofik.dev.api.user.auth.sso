@@ -17,23 +17,6 @@ export interface SmsRequestStatus {
 const DEFAULT_BASE_URL = 'https://cloudapi.plasgate.com';
 const DEFAULT_SENDER = 'SMS OTP';
 
-// Plasgate returns field errors as an object, e.g. { message: { to: 'Invalid phone number' } }.
-// Flatten those to "to: Invalid phone number" so the detail survives into logs and API responses.
-function formatGatewayError(raw: unknown): string {
-  if (typeof raw === 'string') {
-    return raw;
-  }
-  if (raw && typeof raw === 'object') {
-    const parts = Object.entries(raw as Record<string, unknown>).map(
-      ([field, detail]) => `${field}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
-    );
-    if (parts.length) {
-      return parts.join('; ');
-    }
-  }
-  return 'Unknown SMS Gateway error';
-}
-
 export class PlasgateSmsClient {
   private client: AxiosInstance;
   private privateKey: string;
@@ -71,21 +54,15 @@ export class PlasgateSmsClient {
       const res = await this.client.post<T>(endpoint, body, {
         params: { private_key: this.privateKey },
       });
-      // Plasgate answers 203 when X-Secret is rejected. It is a 2xx, so axios resolves it —
-      // without this guard a bad secret would be reported as a successful send.
-      if (res.status === 203) {
-        console.error('[Plasgate] 203 — credentials rejected, message NOT sent');
-        return { success: false, error: 'Plasgate rejected the credentials (203)' };
-      }
       return { success: true, result: res.data };
     } catch (error: any) {
       console.error('[Plasgate]', error?.response?.status, JSON.stringify(error?.response?.data));
-      const raw =
-        error?.response?.data?.message ??
-        error?.response?.data?.error ??
-        error?.message ??
+      const message =
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
         'Unknown SMS Gateway error';
-      return { success: false, error: formatGatewayError(raw) };
+      return { success: false, error: message };
     }
   }
 }

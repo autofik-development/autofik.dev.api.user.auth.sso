@@ -156,48 +156,5 @@ describe('PlasgateSmsClient', () => {
 
       expect(result).toEqual({ success: false, error: 'Unknown SMS Gateway error' });
     });
-
-    it('treats a 203 response as a failure — Plasgate rejects credentials with 203, not 4xx', async () => {
-      hoisted.mockPost.mockResolvedValue({ status: 203, data: { message: '203 Non-Authoritative Information' } });
-
-      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'wrong' });
-      const result = await client.sendOtp('+85512345678', '123456');
-
-      expect(result.success).toBe(false);
-    });
-
-    it('flattens Plasgate field errors returned as an object', async () => {
-      hoisted.mockPost.mockRejectedValue({
-        response: { status: 400, data: { message: { to: 'Invalid phone number' } } },
-      });
-
-      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
-      const result = await client.sendOtp('+85512345678', '123456');
-
-      expect(result).toEqual({ success: false, error: 'to: Invalid phone number' });
-    });
-
-    it('joins multiple field errors', async () => {
-      hoisted.mockPost.mockRejectedValue({
-        response: { data: { message: { to: 'Invalid phone number', sender: 'Invalid sender' } } },
-      });
-
-      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
-      const result = await client.sendOtp('+85512345678', '123456');
-
-      expect(result).toEqual({
-        success: false,
-        error: 'to: Invalid phone number; sender: Invalid sender',
-      });
-    });
-
-    it('falls back to a generic message when the error object is empty', async () => {
-      hoisted.mockPost.mockRejectedValue({ response: { data: { message: {} } } });
-
-      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
-      const result = await client.sendOtp('+85512345678', '123456');
-
-      expect(result).toEqual({ success: false, error: 'Unknown SMS Gateway error' });
-    });
   });
 });

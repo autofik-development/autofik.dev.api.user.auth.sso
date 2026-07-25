@@ -36,6 +36,9 @@ export class VerifyToken {
   @Column({ type: 'enum', enum: TokenStatus, default: TokenStatus.UNAUTH })
   status!: TokenStatus;
 
+  @Column({ type: 'boolean', name: 'is_logout', default: false })
+  isLogout!: boolean;
+
   @Column({ type: 'varchar', length: 255, name: 'refresh_token', nullable: true })
   refreshToken?: string | null;
 

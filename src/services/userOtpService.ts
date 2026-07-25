@@ -57,7 +57,7 @@ export class UserOtpService {
     // for test:true. Store a local mock OTP (code 12345) so verification works offline.
     if (process.env.TELEGRAM_GATEWAY_TEST === 'true') {
       await this.invalidateActiveOtp(phone);
-      const requestId = this.generateRequestId();
+      const requestId = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + ttl * 1000);
       const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM, smsCode: '12345' };
       const redis = getRedisClient();
@@ -297,7 +297,7 @@ export class UserOtpService {
       );
     }
 
-    const requestId = this.generateRequestId();
+    const requestId = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + ttl * 1000);
     const data: OtpRedisData = { phone, userId, channel: Channel.OTP_SMS, smsCode: code };
     const redis = getRedisClient();
@@ -315,17 +315,6 @@ export class UserOtpService {
   private formatExpiresAt(date: Date): string {
     const OFFSET_MS = 7 * 60 * 60 * 1000;
     return new Date(date.getTime() + OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19);
-  }
-
-  private generateRequestId(): string {
-    // 15-digit numeric string, same format as Telegram Gateway request_id.
-    // Combine two reads (16-bit hi + 32-bit lo) to get 48 bits of randomness
-    // without exceeding readUIntBE's 6-byte limit.
-    const buf = crypto.randomBytes(6);
-    const hi = buf.readUInt16BE(0);
-    const lo = buf.readUInt32BE(2);
-    const combined = hi * 0x100000000 + lo; // stays within Number.MAX_SAFE_INTEGER (2^48 < 2^53)
-    return (combined % 900000000000000 + 100000000000000).toString();
   }
 
   private generateCode(): string {

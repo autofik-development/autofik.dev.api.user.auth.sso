@@ -155,7 +155,7 @@ describe('SessionServiceUtiles', () => {
       const service = new SessionServiceUtiles();
       const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
 
-      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC$/);
     });
   });
 
@@ -219,6 +219,7 @@ describe('SessionServiceUtiles', () => {
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', {
         status: TokenStatus.UNAUTH,
         refreshToken: null,
+        isLogout: true,
       });
     });
   });
@@ -258,7 +259,7 @@ describe('SessionServiceUtiles', () => {
       await service.revokeAllForUser('user-1');
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith(
         { userId: 'user-1', status: TokenStatus.SUCCESS },
-        { status: TokenStatus.UNAUTH, refreshToken: null },
+        { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
       );
     });
   });

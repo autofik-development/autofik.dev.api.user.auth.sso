@@ -273,6 +273,7 @@ describe('UserAuthService', () => {
 
       expect(result.isNewUser).toBe(true);
       expect(result.state).toBe('register');
+      expect(result.user.phoneNumber).toBe('+15551234567');
       expect(result.accessToken).toBe('jwt-from-authentik');
       expect(result.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(result.refreshToken).toBe('session-id');
@@ -347,6 +348,7 @@ describe('UserAuthService', () => {
 
       expect(result.isNewUser).toBe(false);
       expect(result.state).toBe('login');
+      expect(result.user.profile?.username).toBe('john');
       expect(result.accessToken).toBe('jwt-from-authentik');
       expect(result.refreshToken).toBe('session-id');
       expect(hoisted.mockCreateWithPhone).not.toHaveBeenCalled();
