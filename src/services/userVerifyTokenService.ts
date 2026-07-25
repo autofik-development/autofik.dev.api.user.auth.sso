@@ -8,6 +8,7 @@ export interface VerifyTokenResponse {
   profileVerify: boolean;
   TokenStatus: string;
   isLogout: boolean;
+  role?: string;
 }
 
 export class UserVerifyTokenService {
@@ -27,7 +28,7 @@ export class UserVerifyTokenService {
   }
 
   async findAll(): Promise<VerifyToken[]> {
-    return await this.repo.find();
+    return await this.repo.find({ relations: { user: true } });
   }
 
   toResponse(token: VerifyToken | null): VerifyTokenResponse | null {
@@ -39,6 +40,7 @@ export class UserVerifyTokenService {
       profileVerify: token.profileVerify,
       TokenStatus: token.status,
       isLogout: token.isLogout,
+      role: token.user?.role,
     };
   }
 
@@ -50,6 +52,7 @@ export class UserVerifyTokenService {
       profileVerify: t.profileVerify,
       TokenStatus: t.status,
       isLogout: t.isLogout,
+      role: t.user?.role,
     }));
   }
 }

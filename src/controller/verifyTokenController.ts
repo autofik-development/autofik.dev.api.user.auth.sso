@@ -21,6 +21,15 @@ export class VerifyTokenController {
       if (!data.length) {
         return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404);
       }
+      const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
+      if (incomplete) {
+        return ApiResponse.failure(
+          res,
+          'user not complete profile',
+          'unauthorized',
+          401,
+        );
+      }
       return ApiResponse.success<VerifyTokenResponse[]>(res, data, 'Verify tokens retrieved successfully', 'VERIFY_TOKEN_GET_SUCCESS');
     } catch (err) {
       return ApiResponse.error(
@@ -36,6 +45,18 @@ export class VerifyTokenController {
     try {
       const tokens = await this.verifyTokenService.findAll();
       const data = this.verifyTokenService.toResponseList(tokens);
+      if (!data.length) {
+        return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404);
+      }
+      const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
+      if (incomplete) {
+        return ApiResponse.failure(
+          res,
+          'user not complete profile',
+          'unauthorized',
+          401,
+        );
+      }
       return ApiResponse.success<VerifyTokenResponse[]>(res, data, 'Verify tokens retrieved successfully', 'VERIFY_TOKEN_LIST_SUCCESS');
     } catch (err) {
       return ApiResponse.error(

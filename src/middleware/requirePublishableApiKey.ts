@@ -9,7 +9,7 @@ export async function requirePublishableApiKey(req: Request, res: Response, next
     return ApiResponse.failure(
       res,
       'Missing x-publishable-api-key header',
-      ErrorCodeUtiles.INVALID_TOKEN.code,
+      'INVALID_X_PUBLISHABLE_API_KEY',
       401,
     );
   }
@@ -19,7 +19,7 @@ export async function requirePublishableApiKey(req: Request, res: Response, next
     return ApiResponse.failure(
       res,
       'Invalid publishable API key',
-      ErrorCodeUtiles.INVALID_TOKEN.code,
+      'INVALID_X_PUBLISHABLE_API_KEY',
       401,
     );
   }

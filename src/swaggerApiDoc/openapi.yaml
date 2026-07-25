@@ -506,6 +506,9 @@ components:
         userId:
           type: string
           example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+        deviceId:
+          type: string
+          example: "device-abc-123"
         otpVerify:
           type: boolean
           example: true
@@ -519,6 +522,10 @@ components:
         isLogout:
           type: boolean
           example: false
+        role:
+          type: string
+          description: User role from the related user record.
+          example: user
 
     VerifyTokenListResponse:
       type: object
@@ -574,6 +581,28 @@ components:
             status: failure
             message: "Invalid or expired token"
             code: INVALID_TOKEN
+
+    ApiKeyRequired:
+      description: Missing or invalid publishable API key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "Missing x-publishable-api-key header"
+            code: INVALID_X_PUBLISHABLE_API_KEY
+
+    IncompleteProfile:
+      description: User has not completed OTP verification or profile setup
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "user not complete profile"
+            code: unauthorized
 
     NotFound:
       description: Resource not found
@@ -1452,7 +1481,19 @@ paths:
     get:
       tags: [Verify Token]
       summary: Get verify tokens by user UUID
-      description: Returns verify token records for a user by UUID. Trusted integrations only.
+      description: >
+        Returns verify token records for a user by UUID.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "user not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
       operationId: getVerifyTokensByUserId
       security:
         - publishableApiKey: []
@@ -1466,7 +1507,7 @@ paths:
             example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
       responses:
         '200':
-          description: Verify tokens retrieved successfully
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
           content:
             application/json:
               schema:
@@ -1479,26 +1520,55 @@ paths:
                   - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
                     deviceId: "device-abc-123"
                     otpVerify: true
-                    profileVerify: false
+                    profileVerify: true
                     TokenStatus: success
-                    isLogout: false
+                     isLogout: false
+                     role: user
         '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid publishable API key
-        '404':
-          $ref: '#/components/responses/BadRequest'
+          description: >
+            Missing or invalid publishable API key, or user has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "user not complete profile"
+                    code: unauthorized
 
   /api/user/verify-token:
     get:
       tags: [Verify Token]
       summary: List all verify tokens
-      description: Returns all verify token records. Trusted integrations only.
+      description: >
+        Returns all verify token records.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "user not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
       operationId: listAllVerifyTokens
       security:
         - publishableApiKey: []
       responses:
         '200':
-          description: Verify tokens retrieved successfully
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
           content:
             application/json:
               schema:
@@ -1511,9 +1581,30 @@ paths:
                   - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
                     deviceId: "device-abc-123"
                     otpVerify: true
-                    profileVerify: false
+                    profileVerify: true
                     TokenStatus: success
-                    isLogout: false
+                     isLogout: false
+                     role: user
         '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid publishable API key
+          description: >
+            Missing or invalid publishable API key, or user has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "user not complete profile"
+                    code: unauthorized
+        '404':
+          $ref: '#/components/responses/BadRequest'

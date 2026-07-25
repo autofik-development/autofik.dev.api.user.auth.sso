@@ -53,7 +53,6 @@ export class ApiResponse {
     message: string,
     code: string,
     statusCode = 400,
-    details?: Record<string, unknown>,
   ): void {
     res.status(statusCode).json({
       status: 'failure',
