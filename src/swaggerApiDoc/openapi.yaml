@@ -27,6 +27,10 @@ tags:
     description: Vehicle management
   - name: Session
     description: Session and token management
+  - name: Webhook
+    description: Incoming webhook endpoints
+  - name: Verify Token
+    description: Verify token lookup endpoints exposed for trusted server-to-server use.
 
 components:
   securitySchemes:
@@ -38,6 +42,15 @@ components:
         the `accessToken` (short-lived JWT) or the `refreshToken` (opaque
         session UUID, valid 30 days). Both are returned by OTP verification.
         Send either as `Authorization: Bearer {token}`.
+    webhookAuth:
+      type: http
+      scheme: bearer
+      description: Static bearer token used to authenticate inbound webhook calls from Authentik.
+    publishableApiKey:
+      type: apiKey
+      in: header
+      name: x-publishable-api-key
+      description: Publishable API key issued for trusted server-to-server integrations.
 
   schemas:
     # ========== Request Bodies ==========
@@ -456,6 +469,66 @@ components:
             data:
               $ref: '#/components/schemas/RefreshTokenResponse'
 
+    WebhookEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                sent:
+                  type: boolean
+                  description: Indicates whether the SMS was successfully sent.
+                  example: true
+
+    VerifyTokenResponse:
+      type: object
+      description: Metadata stored for a user's verify token.
+      properties:
+        userId:
+          type: string
+          example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+        deviceId:
+          type: string
+          example: "device-abc-123"
+        otpVerify:
+          type: boolean
+          example: true
+        profileVerify:
+          type: boolean
+          example: false
+        TokenStatus:
+          type: string
+          enum: [success, unauth]
+          example: success
+        isLogout:
+          type: boolean
+          example: false
+        role:
+          type: string
+          description: User role from the related user record.
+          example: user
+
+    VerifyTokenListResponse:
+      type: object
+      description: List of verify tokens for a user.
+      properties:
+        status:
+          type: string
+          enum: [success]
+          example: success
+        message:
+          type: string
+          example: Verify tokens retrieved successfully
+        code:
+          type: string
+          example: VERIFY_TOKEN_LIST_SUCCESS
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyTokenResponse'
+
   # ========== Reusable Response Definitions ==========
   responses:
     Success200:
@@ -491,6 +564,28 @@ components:
             status: failure
             message: "Invalid or expired token"
             code: INVALID_TOKEN
+
+    ApiKeyRequired:
+      description: Missing or invalid publishable API key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "Missing x-publishable-api-key header"
+            code: INVALID_X_PUBLISHABLE_API_KEY
+
+    IncompleteProfile:
+      description: User has not completed OTP verification or profile setup
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          example:
+            status: failure
+            message: "user not complete profile"
+            code: unauthorized
 
     NotFound:
       description: Resource not found
@@ -1327,3 +1422,173 @@ paths:
         '400':
           description: Missing or invalid logout_token.
 
+  # ========== Webhook ==========
+  /webhook/authentik/sms:
+    post:
+      tags: [Webhook]
+      summary: Authentik SMS webhook
+      description: >
+        Receives SMS delivery requests from Authentik and forwards them to
+        the PlasGate gateway. Requires webhook bearer token authentication.
+      operationId: authentikSmsWebhook
+      security:
+        - webhookAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookSmsRequest'
+            example:
+              From: "+855123456789"
+              To: "+855987654321"
+              Body: "Your OTP code is 123456"
+      responses:
+        '200':
+          description: SMS webhook processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookEnvelope'
+              example:
+                status: success
+                message: "SMS webhook processed successfully"
+                code: SUCCESS
+                data:
+                  sent: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid webhook token
+
+  # ========== Verify Token ==========
+  /api/user/verify-token/{id}:
+    get:
+      tags: [Verify Token]
+      summary: Get verify tokens by user UUID
+      description: >
+        Returns verify token records for a user by UUID.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "user not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
+      operationId: getVerifyTokensByUserId
+      security:
+        - publishableApiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User UUID to filter verify tokens.
+          schema:
+            type: string
+            example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_GET_SUCCESS
+                data:
+                  - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
+                    otpVerify: true
+                    profileVerify: true
+                    TokenStatus: success
+                     isLogout: false
+                     role: user
+        '401':
+          description: >
+            Missing or invalid publishable API key, or user has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "user not complete profile"
+                    code: unauthorized
+
+  /api/user/verify-token:
+    get:
+      tags: [Verify Token]
+      summary: List all verify tokens
+      description: >
+        Returns all verify token records.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "user not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
+      operationId: listAllVerifyTokens
+      security:
+        - publishableApiKey: []
+      responses:
+        '200':
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_LIST_SUCCESS
+                data:
+                  - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
+                    otpVerify: true
+                    profileVerify: true
+                    TokenStatus: success
+                     isLogout: false
+                     role: user
+        '401':
+          description: >
+            Missing or invalid publishable API key, or user has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "user not complete profile"
+                    code: unauthorized
+        '404':
+          $ref: '#/components/responses/BadRequest'
