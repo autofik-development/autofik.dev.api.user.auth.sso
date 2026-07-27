@@ -19,7 +19,6 @@ export class UserProfileController {
     this.updateProfile = this.updateProfile.bind(this);
     this.getProfile = this.getProfile.bind(this);
     this.updateProfileImage = this.updateProfileImage.bind(this);
-    this.info = this.info.bind(this);
   }
 
   private formatProfile(profile: Record<string, any> | null) {
@@ -258,48 +257,6 @@ export class UserProfileController {
           500,
         );
       }
-    } catch (err) {
-      return this.handleError(res, err);
-    }
-  }
-
-  async info(req: Request, res: Response) {
-    try {
-      const auth = req.auth;
-
-      if (!auth) {
-        return ApiResponse.failure(
-          res,
-          ErrorCodeUtiles.INVALID_TOKEN.message,
-          ErrorCodeUtiles.INVALID_TOKEN.code,
-          401,
-        );
-      }
-
-      const [user, profile] = await Promise.all([
-        this.userService.findById(auth.sub),
-        this.userService.getProfile(auth.sub),
-      ]);
-
-      if (!user) {
-        return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
-      }
-
-      return ApiResponse.success(
-        res,
-        {
-          user: {
-            id: user.id,
-            phoneNumber: user.phoneNumber,
-            role: user.role,
-            referralCode: user.referralCode,
-            userStatus: user.userStatus,
-            profile: this.formatProfile(profile),
-          },
-        },
-        'Profile verified successfully',
-        'PROFILE_VERIFY_SUCCESS',
-      );
     } catch (err) {
       return this.handleError(res, err);
     }
