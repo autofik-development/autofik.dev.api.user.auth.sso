@@ -103,12 +103,13 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
         );
-      const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
+      const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
       const vehicle = await this.vehicleService.createVehicle(auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
         carModel: carModel ? String(carModel) : undefined,
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
+        licensePlate: licensePlate ? String(licensePlate) : undefined,
       });
 
       const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
@@ -140,12 +141,13 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
         );
-      const { carBrand, carModel, carModelYear, fuelType } = req.body || {};
+      const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
       const vehicle = await this.vehicleService.updateVehicle(String(req.params.id), auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
         carModel: carModel ? String(carModel) : undefined,
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
+        licensePlate: licensePlate ? String(licensePlate) : undefined,
       });
       return ApiResponse.success(
         res,

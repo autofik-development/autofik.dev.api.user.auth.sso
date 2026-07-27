@@ -32,6 +32,9 @@ export class Vehicle {
   @Column({ type: 'enum', enum: FuelType, name: 'fuel_type', nullable: true })
   fuelType?: FuelType;
 
+  @Column({ type: 'text', name: 'license_plate', nullable: true })
+  licensePlate?: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
