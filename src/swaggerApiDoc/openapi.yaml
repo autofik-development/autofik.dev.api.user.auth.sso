@@ -399,7 +399,7 @@ components:
 
     InfoResponse:
       type: object
-      description: Authenticated user info with refreshed access token.
+      description: Authenticated user info.
       properties:
         user:
           type: object
@@ -427,15 +427,6 @@ components:
               example: pending
             profile:
               $ref: '#/components/schemas/Profile'
-        accessToken:
-          type: string
-          description: Refreshed JWT access token valid for 30 minutes.
-          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        accessTokenExpiresAt:
-          type: string
-          format: date-time
-          description: ISO 8601 timestamp when the new access token expires.
-          example: "2024-01-15T11:00:00Z"
 
     InfoEnvelope:
       allOf:
@@ -1038,8 +1029,7 @@ paths:
       tags: [Profile]
       summary: Get user info
       description: >
-        Returns the authenticated user's info and a refreshed
-        access token. Requires a valid `accessToken`.
+        Returns the authenticated user's info. Requires a valid `accessToken`.
       operationId: info
       security:
         - bearerAuth: []

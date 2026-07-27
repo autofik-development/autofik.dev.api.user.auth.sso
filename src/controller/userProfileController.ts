@@ -55,27 +55,6 @@ export class UserProfileController {
     );
   }
 
-  private async resolveAccessToken(sessionId?: string): Promise<{ accessToken?: string; accessTokenExpiresAt?: string }> {
-    if (!sessionId) return {};
-    const session = await this.sessionService.findById(sessionId);
-    if (!session?.refreshToken) return {};
-    try {
-      const minted = await this.authentikService.refreshOAuthToken(session.refreshToken);
-      const expiresInSeconds = minted.expiresIn ?? 30 * 60;
-      const accessTokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000)
-        .toISOString()
-        .replace('T', ' ')
-        .replace(/\.\d{3}Z$/, ' UTC');
-      return { accessToken: minted.accessToken, accessTokenExpiresAt };
-    } catch (err) {
-      console.error('[resolveAccessToken] refreshOAuthToken failed:', err instanceof Error ? err.message : err);
-      return {
-        accessToken: undefined,
-        accessTokenExpiresAt: undefined,
-      };
-    }
-  }
-
   async getProfile(req: Request, res: Response) {
     try {
       const auth = req.auth;
@@ -306,8 +285,6 @@ export class UserProfileController {
         return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
       }
 
-      const { accessToken, accessTokenExpiresAt } = await this.resolveAccessToken(auth.sessionId);
-
       return ApiResponse.success(
         res,
         {
@@ -319,8 +296,6 @@ export class UserProfileController {
             userStatus: user.userStatus,
             profile: this.formatProfile(profile),
           },
-          accessToken,
-          accessTokenExpiresAt,
         },
         'Profile verified successfully',
         'PROFILE_VERIFY_SUCCESS',
