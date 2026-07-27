@@ -248,6 +248,11 @@ components:
           enum: [petrol, diesel, hybrid, electric]
           description: Type of fuel the vehicle uses.
           example: petrol
+        licensePlate:
+          type: string
+          description: Vehicle license plate number.
+          example: "1A 2345"
+          nullable: true
 
     VehicleListResponse:
       type: object
@@ -399,7 +404,7 @@ components:
 
     InfoResponse:
       type: object
-      description: Authenticated user info with refreshed access token.
+      description: Authenticated user info.
       properties:
         user:
           type: object
@@ -427,15 +432,6 @@ components:
               example: pending
             profile:
               $ref: '#/components/schemas/Profile'
-        accessToken:
-          type: string
-          description: Refreshed JWT access token valid for 30 minutes.
-          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-        accessTokenExpiresAt:
-          type: string
-          format: date-time
-          description: ISO 8601 timestamp when the new access token expires.
-          example: "2024-01-15T11:00:00Z"
 
     InfoEnvelope:
       allOf:
@@ -1038,8 +1034,7 @@ paths:
       tags: [Profile]
       summary: Get user info
       description: >
-        Returns the authenticated user's info and a refreshed
-        access token. Requires a valid `accessToken`.
+        Returns the authenticated user's info. Requires a valid `accessToken`.
       operationId: info
       security:
         - bearerAuth: []
@@ -1098,11 +1093,13 @@ paths:
                       carModel: Camry
                       carModelYear: "2022"
                       fuelType: petrol
+                      licensePlate: "1AA 2345"
                     - id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5c"
                       carBrand: Tesla
                       carModel: Model 3
                       carModelYear: "2023"
                       fuelType: electric
+                      licensePlate: "1BB 5678"
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1125,6 +1122,7 @@ paths:
               carModel: Camry
               carModelYear: "2022"
               fuelType: petrol
+              licensePlate: "1AA 2345"
       responses:
         '201':
           description: Vehicle created successfully
@@ -1143,6 +1141,7 @@ paths:
                     carModel: Camry
                     carModelYear: "2022"
                     fuelType: petrol
+                    licensePlate: "1AA 2345"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid vehicle data
@@ -1184,6 +1183,7 @@ paths:
                     carModel: Camry
                     carModelYear: "2022"
                     fuelType: petrol
+                    licensePlate: "1AA 2345"
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1209,6 +1209,7 @@ paths:
               carModel: Camry
               carModelYear: "2023"
               fuelType: hybrid
+              licensePlate: "1AA 2345"
       responses:
         '200':
           description: Vehicle updated successfully
@@ -1227,6 +1228,7 @@ paths:
                     carModel: Camry
                     carModelYear: "2023"
                     fuelType: hybrid
+                    licensePlate: "1AA 2345"
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid vehicle data

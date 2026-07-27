@@ -1,11 +1,12 @@
 import express from 'express';
-import { UserLoginController, UserProfileController, UserVehicleController } from '../controller';
+import { UserLoginController, UserProfileController, UserInfoController, UserVehicleController } from '../controller';
 import { requireAuth } from '../middleware/userMiddleware';
 import { profileImageUpload, handleUploadError } from '../utils/uploadMiddleware';
 
 const router = express.Router();
 const controller = new UserLoginController();
 const profileController = new UserProfileController();
+const infoController = new UserInfoController();
 const vehicleController = new UserVehicleController();
 
 router.get('/auth/start', controller.authStart);
@@ -23,7 +24,7 @@ router.post('/logout/all', requireAuth, controller.logoutAll);
 // provider). Authenticated by logout_token signature, NOT requireAuth.
 router.post('/auth/logout', controller.backchannelLogout);
 router.get('/profile', requireAuth, profileController.getProfile);
-router.get('/info', requireAuth, profileController.info);
+router.get('/info', requireAuth, infoController.info);
 router.put(
   '/profile',
   requireAuth,

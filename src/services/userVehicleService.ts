@@ -8,6 +8,7 @@ export type VehicleInput = {
   carModel?: string;
   carModelYear?: string;
   fuelType?: FuelType;
+  licensePlate?: string;
 };
 
 export class UserVehicleService {
