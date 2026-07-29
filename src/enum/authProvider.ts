@@ -9,7 +9,7 @@ export enum UserStatus {
   SUSPENDED = 'suspended',
 }
 
-export enum UserRole {
+export enum Role {
   USER = 'user',
   ADMIN = 'admin',
   MECHANIC = 'mechanic',

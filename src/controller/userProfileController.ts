@@ -141,7 +141,7 @@ export class UserProfileController {
       if (profileImage) updates.profileImage = profileImage;
       if (genderValue) updates.gender = genderValue;
       if (dob) updates.dob = new Date(dob);
-          
+
       await this.userService.updateProfile(auth.sub, updates);
 
       const user = await this.userService.findById(auth.sub);

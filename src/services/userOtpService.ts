@@ -325,7 +325,7 @@ export class UserOtpService {
     const hi = buf.readUInt16BE(0);
     const lo = buf.readUInt32BE(2);
     const combined = hi * 0x100000000 + lo; // stays within Number.MAX_SAFE_INTEGER (2^48 < 2^53)
-    return (combined % 900000000000000 + 100000000000000).toString();
+    return ((combined % 900000000000000) + 100000000000000).toString();
   }
 
   private generateCode(): string {

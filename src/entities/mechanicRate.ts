@@ -5,18 +5,16 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
-  Index,
 } from 'typeorm';
-import { MechanicProfile } from './mechanicProfile';
+import { Mechanic } from './mechanic';
 
 @Entity('mechanic_rates')
-@Index(['mechanicProfileId'])
 export class MechanicRate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'uuid', name: 'mechanic_profile_id' })
-  mechanicProfileId!: string;
+  @Column({ type: 'uuid', name: 'mechanic_id' })
+  mechanicId!: string;
 
   @Column({ type: 'decimal', name: 'rating_avg', precision: 3, scale: 2, nullable: true })
   ratingAvg?: string;
@@ -27,7 +25,7 @@ export class MechanicRate {
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
-  @ManyToOne(() => MechanicProfile, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'mechanic_profile_id' })
-  mechanicProfile?: MechanicProfile;
+  @ManyToOne(() => Mechanic, (mechanic) => mechanic.rates, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'mechanic_id' })
+  mechanic?: Mechanic;
 }

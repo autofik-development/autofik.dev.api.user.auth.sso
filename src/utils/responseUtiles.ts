@@ -28,9 +28,7 @@ export interface ApiErrorResponse {
 }
 
 export type ApiResponseEnvelope<T = unknown> =
-  | ApiSuccessResponse<T>
-  | ApiFailureResponse
-  | ApiErrorResponse;
+  ApiSuccessResponse<T> | ApiFailureResponse | ApiErrorResponse;
 
 export class ApiResponse {
   static success<T>(
@@ -48,12 +46,7 @@ export class ApiResponse {
     });
   }
 
-  static failure(
-    res: Response,
-    message: string,
-    code: string,
-    statusCode = 400,
-  ): void {
+  static failure(res: Response, message: string, code: string, statusCode = 400): void {
     res.status(statusCode).json({
       status: 'failure',
       message,

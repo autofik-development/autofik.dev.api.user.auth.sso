@@ -1,0 +1,98 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  OneToMany,
+  OneToOne,
+} from 'typeorm';
+import { MechanicAuthIdentity } from './mechanicAuthIdentity';
+import { MechanicProfile } from './mechanicProfile';
+import { MechanicRate } from './mechanicRate';
+import { MechanicSkillService } from './mechanicSkillService';
+import { MechanicLocation } from './mechanicLocation';
+import { MechanicKyc } from './mechanicKyc';
+import { MechanicDevice } from './mechanicDevice';
+import { MechanicVerifyOtp } from './mechanicVerifyOtp';
+import { MechanicVerifyProfile } from './mechanicVerifyProfile';
+import { MechanicVerifyToken } from './mechanicVerifyToken';
+import { Role, LoginType, UserStatus } from '../enum';
+
+@Entity('mechanics')
+export class Mechanic {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, unique: true })
+  authentikUserId!: string;
+
+  @Column({ type: 'varchar', name: 'phone_number', length: 20, unique: true })
+  phoneNumber!: string;
+
+  @Column({
+    type: 'enum',
+    enum: Role,
+    name: 'role',
+    default: Role.MECHANIC,
+  })
+  role!: Role;
+
+  @Column({
+    type: 'enum',
+    enum: LoginType,
+    name: 'login_type',
+    default: LoginType.TELEGRAM,
+  })
+  loginType!: LoginType;
+
+  @Column({ type: 'varchar', name: 'referral_code', length: 30, nullable: true, unique: true })
+  referralCode?: string;
+
+  @Column({
+    type: 'enum',
+    enum: UserStatus,
+    name: 'status',
+    default: UserStatus.PENDING,
+  })
+  status!: UserStatus;
+
+  @Column({ type: 'timestamptz', name: 'last_login_at', nullable: true })
+  lastLoginAt?: Date;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt!: Date;
+
+  @OneToMany(() => MechanicAuthIdentity, (identity) => identity.mechanic)
+  authIdentities!: MechanicAuthIdentity[];
+
+  @OneToOne(() => MechanicProfile, (profile) => profile.mechanic)
+  profile?: MechanicProfile;
+
+  @OneToMany(() => MechanicRate, (rate) => rate.mechanic)
+  rates!: MechanicRate[];
+
+  @OneToMany(() => MechanicSkillService, (skill) => skill.mechanic)
+  skillServices!: MechanicSkillService[];
+
+  @OneToMany(() => MechanicLocation, (location) => location.mechanic)
+  locations!: MechanicLocation[];
+
+  @OneToOne(() => MechanicKyc, (kyc) => kyc.mechanic)
+  kyc?: MechanicKyc;
+
+  @OneToMany(() => MechanicDevice, (device) => device.mechanic)
+  devices!: MechanicDevice[];
+
+  @OneToMany(() => MechanicVerifyOtp, (verifyOtp) => verifyOtp.mechanic)
+  verifyOtps!: MechanicVerifyOtp[];
+
+  @OneToMany(() => MechanicVerifyProfile, (verifyProfile) => verifyProfile.mechanic)
+  verifyProfiles!: MechanicVerifyProfile[];
+
+  @OneToMany(() => MechanicVerifyToken, (verifyToken) => verifyToken.mechanic)
+  verifyTokens!: MechanicVerifyToken[];
+}

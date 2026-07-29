@@ -23,14 +23,14 @@ export class VerifyTokenController {
       }
       const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
       if (incomplete) {
-        return ApiResponse.failure(
-          res,
-          'user not complete profile',
-          'unauthorized',
-          401,
-        );
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
       }
-      return ApiResponse.success<VerifyTokenResponse[]>(res, data, 'Verify tokens retrieved successfully', 'VERIFY_TOKEN_GET_SUCCESS');
+      return ApiResponse.success<VerifyTokenResponse[]>(
+        res,
+        data,
+        'Verify tokens retrieved successfully',
+        'VERIFY_TOKEN_GET_SUCCESS',
+      );
     } catch (err) {
       return ApiResponse.error(
         res,
@@ -50,14 +50,14 @@ export class VerifyTokenController {
       }
       const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
       if (incomplete) {
-        return ApiResponse.failure(
-          res,
-          'user not complete profile',
-          'unauthorized',
-          401,
-        );
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
       }
-      return ApiResponse.success<VerifyTokenResponse[]>(res, data, 'Verify tokens retrieved successfully', 'VERIFY_TOKEN_LIST_SUCCESS');
+      return ApiResponse.success<VerifyTokenResponse[]>(
+        res,
+        data,
+        'Verify tokens retrieved successfully',
+        'VERIFY_TOKEN_LIST_SUCCESS',
+      );
     } catch (err) {
       return ApiResponse.error(
         res,

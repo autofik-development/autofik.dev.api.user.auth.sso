@@ -14,10 +14,8 @@ import { Device } from './userDevice';
 import { OtpVerification } from './userVerifyOtp';
 import { VerifyProfile } from './userVerifyProfile';
 import { VerifyToken } from './userVerifyToken';
-import { MechanicProfile } from './mechanicProfile';
 import { GarageProfile } from './userGarageProfile';
-import { MechanicVerifyProfile } from './mechanicVerifyProfile';
-import { UserRole, LoginType, UserStatus } from '../enum';
+import { Role, LoginType, UserStatus } from '../enum';
 
 @Entity('users')
 export class User {
@@ -35,10 +33,10 @@ export class User {
 
   @Column({
     type: 'enum',
-    enum: UserRole,
-    default: UserRole.USER,
+    enum: Role,
+    default: Role.USER,
   })
-  role!: UserRole;
+  role!: Role;
 
   @Column({ type: 'varchar', name: 'phone_number', length: 20, nullable: true, unique: true })
   phoneNumber?: string;
@@ -92,12 +90,6 @@ export class User {
   @OneToMany(() => VerifyToken, (verifyToken) => verifyToken.user)
   verifyTokens!: VerifyToken[];
 
-  @OneToOne(() => MechanicProfile, (mechanicProfile) => mechanicProfile.user)
-  mechanicProfile?: MechanicProfile;
-
   @OneToOne(() => GarageProfile, (garageProfile) => garageProfile.user)
   garageProfile?: GarageProfile;
-
-  @OneToMany(() => MechanicVerifyProfile, (verifyMechanicProfile) => verifyMechanicProfile.user)
-  verifyMechanicProfiles!: MechanicVerifyProfile[];
 }
