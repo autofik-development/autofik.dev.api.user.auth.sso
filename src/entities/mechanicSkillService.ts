@@ -7,7 +7,6 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Mechanic } from './mechanic';
-import { MechanicProfile } from './mechanicProfile';
 
 @Entity('mechanic_skill_services')
 export class MechanicSkillService {
@@ -32,8 +31,4 @@ export class MechanicSkillService {
   @ManyToOne(() => Mechanic, (mechanic) => mechanic.skillServices, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'mechanic_id' })
   mechanic?: Mechanic;
-
-  @ManyToOne(() => MechanicProfile, (profile) => profile.skills, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'mechanic_id' })
-  mechanicProfile?: MechanicProfile;
 }

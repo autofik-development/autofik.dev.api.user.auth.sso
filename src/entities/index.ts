@@ -8,7 +8,7 @@ export * from './mechanicProfile';
 export * from './mechanicRate';
 export * from './mechanicSkillService';
 export * from './mechanicLocation';
-export * from './mechanicKyc';
+export * from './mechanicVerifyDocument';
 export * from './mechanicDevice';
 export * from './mechanicVerifyOtp';
 export * from './mechanicVerifyProfile';

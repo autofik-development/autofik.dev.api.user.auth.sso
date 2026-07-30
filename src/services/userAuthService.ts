@@ -18,8 +18,6 @@ import {
   Channel,
   LoginType,
   TokenStatus,
-  UserGender,
-  UserRole,
   UserStatus,
 } from '../enum';
 import { getRedisClient } from '../config';

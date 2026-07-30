@@ -12,7 +12,7 @@ import { MechanicProfile } from './mechanicProfile';
 import { MechanicRate } from './mechanicRate';
 import { MechanicSkillService } from './mechanicSkillService';
 import { MechanicLocation } from './mechanicLocation';
-import { MechanicKyc } from './mechanicKyc';
+import { MechanicKyc } from './mechanicVerifyDocument';
 import { MechanicDevice } from './mechanicDevice';
 import { MechanicVerifyOtp } from './mechanicVerifyOtp';
 import { MechanicVerifyProfile } from './mechanicVerifyProfile';

@@ -10,7 +10,7 @@ import {
 import { Mechanic } from './mechanic';
 import { KycStatus } from '../enum';
 
-@Entity('mechanic_kyc')
+@Entity('mechanic_verify_documents')
 export class MechanicKyc {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -24,7 +24,7 @@ export class MechanicKyc {
   @Column({ type: 'varchar', name: 'work_video_path', length: 255, nullable: true })
   workVideoPath?: string;
 
-  @Column({ type: 'varchar', name: 'national_id_path', length: 255, nullable: true })
+  @Column({ type: 'varchar', name: 'identity_card_path', length: 255, nullable: true })
   nationalIdPath?: string;
 
   @Column({

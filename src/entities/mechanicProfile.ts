@@ -52,7 +52,4 @@ export class MechanicProfile {
   @ManyToOne(() => Mechanic, (mechanic) => mechanic.profile, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'mechanic_id' })
   mechanic?: Mechanic;
-
-  @OneToMany(() => MechanicSkillService, (skill) => skill.mechanicProfile)
-  skills!: MechanicSkillService[];
 }

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource, getMinioClient } from '../config';
 import { User, UserProfile, Vehicle, VerifyProfile } from '../entities';
-import { LoginType, UserRole, UserStatus } from '../enum';
+import { LoginType, Role, UserStatus } from '../enum';
 
 export type UserProfileUpdate = Partial<
   Pick<UserProfile, 'username' | 'profileImage' | 'gender' | 'dob'>
@@ -43,7 +43,7 @@ export class UserService {
     const user = this.userRepository.create({
       phoneNumber,
       loginType,
-      role: UserRole.USER,
+      role: Role.USER,
       userStatus: UserStatus.PENDING,
       referralCode: this.generateReferralCode(),
     });
