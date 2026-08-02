@@ -11,7 +11,10 @@ import { User } from './user';
 import { UserProfile } from './userProfile';
 
 @Entity('verify_profile')
-@Index(['userId'])
+// Unique: a user has exactly one verification record. Also the conflict target
+// the upsert in UserService.ensureVerificationRecord relies on, so concurrent
+// calls (an image upload racing a vehicle create) collapse into one row.
+@Index(['userId'], { unique: true })
 @Index(['userProfileId'])
 export class VerifyProfile {
   @PrimaryGeneratedColumn('uuid')

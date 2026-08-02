@@ -7,6 +7,10 @@ import {
   bindAccessTokenToSession,
   formatLocalTimestamp,
   markAccessTokenRevoked,
+  rememberAuthentikTokenPk,
+  resolveAccessTokenSession,
+  revokeBoundAccessToken,
+  takeAuthentikTokenPk,
   suppressBackchannelLogout,
   isBackchannelLogoutSuppressed,
 } from '../utils';
@@ -167,7 +171,17 @@ export class UserAuthService {
     return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
   }
 
-  async refreshSession(sessionId: string): Promise<{
+  // `currentAccessToken` is the caller's outgoing access token, optionally sent
+  // in the request body. It exists purely so the superseded token can also be
+  // revoked at Authentik: the bearer on this endpoint is the session UUID and
+  // Redis holds only a SHA-256 hash, so this is the one point where the literal
+  // token value is available, and Authentik's revoke endpoint needs the value.
+  // Omitting it keeps the old behaviour — the token dies locally but lingers in
+  // Authentik's token list until it expires.
+  async refreshSession(
+    sessionId: string,
+    currentAccessToken?: string,
+  ): Promise<{
     state: 'refresh';
     accessToken: string;
     accessTokenExpiresAt: string;
@@ -179,6 +193,14 @@ export class UserAuthService {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
     }
 
+    // Resolve the claimed token's owner BEFORE anything rewrites the bindings,
+    // and only honour it if it really belongs to this session. Skipping this
+    // would turn the body field into a revocation oracle: any caller holding
+    // one valid session could post another user's access token and have us
+    // revoke it at Authentik.
+    const ownsClaimedToken =
+      !!currentAccessToken && (await resolveAccessTokenSession(currentAccessToken)) === sessionId;
+
     let minted: { accessToken: string; refreshToken: string; expiresIn: number };
     try {
       minted = await this.authentikService.refreshOAuthToken(record.refreshToken);
@@ -187,7 +209,34 @@ export class UserAuthService {
     }
 
     await this.sessionService.updateRefreshToken(sessionId, minted.refreshToken);
+    // Kill the token this refresh supersedes. Without it the previous access
+    // token stays signature-valid and bound to this same (still live) session,
+    // so it keeps authenticating until its own exp — refreshing would not cut
+    // off a leaked token. Ordered before the new binding: both share the one
+    // reverse pointer, so revoking after would revoke what we just minted.
+    // Deliberately after the Authentik call succeeds — a failed refresh must
+    // leave the caller's current token working.
+    await revokeBoundAccessToken(sessionId);
     await bindAccessTokenToSession(minted.accessToken, sessionId, minted.expiresIn);
+    // Same kill, one layer up, so Authentik's token list shows this device's
+    // new token alone instead of accumulating a row per refresh.
+    //
+    // Two independent routes, because neither covers every case:
+    //  - the pk this session recorded at its last mint, deleted via the admin
+    //    API. Needs no client cooperation and actually removes the row.
+    //  - /application/o/revoke/ on the token the client volunteered, when it
+    //    sent one. Kept as a belt-and-braces path for tokens minted before pk
+    //    tracking existed, whose pk was never recorded.
+    // Both are best-effort: this runs after the refresh has already succeeded,
+    // and the local revoke above is what actually protects this API.
+    await this.dropSupersededAuthentikToken(
+      sessionId,
+      record.user.authentikUserId,
+      minted.expiresIn,
+    );
+    if (ownsClaimedToken) {
+      await this.authentikService.revokeAccessToken(currentAccessToken as string);
+    }
     // Keep the stored sid aligned with the newest token so back-channel logout
     // keeps matching this one device even after the Authentik session rotates.
     await this.sessionService.syncAuthentikSid(sessionId, minted.accessToken);
@@ -205,6 +254,37 @@ export class UserAuthService {
       refreshToken: sessionId,
       refreshTokenExpiresAt: formatLocalTimestamp(slidExpiry),
     };
+  }
+
+  // Deletes this session's previous access-token row from Authentik, then
+  // records the pk of the row the refresh just created so the NEXT refresh can
+  // do the same. First refresh after deploy (or after a Redis flush) has no
+  // remembered pk — it deletes nothing and starts the chain by recording.
+  //
+  // The pk lookup keys on "highest pk for this user", which is only the token
+  // we minted if no other mint for the same user lands in between. Two devices
+  // refreshing in the same instant can therefore record each other's pk — the
+  // damage is bounded and self-healing (each row still gets deleted by
+  // whichever session remembered it, exactly once), because takeAuthentikTokenPk
+  // consumes the pk atomically per session and deleteAccessTokenByPk treats
+  // 404 as success.
+  private async dropSupersededAuthentikToken(
+    sessionId: string,
+    authentikUserId: string | undefined,
+    newTokenTtlSeconds: number,
+  ): Promise<void> {
+    const oldPk = await takeAuthentikTokenPk(sessionId);
+    if (oldPk !== null) {
+      await this.authentikService.deleteAccessTokenByPk(oldPk);
+    }
+
+    // Legacy sessions predate authentikUserId capture; they simply never join
+    // the chain, and their rows expire naturally.
+    if (!authentikUserId) return;
+    const newPk = await this.authentikService.getLatestAccessTokenPk(authentikUserId);
+    if (newPk !== null) {
+      await rememberAuthentikTokenPk(sessionId, newPk, newTokenTtlSeconds);
+    }
   }
 
   // Per-device logout: everything revoked belongs to exactly this session —
@@ -380,7 +460,9 @@ export class UserAuthService {
 
     await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { userId: user.id });
 
-    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
+    // ensure, not just check: a user who completed onboarding while the record
+    // write failed gets backfilled here instead of staying unverified forever.
+    const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const loginState: VerifyOtpResult['state'] = isNewUser
       ? 'register'
       : !profileVerified
@@ -413,6 +495,15 @@ export class UserAuthService {
         expiresIn: oauthResult.expiresIn,
         authentikSessionUuid: oauthResult.sessionUuid,
       },
+    );
+
+    // Start the token-pk chain: record which Authentik row this login minted so
+    // the first refresh can delete it. Without this, every session's initial
+    // token would linger in Authentik's list until it expired.
+    await this.dropSupersededAuthentikToken(
+      tokens.sessionId,
+      user.authentikUserId,
+      oauthResult.expiresIn,
     );
 
     await this.userService.updateLastLogin(user.id);
@@ -483,7 +574,9 @@ export class UserAuthService {
       );
     }
 
-    const profileVerified = await this.userService.isProfileAndVehicleVerified(user.id);
+    // ensure, not just check: a user who completed onboarding while the record
+    // write failed gets backfilled here instead of staying unverified forever.
+    const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const state: VerifyOtpResult['state'] = isNewUser
       ? 'register'
       : !profileVerified
@@ -511,6 +604,13 @@ export class UserAuthService {
         expiresIn: oauthTokens.expiresIn,
         authentikSessionUuid: oauthTokens.sessionUuid,
       },
+    );
+
+    // Start the token-pk chain — see verifyOtp for why this runs at login.
+    await this.dropSupersededAuthentikToken(
+      tokens.sessionId,
+      user.authentikUserId,
+      oauthTokens.expiresIn,
     );
 
     await this.userService.updateLastLogin(user.id);

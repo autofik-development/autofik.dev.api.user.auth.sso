@@ -5,6 +5,8 @@ const hoisted = vi.hoisted(() => ({
   mockRedis: {
     set: vi.fn(async () => 'OK'),
     get: vi.fn(async (): Promise<string | null> => null),
+    del: vi.fn(async () => 1),
+    ttl: vi.fn(async () => -2),
   },
 }));
 
@@ -15,6 +17,7 @@ vi.mock('../../src/config', () => ({
 
 import {
   markAccessTokenRevoked,
+  revokeBoundAccessToken,
   ACCESS_TOKEN_REVOKED,
   formatLocalTimestamp,
 } from '../../src/utils/sessionUtiles';
@@ -67,6 +70,71 @@ describe('markAccessTokenRevoked — TTL derivation', () => {
     hoisted.mockRedis.set.mockRejectedValueOnce(new Error('redis down'));
 
     await expect(markAccessTokenRevoked('whatever')).resolves.toBeUndefined();
+  });
+});
+
+describe('revokeBoundAccessToken', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("revokes the token behind the session's reverse pointer and clears the pointer", async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('session:at:deadbeef');
+    hoisted.mockRedis.ttl.mockResolvedValueOnce(1860);
+
+    await revokeBoundAccessToken('session-1');
+
+    expect(hoisted.mockRedis.get).toHaveBeenCalledWith('session:sid:session-1');
+    // The sentinel inherits the binding's remaining life, so it always outlives
+    // the token it revokes rather than trusting a hardcoded lifetime
+    expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
+      'session:at:deadbeef',
+      ACCESS_TOKEN_REVOKED,
+      'EX',
+      1860,
+    );
+    // Only the pointer is deleted. Deleting the binding itself would drop
+    // requireAuth into its legacy any-live-session fallback and resurrect
+    // the very token being revoked.
+    expect(hoisted.mockRedis.del).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockRedis.del).toHaveBeenCalledWith('session:sid:session-1');
+  });
+
+  it('outlives a long-lived token — the regression the hardcoded 3660 TTL caused', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('session:at:deadbeef');
+    // 24h token validity configured at the IdP: binding TTL is 24h + 60s
+    hoisted.mockRedis.ttl.mockResolvedValueOnce(86460);
+
+    await revokeBoundAccessToken('session-1');
+
+    const [, , , ttl] = hoisted.mockRedis.set.mock.calls[0] as unknown[];
+    // Anything shorter and the revoked token comes back to life once the
+    // sentinel expires, while its signature is still valid
+    expect(ttl).toBe(86460);
+    expect(ttl as number).toBeGreaterThan(3660);
+  });
+
+  it('falls back to ~1h when the binding key carries no TTL', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('session:at:deadbeef');
+    hoisted.mockRedis.ttl.mockResolvedValueOnce(-1); // key exists, no expiry set
+
+    await revokeBoundAccessToken('session-1');
+
+    const [, , , ttl] = hoisted.mockRedis.set.mock.calls[0] as unknown[];
+    expect(ttl).toBe(3660);
+  });
+
+  it('is a no-op when the session has no bound token', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce(null);
+
+    await revokeBoundAccessToken('session-1');
+
+    expect(hoisted.mockRedis.set).not.toHaveBeenCalled();
+    expect(hoisted.mockRedis.del).not.toHaveBeenCalled();
+  });
+
+  it('never throws when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.get.mockRejectedValueOnce(new Error('redis down'));
+
+    await expect(revokeBoundAccessToken('session-1')).resolves.toBeUndefined();
   });
 });
 
