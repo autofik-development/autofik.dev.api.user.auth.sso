@@ -1271,9 +1271,31 @@ paths:
         logged in indefinitely, and only 30 days of inactivity requires a new
         OTP login. A 401 from this endpoint means the session itself is dead —
         re-authenticate via OTP.
+
+
+        The superseded access token stops working against this API immediately,
+        whether or not the optional body is sent. Sending the outgoing token as
+        `accessToken` additionally revokes it at the identity provider, so its
+        token list holds the new token alone instead of keeping the old one
+        until it expires. Recommended, but optional and backward compatible.
       operationId: refreshSession
       security:
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                accessToken:
+                  type: string
+                  description: >
+                    The access token this refresh replaces — i.e. the one the
+                    client is currently holding. Ignored unless it belongs to
+                    the authenticated session.
+              example:
+                accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
       responses:
         '200':
           description: New access token issued, session window extended

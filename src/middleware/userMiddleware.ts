@@ -119,10 +119,24 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // Legacy fallback for tokens without a binding (issued before this
     // mechanism existed, or Redis unavailable at issue time). This path is the
     // only one that needs the preferred_username claim.
+    //
+    // SECURITY: this authorizes against the user's most recently updated
+    // session, which may belong to a different device than the token was issued
+    // for, and it bypasses the revocation sentinel entirely — a token whose
+    // sentinel has expired lands here. It currently fails closed only because
+    // clientTokenScope() strips the `profile` scope, so preferred_username is
+    // absent; an Authentik property mapping could reintroduce the claim and
+    // silently re-open the path. Logged so its real usage is visible before
+    // anyone decides to delete it.
     if (!preferredUsername) {
       UNAUTHORIZED(res);
       return;
     }
+
+    console.warn('[requireAuth] legacy unbound-token fallback taken', {
+      path: req.path,
+      hasBinding: false,
+    });
 
     const phone = `+${preferredUsername}`;
     const userRepo = AppDataSource.getRepository(User);

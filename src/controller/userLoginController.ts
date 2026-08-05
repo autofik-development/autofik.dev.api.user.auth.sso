@@ -184,7 +184,15 @@ export class UserLoginController {
           401,
         );
       }
-      const result = await this.authService.refreshSession(auth.sessionId);
+      // Optional: the access token this refresh replaces. Only used to revoke
+      // it at Authentik so its token list collapses to the new token alone —
+      // the bearer here is the session UUID, so this is the only way the
+      // literal value reaches us. Same body field name as logout.
+      const { accessToken: bodyAccessToken } = req.body || {};
+      const result = await this.authService.refreshSession(
+        auth.sessionId,
+        typeof bodyAccessToken === 'string' ? bodyAccessToken : undefined,
+      );
       return ApiResponse.success(
         res,
         result,
