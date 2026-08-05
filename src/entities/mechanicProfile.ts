@@ -6,11 +6,9 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-  OneToMany,
 } from 'typeorm';
 import { Mechanic } from './mechanic';
 import { MechanicType } from '../enum';
-import { MechanicSkillService } from './mechanicSkillService';
 
 @Entity('mechanic_profiles')
 export class MechanicProfile {
