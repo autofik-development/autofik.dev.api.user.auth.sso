@@ -8,10 +8,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '*.log'],
+    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '*.log', 'eslint.config.js'],
   },
   {
-    files: ['**/*.ts', '**/*.js'],
+    files: ['**/*.ts'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {

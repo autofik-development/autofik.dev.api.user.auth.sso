@@ -65,6 +65,7 @@ export class ApiResponse {
       status: 'error',
       message,
       code,
+      details,
     });
   }
 }

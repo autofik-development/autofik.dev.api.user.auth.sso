@@ -17,13 +17,7 @@ import {
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
-import {
-  AuthProvider,
-  Channel,
-  LoginType,
-  TokenStatus,
-  UserStatus,
-} from '../enum';
+import { AuthProvider, Channel, LoginType, TokenStatus, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;

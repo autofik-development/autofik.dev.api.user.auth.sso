@@ -14,7 +14,7 @@
     "db:migrate": "ts-node src/database/migrate.ts",
     "db:seed": "ts-node src/database/seed.ts",
     "db:reset": "npm run db:create && npm run db:migrate && npm run db:seed",
-    "test": "vitest run",
+    "test:unit": "vitest run",
     "test:watch": "vitest"
   },
   "lint-staged": {
@@ -44,7 +44,6 @@
     "reflect-metadata": "^0.2.1",
     "swagger-ui-express": "^5.0.1",
     "tough-cookie": "^4.1.4",
-    "type-graphql": "^2.0.0-rc.3",
     "typeorm": "^1.0.0",
     "yamljs": "^0.3.0"
   },

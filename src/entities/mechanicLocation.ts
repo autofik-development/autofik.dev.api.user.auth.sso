@@ -20,7 +20,13 @@ export class MechanicLocation {
   @Column({ type: 'text', name: 'address', nullable: true })
   address?: string;
 
-  @Column({ type: 'geography', name: 'location', srid: 4326, spatialFeatureType: 'POINT', nullable: true })
+  @Column({
+    type: 'geography',
+    name: 'location',
+    srid: 4326,
+    spatialFeatureType: 'POINT',
+    nullable: true,
+  })
   location?: string;
 
   @CreateDateColumn({ name: 'created_at' })

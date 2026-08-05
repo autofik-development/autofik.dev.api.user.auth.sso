@@ -38,7 +38,7 @@ export class UserVehicleController {
       if (isNaN(date.getTime())) return null;
       return new Date(date.getTime() + OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19);
     };
-    const { userId: _userId, ...rest } = vehicle;
+    const { ...rest } = vehicle;
     return { ...rest, createdAt: fmt(rest.createdAt), updatedAt: fmt(rest.updatedAt) };
   }
 

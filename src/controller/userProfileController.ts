@@ -32,7 +32,7 @@ export class UserProfileController {
       if (dateOnly) return local.toISOString().slice(0, 10);
       return local.toISOString().replace('T', ' ').slice(0, 19);
     };
-    const { id: _id, userId: _userId, ...rest } = profile;
+    const { ...rest } = profile;
     return {
       ...rest,
       dob: fmt(rest.dob, true),
