@@ -14,10 +14,7 @@ const LOCAL_TZ_OFFSET_MS = 7 * 60 * 60 * 1000;
 // Wire format for token/session expiry timestamps ("YYYY-MM-DD HH:mm:ss" in
 // UTC+7, no suffix) — documented in openapi.yaml; change both together.
 export function formatLocalTimestamp(date: Date): string {
-  return new Date(date.getTime() + LOCAL_TZ_OFFSET_MS)
-    .toISOString()
-    .replace('T', ' ')
-    .slice(0, 19);
+  return new Date(date.getTime() + LOCAL_TZ_OFFSET_MS).toISOString().replace('T', ' ').slice(0, 19);
 }
 
 // ── Access-token → session binding ──────────────────────────────────────────
@@ -271,7 +268,11 @@ export class SessionServiceUtiles {
       const old = await this.repo.find({ where: { userId: user.id, deviceId } });
       await Promise.all(old.map((s) => revokeBoundAccessToken(s.id)));
     } catch (err) {
-      console.warn('[issueTokens] Failed to revoke old access token on re-login (best-effort)', { err, userId: user.id, deviceId });
+      console.warn('[issueTokens] Failed to revoke old access token on re-login (best-effort)', {
+        err,
+        userId: user.id,
+        deviceId,
+      });
     }
     await this.repo.delete({ userId: user.id, deviceId });
 
@@ -283,7 +284,10 @@ export class SessionServiceUtiles {
     try {
       claims = jwt.decode(authentikToken) as { sub?: string; sid?: string } | null;
     } catch (err) {
-      console.warn('[issueTokens] Failed to decode Authentik token for sid/sub capture (best-effort)', { err });
+      console.warn(
+        '[issueTokens] Failed to decode Authentik token for sid/sub capture (best-effort)',
+        { err },
+      );
     }
 
     const record = this.repo.create({ userId: user.id, deviceId });

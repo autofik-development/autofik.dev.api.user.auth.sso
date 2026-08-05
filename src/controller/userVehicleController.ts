@@ -174,7 +174,7 @@ export class UserVehicleController {
 
       const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
       await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
-      
+
       res.status(204).end();
       return;
     } catch (err) {

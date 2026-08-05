@@ -64,7 +64,12 @@ export class AuthentikServiceUtiles {
       const state = Buffer.from(
         JSON.stringify({ deviceId: phone, nonce: crypto.randomUUID() }),
       ).toString('base64url');
-      const { code, codeVerifier } = await this.getClient().getAuthCodeViaRecovery(authentikPk, state, username, freshPassword);
+      const { code, codeVerifier } = await this.getClient().getAuthCodeViaRecovery(
+        authentikPk,
+        state,
+        username,
+        freshPassword,
+      );
       const tokens = await this.getClient().exchangeAuthCode(code, codeVerifier);
 
       // Identify the Authentik session this login flow just created, while
@@ -102,7 +107,9 @@ export class AuthentikServiceUtiles {
         try {
           const current = await getRedisClient().get(key);
           if (current === token) await getRedisClient().del(key);
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       }
     }
   }

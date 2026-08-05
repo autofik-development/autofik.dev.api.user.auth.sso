@@ -2,7 +2,11 @@ import { NextFunction, Request, Response } from 'express';
 import { PublishableApiKeyService } from '../services/publishableApiKeyService';
 import { ApiResponse } from '../utils';
 
-export async function requirePublishableApiKey(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function requirePublishableApiKey(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
   const apiKey = req.header('x-publishable-api-key');
   if (!apiKey || typeof apiKey !== 'string' || apiKey.trim().length === 0) {
     return ApiResponse.failure(

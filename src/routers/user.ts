@@ -1,5 +1,10 @@
 import express from 'express';
-import { UserLoginController, UserProfileController, UserInfoController, UserVehicleController } from '../controller';
+import {
+  UserLoginController,
+  UserProfileController,
+  UserInfoController,
+  UserVehicleController,
+} from '../controller';
 import { requireAuth } from '../middleware/userMiddleware';
 import { profileImageUpload, handleUploadError } from '../utils/uploadMiddleware';
 

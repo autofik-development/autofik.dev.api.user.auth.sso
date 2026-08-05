@@ -734,7 +734,6 @@ export class AuthentikClient {
     const initialFlowSlug =
       flowIdx >= 0 && pathParts[flowIdx + 1] ? pathParts[flowIdx + 1] : 'default-recovery-flow';
 
-
     const scope = clientTokenScope();
     const authorizeParams = new URLSearchParams({
       response_type: 'code',
@@ -897,9 +896,11 @@ export class AuthentikClient {
 
       // Native stage — advance via POST to the current executor
       if (component) {
-
         if (component === 'ak-stage-flow-error') {
-          const errMsg = (data.error as string) ?? (data.message as string) ?? JSON.stringify(data).slice(0, 300);
+          const errMsg =
+            (data.error as string) ??
+            (data.message as string) ??
+            JSON.stringify(data).slice(0, 300);
           throw new Error(`Authentik flow error: ${errMsg}`);
         }
 

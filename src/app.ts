@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import pg from 'pg';
 pg.types.setTypeParser(1114, (val: string) => new Date(val + 'Z')); // timestamp → always parse as UTC
-pg.types.setTypeParser(1184, (val: string) => new Date(val));       // timestamptz → already UTC
+pg.types.setTypeParser(1184, (val: string) => new Date(val)); // timestamptz → already UTC
 import express, { Express } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';

@@ -29,8 +29,7 @@ export interface TelegramGatewayRequestStatus {
 }
 
 export type TelegramGatewayResult<T> =
-  | { success: true; result: T }
-  | { success: false; error: string };
+  { success: true; result: T } | { success: false; error: string };
 
 interface TelegramGatewayResponse<T> {
   ok: boolean;

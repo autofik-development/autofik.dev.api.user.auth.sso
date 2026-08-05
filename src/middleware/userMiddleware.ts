@@ -29,7 +29,6 @@ const UNAUTHORIZED = (res: Response) =>
     401,
   );
 
-
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const auth = req.headers.authorization;
   const match = auth?.match(/^Bearer (.+)$/i);

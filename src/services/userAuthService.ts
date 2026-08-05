@@ -17,7 +17,13 @@ import {
 import { UserDeviceService } from './userDeviceService';
 import { OtpRequestResult, UserOtpService } from './userOtpService';
 import { UserService } from './userService';
-import { AuthProvider, Channel, LoginType, TokenStatus, UserGender, UserRole, UserStatus } from '../enum';
+import {
+  AuthProvider,
+  Channel,
+  LoginType,
+  TokenStatus,
+  UserStatus,
+} from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -373,9 +379,7 @@ export class UserAuthService {
       // Admin-API delete by user — the OAuth revoke endpoint returns 200 even
       // for token strings it doesn't recognize, so this is the reliable sweep
       // of every refresh/access token the user holds, not just this device's.
-      await this.authentikService
-        .purgeUserOauthTokens(record.user.authentikUserId)
-        .catch(() => {});
+      await this.authentikService.purgeUserOauthTokens(record.user.authentikUserId).catch(() => {});
     }
     if (record?.userId) {
       await this.sessionService.revokeAllForUser(record.userId);

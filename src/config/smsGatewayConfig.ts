@@ -25,7 +25,8 @@ function formatGatewayError(raw: unknown): string {
   }
   if (raw && typeof raw === 'object') {
     const parts = Object.entries(raw as Record<string, unknown>).map(
-      ([field, detail]) => `${field}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
+      ([field, detail]) =>
+        `${field}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
     );
     if (parts.length) {
       return parts.join('; ');
