@@ -28,6 +28,11 @@ export function formatLocalTimestamp(date: Date): string {
 
 export const ACCESS_TOKEN_REVOKED = 'revoked';
 
+// Only used when a binding key carries no usable TTL. Matches Authentik's
+// current 1h access-token lifetime plus a minute of margin; the normal path
+// derives the real value from the key itself.
+const ACCESS_TOKEN_REVOKED_FALLBACK_TTL = 3660;
+
 function accessTokenKey(accessToken: string): string {
   return `session:at:${crypto.createHash('sha256').update(accessToken).digest('hex')}`;
 }
@@ -93,6 +98,95 @@ export async function markAccessTokenRevoked(
 export async function resolveAccessTokenSession(accessToken: string): Promise<string | null> {
   try {
     return await withTimeout(getRedisClient().get(accessTokenKey(accessToken)));
+  } catch {
+    return null;
+  }
+}
+
+// Kills the access token currently bound to `sessionId`, reached via the
+// reverse pointer so the caller never needs the token value. Used wherever a
+// session mints a replacement token — refresh and re-login — because the
+// superseded token is otherwise still signature-valid and still bound to a
+// live session, so requireAuth would keep honouring it until its own exp.
+//
+// Must run BEFORE bindAccessTokenToSession: the pointer holds one key, and
+// binding overwrites it. Called after, this would revoke the new token.
+//
+// The old key is set to the revoked sentinel rather than deleted — a missing
+// binding drops requireAuth into its legacy preferred_username fallback, which
+// matches any live session for the user and would resurrect the token.
+//
+// The sentinel has to outlive the token it revokes, or the token comes back
+// once the key expires. This function never sees the token value (only its
+// hash), so it cannot read the `exp` claim the way markAccessTokenRevoked does.
+// Instead it inherits the binding key's own remaining TTL: bindAccessTokenToSession
+// created it with the token's lifetime + 60s, so it already encodes the answer
+// and stays correct if the IdP's configured token validity ever changes.
+export async function revokeBoundAccessToken(sessionId: string): Promise<void> {
+  try {
+    const redis = getRedisClient();
+    const pointer = sessionAtPointerKey(sessionId);
+    const atKey = await withTimeout(redis.get(pointer));
+    if (!atKey) return;
+    // Negative means no TTL (-1) or already gone (-2); fall back to the 1h-token
+    // assumption rather than writing a key that never expires.
+    const remaining = await withTimeout(redis.ttl(atKey));
+    const ttl = remaining > 0 ? remaining : ACCESS_TOKEN_REVOKED_FALLBACK_TTL;
+    await withTimeout(redis.set(atKey, ACCESS_TOKEN_REVOKED, 'EX', ttl));
+    await withTimeout(redis.del(pointer));
+  } catch (err) {
+    // Best-effort: the session-row status/existence check in requireAuth still
+    // covers logout and re-login, so only the refresh overlap widens. Logged
+    // because this is the one path where silence means a token that should be
+    // dead is still live.
+    console.warn('[revokeBoundAccessToken] Failed to revoke superseded access token', {
+      err,
+      sessionId,
+    });
+  }
+}
+
+// ── Authentik access-token row tracking ─────────────────────────────────────
+// An OAuth2 refresh grant mints a new access token without removing the old
+// one, so Authentik's token list grows by one row per refresh. Deleting the old
+// row needs its primary key, and nothing in the token response carries it — so
+// each mint records the pk it produced against its session, and the next
+// refresh deletes what the previous one recorded.
+//
+// Kept in Redis rather than on the session row: it is disposable bookkeeping
+// that should expire with the token it names, not schema. A pk is an opaque
+// row id, not a credential, so this stores no secret.
+
+function sessionTokenPkKey(sessionId: string): string {
+  return `session:atpk:${sessionId}`;
+}
+
+export async function rememberAuthentikTokenPk(
+  sessionId: string,
+  pk: number,
+  ttlSeconds: number,
+): Promise<void> {
+  try {
+    await withTimeout(
+      getRedisClient().set(sessionTokenPkKey(sessionId), String(pk), 'EX', ttlSeconds + 60),
+    );
+  } catch {
+    // best-effort — a forgotten pk costs one stale row in Authentik, nothing more
+  }
+}
+
+// Reads and clears in one step: a pk is only ever consumed to delete its row,
+// and leaving it behind would risk a later refresh deleting an already-deleted
+// pk that Authentik may since have reassigned.
+export async function takeAuthentikTokenPk(sessionId: string): Promise<number | null> {
+  try {
+    const redis = getRedisClient();
+    const key = sessionTokenPkKey(sessionId);
+    const raw = await withTimeout(redis.get(key));
+    if (!raw) return null;
+    await withTimeout(redis.del(key));
+    const pk = Number(raw);
+    return Number.isInteger(pk) ? pk : null;
   } catch {
     return null;
   }
@@ -171,17 +265,8 @@ export class SessionServiceUtiles {
     // (AT hash → sessionId) will also be unresolvable, so the legacy fallback
     // is the only risk path — acceptable given the narrow Redis-down window.
     try {
-      const redis = getRedisClient();
       const old = await this.repo.find({ where: { userId: user.id, deviceId } });
-      await Promise.all(
-        old.map(async (s) => {
-          const atKey = await withTimeout(redis.get(sessionAtPointerKey(s.id)));
-          if (atKey) {
-            await withTimeout(redis.set(atKey, ACCESS_TOKEN_REVOKED, 'EX', 3660));
-            await withTimeout(redis.del(sessionAtPointerKey(s.id)));
-          }
-        }),
-      );
+      await Promise.all(old.map((s) => revokeBoundAccessToken(s.id)));
     } catch (err) {
       console.warn('[issueTokens] Failed to revoke old access token on re-login (best-effort)', {
         err,

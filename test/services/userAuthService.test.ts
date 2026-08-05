@@ -34,6 +34,8 @@ const hoisted = vi.hoisted(() => ({
   mockRefreshOAuthToken: vi.fn(),
   mockRevokeAccessToken: vi.fn(async () => undefined),
   mockRevokeRefreshToken: vi.fn(async () => undefined),
+  mockGetLatestAccessTokenPk: vi.fn(async (): Promise<number | null> => null),
+  mockDeleteAccessTokenByPk: vi.fn(async () => undefined),
   mockTerminateUserSessions: vi.fn(async () => undefined),
   mockPurgeUserOauthTokens: vi.fn(async () => undefined),
   mockEndSession: vi.fn(async () => undefined),
@@ -54,6 +56,10 @@ const hoisted = vi.hoisted(() => ({
   mockExtendExpiry: vi.fn(async () => new Date('2026-08-17T06:00:00.000Z')),
   mockBindAccessTokenToSession: vi.fn(async () => undefined),
   mockMarkAccessTokenRevoked: vi.fn(async () => undefined),
+  mockRevokeBoundAccessToken: vi.fn(async () => undefined),
+  mockResolveAccessTokenSession: vi.fn(async (): Promise<string | null> => null),
+  mockRememberAuthentikTokenPk: vi.fn(async () => undefined),
+  mockTakeAuthentikTokenPk: vi.fn(async (): Promise<number | null> => null),
   mockSuppressBackchannelLogout: vi.fn(async () => undefined),
   mockIsBackchannelLogoutSuppressed: vi.fn(async () => false),
 
@@ -72,6 +78,7 @@ vi.mock('../../src/services/userService', () => ({
       updateLoginType: hoisted.mockUpdateLoginType,
       updateLastLogin: hoisted.mockUpdateLastLogin,
       isProfileAndVehicleVerified: hoisted.mockIsProfileAndVehicleVerified,
+      ensureVerificationRecord: hoisted.mockIsProfileAndVehicleVerified,
       findByAuthentikSub: hoisted.mockFindByAuthentikSub,
     };
   }),
@@ -100,6 +107,8 @@ vi.mock('../../src/utils', () => ({
       assignRoleGroup: vi.fn(),
       revokeAccessToken: hoisted.mockRevokeAccessToken,
       revokeRefreshToken: hoisted.mockRevokeRefreshToken,
+      getLatestAccessTokenPk: hoisted.mockGetLatestAccessTokenPk,
+      deleteAccessTokenByPk: hoisted.mockDeleteAccessTokenByPk,
       terminateUserSessions: hoisted.mockTerminateUserSessions,
       purgeUserOauthTokens: hoisted.mockPurgeUserOauthTokens,
       endSession: hoisted.mockEndSession,
@@ -121,6 +130,10 @@ vi.mock('../../src/utils', () => ({
   }),
   bindAccessTokenToSession: hoisted.mockBindAccessTokenToSession,
   markAccessTokenRevoked: hoisted.mockMarkAccessTokenRevoked,
+  revokeBoundAccessToken: hoisted.mockRevokeBoundAccessToken,
+  resolveAccessTokenSession: hoisted.mockResolveAccessTokenSession,
+  rememberAuthentikTokenPk: hoisted.mockRememberAuthentikTokenPk,
+  takeAuthentikTokenPk: hoisted.mockTakeAuthentikTokenPk,
   suppressBackchannelLogout: hoisted.mockSuppressBackchannelLogout,
   isBackchannelLogoutSuppressed: hoisted.mockIsBackchannelLogoutSuppressed,
   formatLocalTimestamp: vi.fn((d: Date) =>
@@ -497,6 +510,14 @@ describe('UserAuthService', () => {
         'session-1',
         1800,
       );
+      // The superseded access token is killed, so it stops authenticating the
+      // moment the new one is minted rather than living on until its own exp
+      expect(hoisted.mockRevokeBoundAccessToken).toHaveBeenCalledWith('session-1');
+      // ...and strictly before the new binding: both write the same reverse
+      // pointer, so the reverse order would revoke the freshly minted token
+      expect(hoisted.mockRevokeBoundAccessToken.mock.invocationCallOrder[0]).toBeLessThan(
+        hoisted.mockBindAccessTokenToSession.mock.invocationCallOrder[0],
+      );
       // Re-aligns the stored sid with the newly minted token
       expect(hoisted.mockSyncAuthentikSid).toHaveBeenCalledWith('session-1', 'refreshed-jwt');
       // Sliding session: a successful refresh restarts the 30-day window and
@@ -525,6 +546,142 @@ describe('UserAuthService', () => {
       });
       // A failed refresh must not count as activity
       expect(hoisted.mockExtendExpiry).not.toHaveBeenCalled();
+      // ...nor strand the caller: their current access token stays usable
+      expect(hoisted.mockRevokeBoundAccessToken).not.toHaveBeenCalled();
+    });
+
+    it('revokes the superseded access token at Authentik when the caller supplies it', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      // The supplied token really is bound to this session
+      hoisted.mockResolveAccessTokenSession.mockResolvedValue('session-1');
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1', 'old-jwt');
+
+      // Authentik's token list collapses to the new token alone
+      expect(hoisted.mockRevokeAccessToken).toHaveBeenCalledWith('old-jwt');
+      // Ownership is resolved before the bindings are rewritten, or the lookup
+      // would return the revoked sentinel instead of this session's id
+      expect(hoisted.mockResolveAccessTokenSession.mock.invocationCallOrder[0]).toBeLessThan(
+        hoisted.mockRevokeBoundAccessToken.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('refuses to revoke an access token belonging to a different session', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      // Someone else's live token, posted by a caller holding a valid session
+      hoisted.mockResolveAccessTokenSession.mockResolvedValue('someone-elses-session');
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1', 'victim-jwt');
+
+      // Not a revocation oracle: the refresh still succeeds, the foreign
+      // token is left alone
+      expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
+    });
+
+    it('deletes the Authentik row remembered by the previous mint and records the new one', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1', authentikUserId: 'ak-pk-9' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      // The previous mint recorded row 41; this refresh mints row 42
+      hoisted.mockTakeAuthentikTokenPk.mockResolvedValue(41);
+      hoisted.mockGetLatestAccessTokenPk.mockResolvedValue(42);
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1');
+
+      // Authentik's list drops the superseded row — only the new token remains
+      expect(hoisted.mockDeleteAccessTokenByPk).toHaveBeenCalledWith(41);
+      // ...and the chain continues: the new row is recorded for the next refresh
+      expect(hoisted.mockGetLatestAccessTokenPk).toHaveBeenCalledWith('ak-pk-9');
+      expect(hoisted.mockRememberAuthentikTokenPk).toHaveBeenCalledWith('session-1', 42, 1800);
+    });
+
+    it('first refresh of a chain deletes nothing but still starts recording', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1', authentikUserId: 'ak-pk-9' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      hoisted.mockTakeAuthentikTokenPk.mockResolvedValue(null);
+      hoisted.mockGetLatestAccessTokenPk.mockResolvedValue(42);
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1');
+
+      expect(hoisted.mockDeleteAccessTokenByPk).not.toHaveBeenCalled();
+      expect(hoisted.mockRememberAuthentikTokenPk).toHaveBeenCalledWith('session-1', 42, 1800);
+    });
+
+    it('legacy session without authentikUserId skips pk tracking entirely', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' }, // predates authentikUserId capture
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1');
+
+      expect(hoisted.mockGetLatestAccessTokenPk).not.toHaveBeenCalled();
+      expect(hoisted.mockRememberAuthentikTokenPk).not.toHaveBeenCalled();
+    });
+
+    it('skips the Authentik revoke when the caller supplies no access token', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+
+      const service = new UserAuthService();
+      await service.refreshSession('session-1');
+
+      // Backward compatible: existing clients refresh exactly as before
+      expect(hoisted.mockResolveAccessTokenSession).not.toHaveBeenCalled();
+      expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
+      expect(hoisted.mockRevokeBoundAccessToken).toHaveBeenCalledWith('session-1');
     });
   });
 

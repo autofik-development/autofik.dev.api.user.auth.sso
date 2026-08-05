@@ -92,43 +92,42 @@ export class UserService {
     return await this.profileRepository.findOne({ where: { userId } });
   }
 
+  // The single definition of "profile complete": a named profile with an image,
+  // plus at least one vehicle. Both callers below share it so the read-only
+  // check and the record writer can never drift apart.
+  private meetsVerificationBar(profile: UserProfile | null, vehicleCount: number): boolean {
+    return Boolean(profile?.id && profile.username && profile.profileImage && vehicleCount > 0);
+  }
+
   async isProfileAndVehicleVerified(userId: string): Promise<boolean> {
     const [profile, vehicleCount] = await Promise.all([
       this.profileRepository.findOne({ where: { userId } }),
       this.countVehicles(userId),
     ]);
-    const profileVerified = Boolean(profile?.username && profile.profileImage);
-    const vehicleVerified = vehicleCount > 0;
-    return profileVerified && vehicleVerified;
+    return this.meetsVerificationBar(profile, vehicleCount);
   }
 
   async ensureVerificationRecord(userId: string): Promise<boolean> {
-    const eligible = await this.isProfileAndVehicleVerified(userId);
-    const profile = await this.profileRepository.findOne({ where: { userId } });
-    const existing = await this.verifyProfileRepository.findOne({ where: { userId } });
+    const [profile, vehicleCount] = await Promise.all([
+      this.profileRepository.findOne({ where: { userId } }),
+      this.countVehicles(userId),
+    ]);
 
-    if (!eligible) {
-      return false;
-    }
-
-    if (!profile?.username || !profile.profileImage || !profile.id) {
-      return false;
-    }
-
-    if (existing) {
-      if (!existing.verified) {
-        await this.verifyProfileRepository.update(existing.id, { verified: true });
+    if (!this.meetsVerificationBar(profile, vehicleCount)) {
+      // A user who drops below the bar (last vehicle deleted, image removed)
+      // must not keep a verified record or an active status.
+      const existing = await this.verifyProfileRepository.findOne({ where: { userId } });
+      if (existing?.verified) {
+        await this.verifyProfileRepository.update(existing.id, { verified: false });
+        await this.userRepository.update(userId, { userStatus: UserStatus.PENDING });
       }
-      await this.userRepository.update(userId, { userStatus: UserStatus.ACTIVE });
-      return true;
+      return false;
     }
 
-    const record = this.verifyProfileRepository.create({
-      userId,
-      userProfileId: profile.id,
-      verified: true,
-    });
-    await this.verifyProfileRepository.save(record);
+    await this.verifyProfileRepository.upsert(
+      { userId, userProfileId: profile!.id, verified: true },
+      { conflictPaths: ['userId'] },
+    );
     await this.userRepository.update(userId, { userStatus: UserStatus.ACTIVE });
     return true;
   }

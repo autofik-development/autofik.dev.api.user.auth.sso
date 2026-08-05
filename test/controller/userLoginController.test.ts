@@ -101,13 +101,60 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
 
     await controller.refreshSession(req, res);
 
-    // Must call with sessionId from the authenticated caller, not the body value
-    expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id');
+    // Must call with sessionId from the authenticated caller, not the body value.
+    // The second argument is the optional access token to revoke upstream —
+    // absent here, and it can never influence *which* session gets refreshed.
+    expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
     expect(hoisted.mockRefreshSession).not.toHaveBeenCalledWith('attacker-uuid');
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }),
     );
+  });
+
+  it('forwards body.accessToken for upstream revocation without letting it pick the session', async () => {
+    hoisted.mockRefreshSession.mockResolvedValue({
+      status: 'success',
+      state: 'refresh',
+      accessToken: 'new-jwt',
+      accessTokenExpiresAt: '2026-07-11 14:00:00',
+      refreshToken: 'owner-session-id',
+      refreshTokenExpiresAt: '2026-08-11 14:00:00',
+    });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { accessToken: 'outgoing-jwt', refreshToken: 'attacker-uuid' },
+      auth: { sessionId: 'owner-session-id', sub: 'user-1', role: 'user', deviceId: 'dev-1' },
+    } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.refreshSession(req, res);
+
+    // Session still comes from req.auth; the body only supplies the token value
+    expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', 'outgoing-jwt');
+  });
+
+  it('ignores a non-string body.accessToken', async () => {
+    hoisted.mockRefreshSession.mockResolvedValue({
+      status: 'success',
+      state: 'refresh',
+      accessToken: 'new-jwt',
+      accessTokenExpiresAt: '2026-07-11 14:00:00',
+      refreshToken: 'owner-session-id',
+      refreshTokenExpiresAt: '2026-08-11 14:00:00',
+    });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { accessToken: { $ne: null } },
+      auth: { sessionId: 'owner-session-id', sub: 'user-1', role: 'user', deviceId: 'dev-1' },
+    } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.refreshSession(req, res);
+
+    expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
   });
 });
 

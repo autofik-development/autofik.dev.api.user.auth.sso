@@ -527,6 +527,48 @@ export class AuthentikClient {
     }
   }
 
+  // Highest access-token pk currently held by a user. AccessToken.pk is an
+  // auto-increment integer, so the maximum is the most recently minted token —
+  // which, called right after a mint, is the token we just obtained. This is
+  // how a refresh learns the identity of its own new token without ever seeing
+  // a pk in the token response.
+  //
+  // `ordering` is only a hint; the max is computed locally so an Authentik
+  // version that ignores the param still returns the right answer. page_size is
+  // generous because a single user's live tokens are few.
+  async getLatestAccessTokenPk(userPk: string) {
+    try {
+      const res = await this.client.get(
+        `/api/v3/oauth2/access_tokens/?user=${encodeURIComponent(userPk)}&ordering=-pk&page_size=100`,
+        { headers: this.getAuthHeader() },
+      );
+      const tokens: Array<{ pk: number }> = res.data?.results ?? [];
+      if (tokens.length === 0) return { success: true, pk: null as number | null };
+
+      const pk = tokens.reduce((max, t) => (t.pk > max ? t.pk : max), tokens[0].pk);
+      return { success: true, pk: pk as number | null };
+    } catch (error: any) {
+      return { success: false, pk: null as number | null, error: parseAuthentikError(error) };
+    }
+  }
+
+  // Removes one access token row by primary key. Unlike /application/o/revoke/
+  // — which returns 200 even for tokens it does not recognise — this actually
+  // deletes the row and reports real failures.
+  async deleteAccessTokenByPk(pk: number) {
+    try {
+      await this.client.delete(`/api/v3/oauth2/access_tokens/${pk}/`, {
+        headers: this.getAuthHeader(),
+      });
+      return { success: true };
+    } catch (error: any) {
+      // Already gone (expired and reaped, or removed by a parallel flow) is a
+      // success for our purposes: the row is not there any more.
+      if (error?.response?.status === 404) return { success: true };
+      return { success: false, error: parseAuthentikError(error) };
+    }
+  }
+
   async setUserPassword(userPk: string, password: string): Promise<void> {
     try {
       await this.client.post(

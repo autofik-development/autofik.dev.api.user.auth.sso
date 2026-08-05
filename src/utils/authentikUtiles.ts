@@ -209,6 +209,24 @@ export class AuthentikServiceUtiles {
     }
   }
 
+  // Identity of the access token minted moments ago — see the client method for
+  // why "highest pk" is the newest token. Returns null rather than throwing:
+  // every caller treats this as best-effort bookkeeping.
+  async getLatestAccessTokenPk(authentikPk: string): Promise<number | null> {
+    const result = await this.getClient().getLatestAccessTokenPk(authentikPk);
+    if (!result.success) {
+      console.warn('[AuthentikService] getLatestAccessTokenPk failed:', result.error);
+    }
+    return result.pk;
+  }
+
+  async deleteAccessTokenByPk(pk: number): Promise<void> {
+    const result = await this.getClient().deleteAccessTokenByPk(pk);
+    if (!result.success) {
+      console.warn('[AuthentikService] deleteAccessTokenByPk failed:', result.error);
+    }
+  }
+
   async purgeUserOauthTokens(authentikPk: string): Promise<void> {
     const result = await this.getClient().deleteUserOauthTokens(authentikPk);
     if (!result.success) {

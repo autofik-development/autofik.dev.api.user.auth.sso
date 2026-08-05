@@ -1,11 +1,7 @@
 services:
   web-api:
-    # Build the image using the local Dockerfile
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: autofikbyslaap/dev.api.sso:internal
     ports:
-      - "8080:8080"
-    environment:
-      - DB_HOST=db
-
+      - '4000:4000'
+    env_file:
+      - ../.env
