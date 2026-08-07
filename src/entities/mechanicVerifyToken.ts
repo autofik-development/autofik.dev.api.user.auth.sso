@@ -33,7 +33,7 @@ export class MechanicVerifyToken {
   @Column({ type: 'boolean', name: 'profile_verified', default: false })
   profileVerified!: boolean;
 
-@Column({
+  @Column({
     type: 'enum',
     enum: TokenStatus,
     default: TokenStatus.UNAUTH,

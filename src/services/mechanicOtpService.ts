@@ -8,8 +8,6 @@ import { OtpRequestResult, OtpVerifyResult } from './types';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000;
 
-
-
 interface OtpRedisData {
   phone: string;
   mechanicId?: string;
@@ -44,7 +42,12 @@ export class MechanicOtpService {
       await this.invalidateActiveOtp(phone);
       const requestId = this.generateRequestId();
       const expiresAt = new Date(Date.now() + ttl * 1000);
-      const data: OtpRedisData = { phone, mechanicId, channel: Channel.OTP_TELEGRAM, smsCode: '12345' };
+      const data: OtpRedisData = {
+        phone,
+        mechanicId,
+        channel: Channel.OTP_TELEGRAM,
+        smsCode: '12345',
+      };
       const redis = getRedisClient();
       await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
       await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);

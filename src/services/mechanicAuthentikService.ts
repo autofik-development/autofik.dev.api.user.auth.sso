@@ -43,7 +43,9 @@ export class MechanicAuthentikServiceUtiles {
       return { authentikUserId: pk };
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
-      console.warn(`[MechanicAuthentikService] provisionMechanic threw for mechanicId=${mechanicId}: ${message}`);
+      console.warn(
+        `[MechanicAuthentikService] provisionMechanic threw for mechanicId=${mechanicId}: ${message}`,
+      );
       return { authentikUserId: '' };
     }
   }
@@ -77,7 +79,10 @@ export class MechanicAuthentikServiceUtiles {
       if (found.success) {
         sessionUuid = found.uuid;
       } else {
-        console.warn('[MechanicAuthentikService] could not capture login session uuid:', found.error);
+        console.warn(
+          '[MechanicAuthentikService] could not capture login session uuid:',
+          found.error,
+        );
       }
 
       return { ...tokens, sessionUuid };
@@ -142,7 +147,10 @@ export class MechanicAuthentikServiceUtiles {
     if (session.success) {
       sessionUuid = session.uuid;
     } else {
-      console.warn('[MechanicAuthentikService] could not capture login session uuid:', session.error);
+      console.warn(
+        '[MechanicAuthentikService] could not capture login session uuid:',
+        session.error,
+      );
     }
 
     return {

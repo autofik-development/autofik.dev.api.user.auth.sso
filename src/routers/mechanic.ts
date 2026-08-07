@@ -1,7 +1,5 @@
 import express from 'express';
-import {
-  MechanicLoginController,
-} from '../controller';
+import { MechanicLoginController } from '../controller';
 import { requireAuth } from '../middleware/mechanicMiddleware';
 
 const router = express.Router();

@@ -11,7 +11,11 @@ export class MechanicDeviceService {
     this.repo = AppDataSource.getRepository(MechanicDevice);
   }
 
-  async findOrCreate(mechanicId: string, clientDeviceId: string, info?: DeviceInfo): Promise<MechanicDevice> {
+  async findOrCreate(
+    mechanicId: string,
+    clientDeviceId: string,
+    info?: DeviceInfo,
+  ): Promise<MechanicDevice> {
     const existing = await this.repo.findOne({ where: { mechanicId, clientDeviceId } });
 
     if (existing) {

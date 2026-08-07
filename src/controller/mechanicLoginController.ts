@@ -1,12 +1,7 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { MechanicAuthService, VerifyOtpParams, VerifyOtpResult } from '../services';
-import {
-  AuthError,
-  ErrorCodeUtiles,
-  ApiResponse,
-  verifyLogoutToken,
-} from '../utils';
+import { AuthError, ErrorCodeUtiles, ApiResponse, verifyLogoutToken } from '../utils';
 
 export class MechanicLoginController {
   private authService: MechanicAuthService;

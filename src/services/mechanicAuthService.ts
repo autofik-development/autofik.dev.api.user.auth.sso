@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { MechanicAuthRepository } from '../repositories';
 import {
   AuthError,
-  SessionServiceUtiles,
   bindAccessTokenToSession,
   markAccessTokenRevoked,
   rememberAuthentikTokenPk,
@@ -16,12 +15,10 @@ import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult 
 import { MechanicService } from './mechanicService';
 import { MechanicSessionServiceUtiles, formatLocalTimestamp } from './mechanicSessionService';
 import { MechanicAuthentikServiceUtiles } from './mechanicAuthentikService';
-import { AuthProvider, Channel, LoginType, TokenStatus, UserStatus } from '../enum';
+import { AuthProvider, Channel, LoginType, TokenStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
-
-
 
 export class MechanicAuthService {
   private otpService = new MechanicOtpService();
@@ -179,7 +176,9 @@ export class MechanicAuthService {
       await this.authentikService.deleteAccessTokenByPk(oldPk);
     }
 
-    const newPk = await this.authentikService.getLatestAccessTokenPk(record.mechanic?.authentikUserId || '');
+    const newPk = await this.authentikService.getLatestAccessTokenPk(
+      record.mechanic?.authentikUserId || '',
+    );
     if (newPk !== null) {
       await rememberAuthentikTokenPk(sessionId, newPk, minted.expiresIn);
     }
@@ -259,7 +258,9 @@ export class MechanicAuthService {
       authentikUserId: record?.mechanic?.authentikUserId,
     });
     if (record?.mechanic?.authentikUserId) {
-      await this.authentikService.purgeUserOauthTokens(record.mechanic.authentikUserId).catch(() => {});
+      await this.authentikService
+        .purgeUserOauthTokens(record.mechanic.authentikUserId)
+        .catch(() => {});
     }
     if (record?.mechanicId) {
       await this.sessionService.revokeAllForMechanic(record.mechanicId);
@@ -287,7 +288,9 @@ export class MechanicAuthService {
       mechanic.loginType = loginType;
     }
 
-    await this.mechanicAuthRepository.createOrUpdate(authProvider, phone, { mechanicId: mechanic.id });
+    await this.mechanicAuthRepository.createOrUpdate(authProvider, phone, {
+      mechanicId: mechanic.id,
+    });
     await this.otpService.linkToMechanic(otpToken, mechanic.id);
 
     const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
@@ -302,7 +305,11 @@ export class MechanicAuthService {
       authentikUserId = provisioned.authentikUserId;
     }
     if (!authentikUserId) {
-      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up mechanic in identity provider');
+      throw new AuthError(
+        'PROVISIONING_FAILED',
+        503,
+        'Failed to set up mechanic in identity provider',
+      );
     }
 
     let oauthTokens: {
@@ -437,7 +444,9 @@ export class MechanicAuthService {
       mechanic.loginType = LoginType.PHONE;
     }
 
-    await this.mechanicAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { mechanicId: mechanic.id });
+    await this.mechanicAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, {
+      mechanicId: mechanic.id,
+    });
 
     const clientDeviceIdFinal = clientDeviceId;
     const device = await this.deviceService.findOrCreate(mechanic.id, clientDeviceIdFinal, {
@@ -451,7 +460,11 @@ export class MechanicAuthService {
       authentikUserId = provisioned.authentikUserId;
     }
     if (!authentikUserId) {
-      throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up mechanic in identity provider');
+      throw new AuthError(
+        'PROVISIONING_FAILED',
+        503,
+        'Failed to set up mechanic in identity provider',
+      );
     }
 
     let oauthTokens: {
@@ -517,7 +530,9 @@ function suppressBackchannelLogout(userId: string, ttlSeconds = 30): Promise<voi
 
 function isBackchannelLogoutSuppressed(userId: string): Promise<boolean> {
   try {
-    return getRedisClient().get(`bcl:suppress:${userId}`).then((v) => v !== null);
+    return getRedisClient()
+      .get(`bcl:suppress:${userId}`)
+      .then((v) => v !== null);
   } catch {
     return Promise.resolve(false);
   }

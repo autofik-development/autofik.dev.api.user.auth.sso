@@ -121,7 +121,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     });
 
     const phone = `+${preferredUsername}`;
-    const mechanic = await AppDataSource.getRepository(Mechanic).findOne({ where: { phoneNumber: phone } });
+    const mechanic = await AppDataSource.getRepository(Mechanic).findOne({
+      where: { phoneNumber: phone },
+    });
 
     if (!mechanic) {
       UNAUTHORIZED(res);
@@ -130,7 +132,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     const tokenRepo = AppDataSource.getRepository(MechanicVerifyToken);
     const session = await tokenRepo.findOne({
-      where: { mechanicId: mechanic.id, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
+      where: {
+        mechanicId: mechanic.id,
+        status: TokenStatus.SUCCESS,
+        expiresAt: MoreThan(new Date()),
+      },
       order: { updatedAt: 'DESC' },
     });
 

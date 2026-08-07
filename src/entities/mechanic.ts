@@ -38,14 +38,14 @@ export class Mechanic {
   })
   role!: Role;
 
-    @Column({
+  @Column({
     type: 'enum',
     enum: MechanicType,
     name: 'mechanic_type',
     nullable: true,
   })
   mechanicType?: MechanicType;
-  
+
   @Column({
     type: 'enum',
     enum: LoginType,

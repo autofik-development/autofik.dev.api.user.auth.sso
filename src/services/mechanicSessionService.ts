@@ -163,7 +163,8 @@ export class MechanicSessionServiceUtiles {
     record.authentikSessionUuid = opts?.authentikSessionUuid ?? null;
     record.otpVerified = true;
     record.profileVerified = opts?.profileVerify ?? false;
-    record.status = record.otpVerified && record.profileVerified ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
+    record.status =
+      record.otpVerified && record.profileVerified ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
     record.expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
     const saved = await this.repo.save(record);
@@ -179,7 +180,10 @@ export class MechanicSessionServiceUtiles {
     };
   }
 
-  async findByMechanicAndDevice(mechanicId: string, deviceId: string): Promise<MechanicVerifyToken | null> {
+  async findByMechanicAndDevice(
+    mechanicId: string,
+    deviceId: string,
+  ): Promise<MechanicVerifyToken | null> {
     return await this.repo.findOne({ where: { mechanicId, deviceId } });
   }
 
@@ -207,7 +211,8 @@ export class MechanicSessionServiceUtiles {
   private async reapplyStatus(sessionId: string): Promise<void> {
     const current = await this.repo.findOne({ where: { id: sessionId } });
     if (!current) return;
-    const next = current.otpVerified && current.profileVerified ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
+    const next =
+      current.otpVerified && current.profileVerified ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
     if (current.status !== next) {
       await this.repo.update(sessionId, { status: next });
     }
