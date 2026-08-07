@@ -4,24 +4,9 @@ import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource
 import { OtpVerification } from '../entities';
 import { AuthError } from '../utils/';
 import { Channel } from '../enum';
+import { OtpRequestResult, OtpVerifyResult } from './types';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
-
-export interface OtpRequestResult {
-  requestId: string;
-  expiresAt: string;
-  expiredCodeIn: number;
-  channel: 'telegram' | 'sms';
-}
-
-export interface OtpVerifyResult {
-  status: 'success' | 'failure';
-  verified: boolean;
-  error?: string;
-  otpToken?: string;
-  channel?: Channel;
-  phone?: string;
-}
 
 interface OtpRedisData {
   phone: string;

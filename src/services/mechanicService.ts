@@ -1,0 +1,75 @@
+import crypto from 'crypto';
+import { Repository } from 'typeorm';
+import { AppDataSource } from '../config';
+import { Mechanic, MechanicProfile } from '../entities';
+import { LoginType, Role, UserStatus, MechanicType } from '../enum';
+
+export class MechanicService {
+  private mechanicRepository: Repository<Mechanic>;
+  private profileRepository: Repository<MechanicProfile>;
+
+  constructor() {
+    this.mechanicRepository = AppDataSource.getRepository(Mechanic);
+    this.profileRepository = AppDataSource.getRepository(MechanicProfile);
+  }
+
+  async findByPhone(phoneNumber: string): Promise<Mechanic | null> {
+    return await this.mechanicRepository.findOne({
+      where: { phoneNumber },
+      relations: { profile: true },
+    });
+  }
+
+  async findById(id: string): Promise<Mechanic | null> {
+    return await this.mechanicRepository.findOne({
+      where: { id },
+      relations: { profile: true },
+    });
+  }
+
+  async createWithPhone(phoneNumber: string, loginType: LoginType): Promise<Mechanic> {
+    const mechanic = this.mechanicRepository.create({
+      phoneNumber,
+      loginType,
+      role: Role.MECHANIC,
+      status: UserStatus.PENDING,
+      referralCode: this.generateReferralCode(),
+      mechanicType: MechanicType.FREELANCE,
+    });
+
+    return await this.mechanicRepository.save(mechanic);
+  }
+
+  private generateReferralCode(): string {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const part1 = Array.from(crypto.randomBytes(3))
+      .map((b) => chars[b % chars.length])
+      .join('');
+    const part2 = String(crypto.randomInt(0, 10000)).padStart(4, '0');
+    return `USC-${part1}-${part2}`;
+  }
+
+  async createFreelanceProfile(mechanicId: string): Promise<MechanicProfile> {
+    const profile = this.profileRepository.create({
+      mechanicId,
+    });
+
+    return await this.profileRepository.save(profile);
+  }
+
+  async updateLoginType(id: string, loginType: LoginType): Promise<void> {
+    await this.mechanicRepository.update(id, { loginType });
+  }
+
+  async updateAuthentikId(id: string, authentikUserId: string): Promise<void> {
+    await this.mechanicRepository.update(id, { authentikUserId });
+  }
+
+  async updateLastLogin(id: string): Promise<void> {
+    await this.mechanicRepository.update(id, { lastLoginAt: new Date() });
+  }
+
+  async getProfile(mechanicId: string): Promise<MechanicProfile | null> {
+    return await this.profileRepository.findOne({ where: { mechanicId } });
+  }
+}

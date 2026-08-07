@@ -8,7 +8,6 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Mechanic } from './mechanic';
-import { MechanicType } from '../enum';
 
 @Entity('mechanic_profiles')
 export class MechanicProfile {
@@ -29,14 +28,6 @@ export class MechanicProfile {
 
   @Column({ type: 'varchar', name: 'profile_image', length: 255, nullable: true })
   profileImage?: string;
-
-  @Column({
-    type: 'enum',
-    enum: MechanicType,
-    name: 'mechanic_type',
-    nullable: true,
-  })
-  mechanicType?: MechanicType;
 
   @Column({ type: 'text', name: 'address', nullable: true })
   address?: string;
