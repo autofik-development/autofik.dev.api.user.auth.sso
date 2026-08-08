@@ -17,15 +17,15 @@ import { MechanicDevice } from './mechanicDevice';
 import { MechanicVerifyOtp } from './mechanicVerifyOtp';
 import { MechanicVerifyProfile } from './mechanicVerifyProfile';
 import { MechanicVerifyToken } from './mechanicVerifyToken';
-import { Role, LoginType, UserStatus } from '../enum';
+import { Role, LoginType, UserStatus, MechanicType } from '../enum';
 
 @Entity('mechanics')
 export class Mechanic {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, unique: true })
-  authentikUserId!: string;
+  @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, nullable: true, unique: true })
+  authentikUserId?: string;
 
   @Column({ type: 'varchar', name: 'phone_number', length: 20, unique: true })
   phoneNumber!: string;
@@ -37,6 +37,14 @@ export class Mechanic {
     default: Role.MECHANIC,
   })
   role!: Role;
+
+  @Column({
+    type: 'enum',
+    enum: MechanicType,
+    name: 'mechanic_type',
+    nullable: true,
+  })
+  mechanicType?: MechanicType;
 
   @Column({
     type: 'enum',
@@ -52,7 +60,7 @@ export class Mechanic {
   @Column({
     type: 'enum',
     enum: UserStatus,
-    name: 'status',
+    name: 'mechanic_status',
     default: UserStatus.PENDING,
   })
   status!: UserStatus;

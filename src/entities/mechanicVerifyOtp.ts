@@ -18,8 +18,8 @@ export class MechanicVerifyOtp {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'uuid', name: 'mechanic_id' })
-  mechanicId!: string;
+  @Column({ type: 'uuid', name: 'mechanic_id', nullable: true })
+  mechanicId?: string;
 
   @Column({ type: 'enum', enum: Channel, name: 'channel' })
   channel!: Channel;

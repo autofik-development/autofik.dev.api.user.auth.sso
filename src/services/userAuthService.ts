@@ -15,39 +15,13 @@ import {
   isBackchannelLogoutSuppressed,
 } from '../utils';
 import { UserDeviceService } from './userDeviceService';
-import { OtpRequestResult, UserOtpService } from './userOtpService';
+import { UserOtpService } from './userOtpService';
+import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult } from './types';
 import { UserService } from './userService';
 import { AuthProvider, Channel, LoginType, TokenStatus, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
-
-export interface VerifyOtpParams {
-  phone?: string;
-  code: string;
-  requestId?: string;
-  clientDeviceId?: string;
-  ipAddress?: string;
-  userAgent?: string;
-}
-
-export interface VerifySmsOtpParams {
-  phone?: string;
-  code: string;
-  requestId?: string;
-  clientDeviceId?: string;
-  ipAddress?: string;
-  userAgent?: string;
-}
-
-export interface VerifyOtpResult {
-  state: 'register' | 'resume_onboarding' | 'login';
-  isNewUser: boolean;
-  accessToken: string;
-  accessTokenExpiresAt: string;
-  refreshToken: string;
-  refreshTokenExpiresAt: string;
-}
 
 export class UserAuthService {
   private otpService = new UserOtpService();

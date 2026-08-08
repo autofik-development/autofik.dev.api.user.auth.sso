@@ -33,27 +33,27 @@ export class MechanicVerifyToken {
   @Column({ type: 'boolean', name: 'profile_verified', default: false })
   profileVerified!: boolean;
 
+  @Column({
+    type: 'enum',
+    enum: TokenStatus,
+    default: TokenStatus.UNAUTH,
+  })
+  status!: TokenStatus;
+
   @Column({ type: 'boolean', name: 'is_logout', default: false })
   isLogout!: boolean;
 
   @Column({ type: 'varchar', name: 'refresh_token', length: 255, nullable: true })
-  refreshToken?: string;
+  refreshToken?: string | null;
 
   @Column({ type: 'varchar', name: 'authentik_sid', length: 255, nullable: true })
-  authentikSid?: string;
+  authentikSid?: string | null;
 
   @Column({ type: 'varchar', name: 'authentik_session_uuid', length: 255, nullable: true })
-  authentikSessionUuid?: string;
-
-  @Column({
-    type: 'enum',
-    enum: TokenStatus,
-    default: TokenStatus.SUCCESS,
-  })
-  status!: TokenStatus;
+  authentikSessionUuid?: string | null;
 
   @Column({ type: 'timestamptz', name: 'expires_at', nullable: true })
-  expiresAt?: Date;
+  expiresAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
