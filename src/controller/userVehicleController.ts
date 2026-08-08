@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { FuelType } from '../enum';
 import { UserVehicleService, UserService } from '../services';
 import { AuthError, ErrorCodeUtiles, SessionServiceUtiles, ApiResponse } from '../utils';
 
@@ -42,9 +41,9 @@ export class UserVehicleController {
     return { ...rest, createdAt: fmt(rest.createdAt), updatedAt: fmt(rest.updatedAt) };
   }
 
-  private parseFuelType(value: unknown): FuelType | undefined {
-    if (typeof value === 'string' && Object.values(FuelType).includes(value as FuelType)) {
-      return value as FuelType;
+  private parseFuelType(value: unknown): string | undefined {
+    if (typeof value === 'string') {
+      return value;
     }
     return undefined;
   }
