@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/mechanicMiddleware';
 const router = express.Router();
 const controller = new MechanicLoginController();
 
+router.post('/garage/code/verify', controller.verifyGarageCode);
 router.get('/auth/start', controller.authStart);
 router.get('/auth/callback', controller.authCallback);
 router.post('/otp/request', controller.requestTelegramOtp);

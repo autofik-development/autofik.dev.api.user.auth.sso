@@ -57,4 +57,9 @@ export const ErrorCodeUtiles = {
     statusCode: 502,
     message: 'Failed to send SMS verification code',
   },
+  INVALID_GARAGE_CODE: {
+    code: 'INVALID_GARAGE_CODE',
+    statusCode: 404,
+    message: 'Invalid garage code',
+  },
 };

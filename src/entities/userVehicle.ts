@@ -9,7 +9,6 @@ import {
   Index,
 } from 'typeorm';
 import { User } from './user';
-import { FuelType } from '../enum';
 
 @Entity('vehicles')
 @Index(['userId'])
@@ -29,8 +28,8 @@ export class Vehicle {
   @Column({ type: 'text', name: 'car_model_year', nullable: true })
   carModelYear?: string;
 
-  @Column({ type: 'enum', enum: FuelType, name: 'fuel_type', nullable: true })
-  fuelType?: FuelType;
+  @Column({ type: 'text', name: 'fuel_type', nullable: true })
+  fuelType?: string;
 
   @Column({ type: 'text', name: 'license_plate', nullable: true })
   licensePlate?: string;

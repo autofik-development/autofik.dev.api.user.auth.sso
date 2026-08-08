@@ -1621,7 +1621,55 @@ paths:
         '404':
           $ref: '#/components/responses/BadRequest'
 
-  # ========== Mechanic OTP ==========
+  /api/mechanic/garage/code/verify:
+    post:
+      tags: [Mechanic OTP]
+      summary: Verify garage code for under-garage mechanic onboarding
+      description: >
+        Verifies a garage code and returns garage details if valid.
+        No phone number is required at this step.
+      operationId: verifyGarageCode
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [garageCode]
+              properties:
+                garageCode:
+                  type: string
+                  description: Unique garage code issued to the garage.
+                  example: "GRG-ABC-1234"
+      responses:
+        '200':
+          description: Garage code is valid.
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Garage verified successfully"
+                code: GARAGE_VERIFY_SUCCESS
+                data:
+                  valid: true
+                  garageId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                  garageName: "AutoFix Central"
+        '400':
+          '$ref': '#/components/responses/BadRequest'
+          description: Missing garageCode
+        '404':
+          description: Invalid garage code
+          content:
+            application/json:
+              schema:
+                '$ref': '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid garage code"
+                code: INVALID_GARAGE_CODE
+
   /api/mechanic/otp/request:
     post:
       tags: [Mechanic OTP]

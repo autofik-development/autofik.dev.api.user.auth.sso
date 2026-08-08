@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
-import { Mechanic, MechanicProfile } from '../entities';
+import { Mechanic, MechanicProfile, GarageProfile } from '../entities';
 import { LoginType, Role, UserStatus, MechanicType } from '../enum';
 
 export class MechanicService {
@@ -27,14 +27,18 @@ export class MechanicService {
     });
   }
 
-  async createWithPhone(phoneNumber: string, loginType: LoginType): Promise<Mechanic> {
+  async createWithPhone(
+    phoneNumber: string,
+    loginType: LoginType,
+    mechanicType: MechanicType = MechanicType.FREELANCE,
+  ): Promise<Mechanic> {
     const mechanic = this.mechanicRepository.create({
       phoneNumber,
       loginType,
       role: Role.MECHANIC,
       status: UserStatus.PENDING,
       referralCode: this.generateReferralCode(),
-      mechanicType: MechanicType.FREELANCE,
+      mechanicType,
     });
 
     return await this.mechanicRepository.save(mechanic);
@@ -71,5 +75,15 @@ export class MechanicService {
 
   async getProfile(mechanicId: string): Promise<MechanicProfile | null> {
     return await this.profileRepository.findOne({ where: { mechanicId } });
+  }
+
+  async findGarageByCode(garageCode: string): Promise<GarageProfile | null> {
+    return await AppDataSource.getRepository(GarageProfile).findOne({
+      where: { garageCode },
+    });
+  }
+
+  async linkToGarage(mechanicId: string, garageId: string): Promise<void> {
+    await this.mechanicRepository.update(mechanicId, { garageId });
   }
 }

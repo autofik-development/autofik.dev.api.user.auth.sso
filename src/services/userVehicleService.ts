@@ -1,5 +1,4 @@
 import { Vehicle } from '../entities';
-import { FuelType } from '../enum';
 import { UserVehicleRepository } from '../repositories';
 import { AuthError, ErrorCodeUtiles } from '../utils';
 
@@ -7,7 +6,7 @@ export type VehicleInput = {
   carBrand?: string;
   carModel?: string;
   carModelYear?: string;
-  fuelType?: FuelType;
+  fuelType?: string;
   licensePlate?: string;
 };
 

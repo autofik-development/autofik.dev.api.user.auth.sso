@@ -6,6 +6,8 @@ import {
   UpdateDateColumn,
   OneToMany,
   OneToOne,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
 import { MechanicAuthIdentity } from './mechanicAuthIdentity';
 import { MechanicProfile } from './mechanicProfile';
@@ -17,6 +19,7 @@ import { MechanicDevice } from './mechanicDevice';
 import { MechanicVerifyOtp } from './mechanicVerifyOtp';
 import { MechanicVerifyProfile } from './mechanicVerifyProfile';
 import { MechanicVerifyToken } from './mechanicVerifyToken';
+import { GarageProfile } from './userGarageProfile';
 import { Role, LoginType, UserStatus, MechanicType } from '../enum';
 
 @Entity('mechanics')
@@ -73,6 +76,13 @@ export class Mechanic {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
+
+  @Column({ type: 'uuid', name: 'garage_id', nullable: true })
+  garageId?: string;
+
+  @ManyToOne(() => GarageProfile, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'garage_id' })
+  garage?: GarageProfile;
 
   @OneToMany(() => MechanicAuthIdentity, (identity) => identity.mechanic)
   authIdentities!: MechanicAuthIdentity[];

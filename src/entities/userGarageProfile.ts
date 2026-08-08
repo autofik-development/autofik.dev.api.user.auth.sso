@@ -15,6 +15,7 @@ import { VerificationStatus } from '../enum';
 @Index(['userId'])
 @Index(['verificationStatus'])
 @Index(['latitude', 'longitude'])
+@Index(['garageCode'])
 export class GarageProfile {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -57,6 +58,9 @@ export class GarageProfile {
 
   @Column({ type: 'text', name: 'business_license_url', nullable: true })
   businessLicenseUrl?: string;
+
+  @Column({ type: 'varchar', name: 'garage_code', length: 30, unique: true, nullable: true })
+  garageCode?: string;
 
   @Column({
     type: 'enum',
