@@ -89,7 +89,10 @@ async function startServer() {
     app.use(express.json());
     app.use(express.urlencoded({ extended: true }));
 
-    setupSwagger(app);
+    // Swagger only in development
+    if (process.env.NODE_ENV === 'development') {
+      setupSwagger(app);
+    }
 
     app.use('/api/user', userRouter, verifyTokenRouter);
     app.use('/api/mechanic', mechanicRouter);

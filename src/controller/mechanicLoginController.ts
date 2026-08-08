@@ -21,6 +21,7 @@ export class MechanicLoginController {
     this.logout = this.logout.bind(this);
     this.logoutAll = this.logoutAll.bind(this);
     this.backchannelLogout = this.backchannelLogout.bind(this);
+    this.verifyGarageCode = this.verifyGarageCode.bind(this);
   }
 
   private getClientInfo(req: Request) {
@@ -161,6 +162,24 @@ export class MechanicLoginController {
         result,
         'Mechanic SMS OTP resent successfully',
         'RESEND_SMS_OTP_SUCCESS',
+      );
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async verifyGarageCode(req: Request, res: Response) {
+    try {
+      const { garageCode } = req.body || {};
+      if (!garageCode) {
+        return ApiResponse.failure(res, 'garageCode is required', 'VALIDATION_ERROR', 400);
+      }
+      const result = await this.authService.verifyGarageCode(String(garageCode));
+      return ApiResponse.success(
+        res,
+        result,
+        'Garage verified successfully',
+        'GARAGE_VERIFY_SUCCESS',
       );
     } catch (err) {
       return this.handleError(res, err);
