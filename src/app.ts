@@ -10,7 +10,9 @@ import { userRouter, webhookRouter, verifyTokenRouter, mechanicRouter } from './
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
 import { setupSwagger } from './swaggerApiDoc/swagger';
-dotenv.config();
+dotenv.config({
+  path: process.env.NODE_ENV === 'production' ? '/vault/secrets/config.env' : '.env',
+});
 
 process.on('uncaughtException', (err) => {
   console.error('[FATAL] Uncaught Exception:', err);
