@@ -10,8 +10,6 @@ import { requireAuth, requireAuthForSetup } from '../middleware/mechanicMiddlewa
 import {
   profileImageUpload,
   handleUploadError,
-  documentVideoUpload,
-  handleVideoUploadError,
   verifyDocumentUpload,
 } from '../utils/uploadMiddleware';
 

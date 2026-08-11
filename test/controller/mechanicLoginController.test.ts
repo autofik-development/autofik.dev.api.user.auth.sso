@@ -497,7 +497,7 @@ describe('MechanicLoginController', () => {
         headers: { authorization: 'Bearer some.jwt.token' },
         body: {},
       } as unknown as Request;
-      const { res, status, json } = makeRes();
+      const { res, json } = makeRes();
 
       await controller.logoutAll(req, res);
 

@@ -1,6 +1,6 @@
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
-import { Mechanic, MechanicSkillService } from '../entities';
+import { MechanicSkillService } from '../entities';
 
 export type MechanicSkillServiceUpdate = Partial<
   Pick<MechanicSkillService, 'skillTag' | 'vehicleSpecializations' | 'serviceRadiusKm'>
