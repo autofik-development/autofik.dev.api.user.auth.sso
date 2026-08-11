@@ -1,6 +1,12 @@
 import { Repository } from 'typeorm';
 import { AppDataSource, getMinioClient } from '../config';
-import { Mechanic, MechanicProfile, MechanicVerifyProfile, MechanicSkillService, MechanicKyc } from '../entities';
+import {
+  Mechanic,
+  MechanicProfile,
+  MechanicVerifyProfile,
+  MechanicSkillService,
+  MechanicKyc,
+} from '../entities';
 import { KycStatus } from '../enum';
 
 export type MechanicProfileUpdate = Partial<
@@ -33,7 +39,10 @@ export class MechanicProfileService {
     return await this.profileRepository.findOne({ where: { mechanicId } });
   }
 
-  async updateProfile(mechanicId: string, updates: MechanicProfileUpdate): Promise<MechanicProfile> {
+  async updateProfile(
+    mechanicId: string,
+    updates: MechanicProfileUpdate,
+  ): Promise<MechanicProfile> {
     const existing = await this.profileRepository.findOne({ where: { mechanicId } });
 
     if (existing) {
@@ -91,9 +100,7 @@ export class MechanicProfileService {
       skillService?.id && Array.isArray(skillService.skillTag) && skillService.skillTag.length > 0,
     );
 
-    const hasKyc = Boolean(
-      kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath),
-    );
+    const hasKyc = Boolean(kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath));
 
     return hasSkillService && hasKyc;
   }
@@ -117,7 +124,11 @@ export class MechanicProfileService {
       await this.verifyProfileRepository.update(existing.id, { verified: isKycApproved });
     } else {
       await this.verifyProfileRepository.save(
-        this.verifyProfileRepository.create({ mechanicId, mechanicProfileId: profile!.id, verified: isKycApproved }),
+        this.verifyProfileRepository.create({
+          mechanicId,
+          mechanicProfileId: profile!.id,
+          verified: isKycApproved,
+        }),
       );
     }
     return isKycApproved;

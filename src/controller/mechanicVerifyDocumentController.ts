@@ -1,5 +1,9 @@
 import { Request, Response } from 'express';
-import { MechanicVerifyDocumentService, MechanicProfileService, MechanicSessionServiceUtiles } from '../services';
+import {
+  MechanicVerifyDocumentService,
+  MechanicProfileService,
+  MechanicSessionServiceUtiles,
+} from '../services';
 import { AuthError, ApiResponse } from '../utils';
 
 export class MechanicVerifyDocumentController {
@@ -58,9 +62,7 @@ export class MechanicVerifyDocumentController {
     try {
       const auth = req.auth;
 
-      const files = (req as any).files as
-        | Record<string, Express.Multer.File[]>
-        | undefined;
+      const files = (req as any).files as Record<string, Express.Multer.File[]> | undefined;
 
       if (!files || Object.keys(files).length === 0) {
         return ApiResponse.failure(res, 'At least one file is required', 'VALIDATION_ERROR', 400);
@@ -92,12 +94,7 @@ export class MechanicVerifyDocumentController {
       const uploaded = results.filter((r): r is { type: string; path: string } => r !== null);
 
       if (uploaded.length === 0) {
-        return ApiResponse.error(
-          res,
-          'Failed to upload all documents',
-          'UPLOAD_ERROR',
-          500,
-        );
+        return ApiResponse.error(res, 'Failed to upload all documents', 'UPLOAD_ERROR', 500);
       }
 
       const isNowVerified = await this.profileService.ensureVerificationRecord(auth!.sub);

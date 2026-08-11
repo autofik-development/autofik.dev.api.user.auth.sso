@@ -20,7 +20,11 @@ export class MechanicVerifyDocumentService {
     return await this.kycRepository.findOne({ where: { mechanicId } });
   }
 
-  private async deleteExistingPath(mechanicId: string, existingPath: string | undefined | null, folder: string): Promise<void> {
+  private async deleteExistingPath(
+    mechanicId: string,
+    existingPath: string | undefined | null,
+    folder: string,
+  ): Promise<void> {
     if (!existingPath) return;
     const minioClient = getMinioClient();
     const parsed = minioClient.parseObjectKey(existingPath);

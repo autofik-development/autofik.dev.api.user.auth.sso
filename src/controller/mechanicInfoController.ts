@@ -1,5 +1,9 @@
 import { Request, Response } from 'express';
-import { MechanicProfileService, MechanicSkillServiceService, MechanicVerifyDocumentService } from '../services';
+import {
+  MechanicProfileService,
+  MechanicSkillServiceService,
+  MechanicVerifyDocumentService,
+} from '../services';
 import { ErrorCodeUtiles, ApiResponse } from '../utils';
 
 export class MechanicInfoController {

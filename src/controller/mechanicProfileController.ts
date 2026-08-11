@@ -171,12 +171,12 @@ export class MechanicProfileController {
           uploadedFile.originalname,
         );
 
-         await this.profileService.updateProfile(auth.sub, { profileImage });
+        await this.profileService.updateProfile(auth.sub, { profileImage });
 
-         const isNowVerified = await this.profileService.ensureVerificationRecord(auth.sub);
-         await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+        const isNowVerified = await this.profileService.ensureVerificationRecord(auth.sub);
+        await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
 
-         return ApiResponse.success(
+        return ApiResponse.success(
           res,
           undefined,
           'Profile image updated successfully',

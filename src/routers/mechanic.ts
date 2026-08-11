@@ -7,7 +7,13 @@ import {
   MechanicVerifyDocumentController,
 } from '../controller';
 import { requireAuth, requireAuthForSetup } from '../middleware/mechanicMiddleware';
-import { profileImageUpload, handleUploadError, documentVideoUpload, handleVideoUploadError, verifyDocumentUpload } from '../utils/uploadMiddleware';
+import {
+  profileImageUpload,
+  handleUploadError,
+  documentVideoUpload,
+  handleVideoUploadError,
+  verifyDocumentUpload,
+} from '../utils/uploadMiddleware';
 
 const router = express.Router();
 const controller = new MechanicLoginController();
