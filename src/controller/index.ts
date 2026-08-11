@@ -3,3 +3,7 @@ export * from './mechanicLoginController';
 export * from './userProfileController';
 export * from './userInfoController';
 export * from './userVehicleController';
+export * from './mechanicProfileController';
+export * from './mechanicInfoController';
+export * from './mechanicSkillServiceController';
+export * from './mechanicVerifyDocumentController';

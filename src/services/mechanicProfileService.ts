@@ -1,0 +1,125 @@
+import { Repository } from 'typeorm';
+import { AppDataSource, getMinioClient } from '../config';
+import { Mechanic, MechanicProfile, MechanicVerifyProfile, MechanicSkillService, MechanicKyc } from '../entities';
+import { KycStatus } from '../enum';
+
+export type MechanicProfileUpdate = Partial<
+  Pick<MechanicProfile, 'fullName' | 'email' | 'dob' | 'profileImage'>
+>;
+
+export class MechanicProfileService {
+  private mechanicRepository: Repository<Mechanic>;
+  private profileRepository: Repository<MechanicProfile>;
+  private verifyProfileRepository: Repository<MechanicVerifyProfile>;
+  private skillServiceRepository: Repository<MechanicSkillService>;
+  private kycRepository: Repository<MechanicKyc>;
+
+  constructor() {
+    this.mechanicRepository = AppDataSource.getRepository(Mechanic);
+    this.profileRepository = AppDataSource.getRepository(MechanicProfile);
+    this.verifyProfileRepository = AppDataSource.getRepository(MechanicVerifyProfile);
+    this.skillServiceRepository = AppDataSource.getRepository(MechanicSkillService);
+    this.kycRepository = AppDataSource.getRepository(MechanicKyc);
+  }
+
+  async findById(id: string): Promise<Mechanic | null> {
+    return await this.mechanicRepository.findOne({
+      where: { id },
+      relations: { profile: true },
+    });
+  }
+
+  async getProfile(mechanicId: string): Promise<MechanicProfile | null> {
+    return await this.profileRepository.findOne({ where: { mechanicId } });
+  }
+
+  async updateProfile(mechanicId: string, updates: MechanicProfileUpdate): Promise<MechanicProfile> {
+    const existing = await this.profileRepository.findOne({ where: { mechanicId } });
+
+    if (existing) {
+      Object.assign(existing, updates);
+      return await this.profileRepository.save(existing);
+    }
+
+    const created = this.profileRepository.create({ mechanicId, ...updates });
+    return await this.profileRepository.save(created);
+  }
+
+  async uploadProfileImage(
+    mechanicId: string,
+    fileBuffer: Buffer,
+    contentType: string,
+    originalName: string,
+  ): Promise<string> {
+    const minioClient = getMinioClient();
+    const existingProfile = await this.profileRepository.findOne({ where: { mechanicId } });
+
+    if (existingProfile?.profileImage) {
+      const parsed = minioClient.parseObjectKey(existingProfile.profileImage);
+      if (parsed) {
+        try {
+          await minioClient.deleteProfileImage(parsed.key);
+        } catch {
+          console.error(
+            `[MechanicProfileService] Failed to delete old profile image for mechanic ${mechanicId}:`,
+            parsed.key,
+          );
+        }
+      }
+    }
+
+    const uploadResult = await minioClient.uploadProfileImage(
+      mechanicId,
+      fileBuffer,
+      contentType,
+      originalName,
+    );
+    return uploadResult.url;
+  }
+
+  private async meetsVerificationBar(profile: MechanicProfile | null): Promise<boolean> {
+    if (!profile?.id || !profile.fullName || !profile.profileImage) {
+      return false;
+    }
+
+    const [skillService, kyc] = await Promise.all([
+      this.skillServiceRepository.findOne({ where: { mechanicId: profile.mechanicId } }),
+      this.kycRepository.findOne({ where: { mechanicId: profile.mechanicId } }),
+    ]);
+
+    const hasSkillService = Boolean(
+      skillService?.id && Array.isArray(skillService.skillTag) && skillService.skillTag.length > 0,
+    );
+
+    const hasKyc = Boolean(
+      kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath),
+    );
+
+    return hasSkillService && hasKyc;
+  }
+
+  async ensureVerificationRecord(mechanicId: string): Promise<boolean> {
+    const profile = await this.profileRepository.findOne({ where: { mechanicId } });
+
+    if (!(await this.meetsVerificationBar(profile))) {
+      const existing = await this.verifyProfileRepository.findOne({ where: { mechanicId } });
+      if (existing?.verified) {
+        await this.verifyProfileRepository.update(existing.id, { verified: false });
+      }
+      return false;
+    }
+
+    const kyc = await this.kycRepository.findOne({ where: { mechanicId } });
+    const isKycApproved = kyc?.status === KycStatus.APPROVED;
+
+    const existing = await this.verifyProfileRepository.findOne({ where: { mechanicId } });
+    if (existing) {
+      await this.verifyProfileRepository.update(existing.id, { verified: isKycApproved });
+    } else {
+      await this.verifyProfileRepository.save(
+        this.verifyProfileRepository.create({ mechanicId, mechanicProfileId: profile!.id, verified: isKycApproved }),
+      );
+    }
+    return isKycApproved;
+  }
+}
