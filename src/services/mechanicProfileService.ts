@@ -8,6 +8,7 @@ import {
   MechanicKyc,
 } from '../entities';
 import { KycStatus } from '../enum';
+import { MechanicSessionServiceUtiles } from './mechanicSessionService';
 
 export type MechanicProfileUpdate = Partial<
   Pick<MechanicProfile, 'fullName' | 'email' | 'dob' | 'profileImage'>
@@ -19,6 +20,7 @@ export class MechanicProfileService {
   private verifyProfileRepository: Repository<MechanicVerifyProfile>;
   private skillServiceRepository: Repository<MechanicSkillService>;
   private kycRepository: Repository<MechanicKyc>;
+  private sessionService: MechanicSessionServiceUtiles;
 
   constructor() {
     this.mechanicRepository = AppDataSource.getRepository(Mechanic);
@@ -26,6 +28,7 @@ export class MechanicProfileService {
     this.verifyProfileRepository = AppDataSource.getRepository(MechanicVerifyProfile);
     this.skillServiceRepository = AppDataSource.getRepository(MechanicSkillService);
     this.kycRepository = AppDataSource.getRepository(MechanicKyc);
+    this.sessionService = new MechanicSessionServiceUtiles();
   }
 
   async findById(id: string): Promise<Mechanic | null> {
@@ -131,6 +134,11 @@ export class MechanicProfileService {
         }),
       );
     }
+
+    if (isKycApproved) {
+      await this.sessionService.setProfileVerifiedForAllActive(mechanicId);
+    }
+
     return isKycApproved;
   }
 }
