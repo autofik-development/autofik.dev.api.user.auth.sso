@@ -105,8 +105,12 @@ export class MechanicAuthentikServiceUtiles {
         try {
           const current = await getRedisClient().get(key);
           if (current === token) await getRedisClient().del(key);
-        } catch {
-          /* ignore */
+        } catch (err) {
+          console.warn(
+            '[MechanicAuthentikService] failed to release lock for authentikPk:',
+            authentikPk,
+            err,
+          );
         }
       }
     }
@@ -249,9 +253,9 @@ export class MechanicAuthentikServiceUtiles {
       };
       this.client = new AuthentikClient({
         baseUrl: env('AUTHENTIK_URL'),
-        clientId: env('AUTHENTIK_CLIENT_ID'),
-        clientSecret: env('AUTHENTIK_CLIENT_SECRET'),
-        redirectUri: env('AUTHENTIK_REDIRECT_URI'),
+        mechanic_freeland_clientId: env('AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID'),
+        mechanic_freeland_clientSecret: env('AUTHENTIK_MECHANIC_FREELAND_CLIENT_SECRET'),
+        mechanic_freeland_redirectUri: env('AUTHENTIK_MECHANIC_FREELAND_REDIRECT_URI'),
         apiToken: env('AUTHENTIK_API_TOKEN'),
       });
     }

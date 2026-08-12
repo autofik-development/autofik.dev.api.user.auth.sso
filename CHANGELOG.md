@@ -25,7 +25,7 @@ Fixed:
   - update node env for loading secret path for production key with kubernetes secret
 
 Version: 1.0.2
-Date: 11-08-2026
+Date: 12-08-2026
 Feature:
   - implement mechanic login otp telegram and sms
   - implement mechanic refresh token and logout
@@ -35,6 +35,8 @@ Feature:
   - update mechanic verify document endpoint to accept multiple files in a single request
     - support selfie, work-video, and national-id in one multipart upload
   - remove address field from mechanic profile entity and update API
+  - implement sso new provider for mechanic freeland
+  - implement get mechanic verify token
 
 Fixed:
   - fix swagger OpenAPI schema indentation for multipart profile update body
