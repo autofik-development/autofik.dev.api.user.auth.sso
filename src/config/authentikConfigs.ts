@@ -79,15 +79,15 @@ export class AuthentikClient {
   }
 
   private get clientId(): string {
-    return this.config.mechanic_freeland_clientId || this.clientId || '';
+    return this.config.mechanic_freeland_clientId || this.config.clientId || '';
   }
 
   private get clientSecret(): string {
-    return this.config.mechanic_freeland_clientSecret || this.clientSecret || '';
+    return this.config.mechanic_freeland_clientSecret || this.config.clientSecret || '';
   }
 
   private get redirectUri(): string {
-    return this.config.mechanic_freeland_redirectUri || this.redirectUri || '';
+    return this.config.mechanic_freeland_redirectUri || this.config.redirectUri || '';
   }
 
   private getAuthHeader() {
