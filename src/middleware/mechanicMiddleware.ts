@@ -81,7 +81,12 @@ export async function requireAuthForSetup(
   }
 
   try {
-    const payload = await verifyAuthentikJwt(token);
+    const mechanicIssuer = `${(process.env.AUTHENTIK_URL || '').replace(/\/$/, '')}/application/o/${process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG}/`;
+    const payload = await verifyAuthentikJwt(
+      token,
+      process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+      mechanicIssuer,
+    );
     const preferredUsername = payload.preferred_username as string | undefined;
 
     const boundSessionId = await resolveAccessTokenSession(token);
@@ -211,7 +216,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 
   try {
-    const payload = await verifyAuthentikJwt(token);
+    const mechanicIssuer = `${(process.env.AUTHENTIK_URL || '').replace(/\/$/, '')}/application/o/${process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG}/`;
+    const payload = await verifyAuthentikJwt(
+      token,
+      process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+      mechanicIssuer,
+    );
     const preferredUsername = payload.preferred_username as string | undefined;
 
     const boundSessionId = await resolveAccessTokenSession(token);

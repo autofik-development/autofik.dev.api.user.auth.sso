@@ -43,6 +43,8 @@ tags:
     description: Mechanic KYC document upload endpoints.
   - name: Mechanic Info
     description: Mechanic info endpoint.
+  - name: Mechanic Verify Token
+    description: Mechanic verify token lookup endpoints exposed for trusted server-to-server use.
 
 components:
   securitySchemes:
@@ -536,6 +538,53 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VerifyTokenResponse'
+
+    MechanicVerifyTokenResponse:
+      type: object
+      description: Metadata stored for a mechanic's verify token.
+      properties:
+        mechanicId:
+          type: string
+          example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+        deviceId:
+          type: string
+          example: "device-abc-123"
+        otpVerify:
+          type: boolean
+          example: true
+        profileVerify:
+          type: boolean
+          example: false
+        TokenStatus:
+          type: string
+          enum: [success, unauth]
+          example: success
+        isLogout:
+          type: boolean
+          example: false
+        role:
+          type: string
+          description: Mechanic role from the related mechanic record.
+          example: MECHANIC
+
+    MechanicVerifyTokenListResponse:
+      type: object
+      description: List of verify tokens for a mechanic.
+      properties:
+        status:
+          type: string
+          enum: [success]
+          example: success
+        message:
+          type: string
+          example: Verify tokens retrieved successfully
+        code:
+          type: string
+          example: VERIFY_TOKEN_LIST_SUCCESS
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MechanicVerifyTokenResponse'
 
     MechanicProfile:
       type: object
@@ -1830,6 +1879,141 @@ paths:
                   value:
                     status: failure
                     message: "user not complete profile"
+                    code: unauthorized
+        '404':
+          $ref: '#/components/responses/BadRequest'
+
+  # ========== Mechanic Verify Token ==========
+  /api/mechanic/verify-token/{id}:
+    get:
+      tags: [Mechanic Verify Token]
+      summary: Get verify tokens by mechanic UUID
+      description: >
+        Returns verify token records for a mechanic by UUID.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "mechanic not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
+      operationId: getMechanicVerifyTokensById
+      security:
+        - publishableApiKey: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Mechanic UUID to filter verify tokens.
+          schema:
+            type: string
+            example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+      responses:
+        '200':
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MechanicVerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_GET_SUCCESS
+                data:
+                  - mechanicId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
+                    otpVerify: true
+                    profileVerify: true
+                    TokenStatus: success
+                    isLogout: false
+                    role: MECHANIC
+        '401':
+          description: >
+            Missing or invalid publishable API key, or mechanic has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "mechanic not complete profile"
+                    code: unauthorized
+        '404':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/mechanic/verify-token:
+    get:
+      tags: [Mechanic Verify Token]
+      summary: List all mechanic verify tokens
+      description: >
+        Returns all mechanic verify token records.
+        Returns HTTP 200 with token data only when every returned token has both
+        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
+        with code `unauthorized` and body:
+
+        {
+          "status": "failure",
+          "message": "mechanic not complete profile",
+          "code": "unauthorized"
+        }
+
+        Trusted integrations only.
+      operationId: listAllMechanicVerifyTokens
+      security:
+        - publishableApiKey: []
+      responses:
+        '200':
+          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MechanicVerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens retrieved successfully
+                code: VERIFY_TOKEN_LIST_SUCCESS
+                data:
+                  - mechanicId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
+                    deviceId: "device-abc-123"
+                    otpVerify: true
+                    profileVerify: true
+                    TokenStatus: success
+                    isLogout: false
+                    role: MECHANIC
+        '401':
+          description: >
+            Missing or invalid publishable API key, or mechanic has not completed
+            OTP verification or profile setup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+                  - $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                apiKeyMissing:
+                  value:
+                    status: failure
+                    message: "Missing x-publishable-api-key header"
+                    code: INVALID_X_PUBLISHABLE_API_KEY
+                incompleteProfile:
+                  value:
+                    status: failure
+                    message: "mechanic not complete profile"
                     code: unauthorized
         '404':
           $ref: '#/components/responses/BadRequest'

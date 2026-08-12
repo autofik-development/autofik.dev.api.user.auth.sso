@@ -314,7 +314,12 @@ export class MechanicLoginController {
       return res.status(400).json({ error: 'invalid_request' });
     }
     try {
-      const payload = await verifyLogoutToken(logoutToken);
+      const mechanicIssuer = `${(process.env.AUTHENTIK_URL || '').replace(/\/$/, '')}/application/o/${process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG}/`;
+      const payload = await verifyLogoutToken(
+        logoutToken,
+        process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+        mechanicIssuer,
+      );
       await this.authService.handleBackchannelLogout({
         sub: typeof payload.sub === 'string' ? payload.sub : undefined,
         sid: typeof payload.sid === 'string' ? payload.sid : undefined,

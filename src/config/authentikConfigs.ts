@@ -32,9 +32,12 @@ function parseAuthentikError(error: AuthentikError): string {
 
 export interface AuthentikConfig {
   baseUrl: string;
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
+  clientId?: string;
+  clientSecret?: string;
+  redirectUri?: string;
+  mechanic_freeland_clientId?: string;
+  mechanic_freeland_clientSecret?: string;
+  mechanic_freeland_redirectUri?: string;
   apiToken?: string;
 }
 
@@ -73,6 +76,18 @@ export class AuthentikClient {
         return Promise.reject(err);
       },
     );
+  }
+
+  private get clientId(): string {
+    return this.config.mechanic_freeland_clientId || this.clientId || '';
+  }
+
+  private get clientSecret(): string {
+    return this.config.mechanic_freeland_clientSecret || this.clientSecret || '';
+  }
+
+  private get redirectUri(): string {
+    return this.config.mechanic_freeland_redirectUri || this.redirectUri || '';
   }
 
   private getAuthHeader() {
@@ -245,8 +260,7 @@ export class AuthentikClient {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Authorization:
-              'Basic ' +
-              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
+              'Basic ' + Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64'),
           },
         },
       );
@@ -277,8 +291,7 @@ export class AuthentikClient {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Authorization:
-              'Basic ' +
-              Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
+              'Basic ' + Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64'),
           },
         },
       );
@@ -309,8 +322,8 @@ export class AuthentikClient {
           grant_type: 'password',
           username,
           password: appPasswordKey,
-          client_id: this.config.clientId,
-          client_secret: this.config.clientSecret,
+          client_id: this.clientId,
+          client_secret: this.clientSecret,
           scope,
         }),
         {
@@ -350,8 +363,8 @@ export class AuthentikClient {
         '/application/o/revoke/',
         qs.stringify({
           token,
-          client_id: this.config.clientId,
-          client_secret: this.config.clientSecret,
+          client_id: this.clientId,
+          client_secret: this.clientSecret,
           ...(tokenTypeHint ? { token_type_hint: tokenTypeHint } : {}),
         }),
         {
@@ -595,7 +608,7 @@ export class AuthentikClient {
           username,
           password,
           scope,
-          client_id: this.config.clientId,
+          client_id: this.clientId,
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
       );
@@ -614,8 +627,8 @@ export class AuthentikClient {
     const scope = process.env.AUTHENTIK_SCOPE || 'openid profile';
     const params = new URLSearchParams({
       response_type: 'code',
-      client_id: this.config.clientId,
-      redirect_uri: this.config.redirectUri,
+      client_id: this.clientId,
+      redirect_uri: this.redirectUri,
       scope,
       state,
     });
@@ -632,7 +645,7 @@ export class AuthentikClient {
       const body: Record<string, string> = {
         grant_type: 'authorization_code',
         code,
-        redirect_uri: this.config.redirectUri,
+        redirect_uri: this.redirectUri,
       };
       if (codeVerifier) body.code_verifier = codeVerifier;
 
@@ -640,8 +653,7 @@ export class AuthentikClient {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',
           Authorization:
-            'Basic ' +
-            Buffer.from(`${this.config.clientId}:${this.config.clientSecret}`).toString('base64'),
+            'Basic ' + Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64'),
         },
       });
       return {
@@ -671,8 +683,8 @@ export class AuthentikClient {
         qs.stringify({
           grant_type: 'refresh_token',
           refresh_token: refreshToken,
-          client_id: this.config.clientId,
-          client_secret: this.config.clientSecret,
+          client_id: this.clientId,
+          client_secret: this.clientSecret,
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
       );
@@ -693,8 +705,8 @@ export class AuthentikClient {
 
     const authorizeParams = new URLSearchParams({
       response_type: 'code',
-      client_id: this.config.clientId,
-      redirect_uri: this.config.redirectUri,
+      client_id: this.clientId,
+      redirect_uri: this.redirectUri,
       scope,
       state,
     });
@@ -737,8 +749,8 @@ export class AuthentikClient {
     const scope = clientTokenScope();
     const authorizeParams = new URLSearchParams({
       response_type: 'code',
-      client_id: this.config.clientId,
-      redirect_uri: this.config.redirectUri,
+      client_id: this.clientId,
+      redirect_uri: this.redirectUri,
       scope,
       state,
       code_challenge: challenge,
@@ -747,7 +759,7 @@ export class AuthentikClient {
     const nextPath = `/application/o/authorize/?${authorizeParams}`;
 
     const base = this.config.baseUrl.replace(/\/$/, '');
-    const redirectUri = this.config.redirectUri;
+    const redirectUri = this.redirectUri;
 
     // Track cookies manually — simpler and more reliable than tough-cookie URL matching
     const cookieMap = new Map<string, string>();

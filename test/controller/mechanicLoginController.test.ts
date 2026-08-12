@@ -549,7 +549,11 @@ describe('MechanicLoginController', () => {
 
       await controller.backchannelLogout(req, res);
 
-      expect(hoisted.mockVerifyLogoutToken).toHaveBeenCalledWith('valid.jwt');
+      expect(hoisted.mockVerifyLogoutToken).toHaveBeenCalledWith(
+        'valid.jwt',
+        process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+        expect.stringContaining('/application/o/'),
+      );
       expect(hoisted.mockHandleBackchannelLogout).toHaveBeenCalledWith({
         sub: 'hashed-sub-abc',
         sid: undefined,
