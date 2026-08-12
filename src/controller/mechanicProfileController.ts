@@ -1,0 +1,198 @@
+import { Request, Response } from 'express';
+import { MechanicProfileService, MechanicSessionServiceUtiles } from '../services';
+import { AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
+
+export class MechanicProfileController {
+  private profileService = new MechanicProfileService();
+  private sessionService = new MechanicSessionServiceUtiles();
+
+  constructor() {
+    this.getProfile = this.getProfile.bind(this);
+    this.updateProfile = this.updateProfile.bind(this);
+    this.updateProfileImage = this.updateProfileImage.bind(this);
+  }
+
+  private formatProfile(profile: Record<string, any> | null) {
+    if (!profile) return null;
+    const OFFSET_MS = 7 * 60 * 60 * 1000;
+    const fmt = (d: Date | string | null | undefined, dateOnly = false) => {
+      if (!d) return null;
+      const date = d instanceof Date ? d : new Date(d);
+      if (isNaN(date.getTime())) return null;
+      const local = new Date(date.getTime() + OFFSET_MS);
+      if (dateOnly) return local.toISOString().slice(0, 10);
+      return local.toISOString().replace('T', ' ').slice(0, 19);
+    };
+    const { createdAt, updatedAt, ...rest } = profile;
+    return {
+      ...rest,
+      dob: fmt(rest.dob, true),
+    };
+  }
+
+  private handleError(res: Response, err: unknown) {
+    if (err instanceof AuthError) {
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+    }
+    console.error(err);
+    return ApiResponse.error(
+      res,
+      err instanceof Error ? err.message : 'Internal server error',
+      'INTERNAL_SERVER_ERROR',
+      500,
+    );
+  }
+
+  async getProfile(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const mechanic = await this.profileService.findById(auth.sub);
+
+      if (!mechanic) {
+        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404);
+      }
+
+      const profile = await this.profileService.getProfile(auth.sub);
+
+      return ApiResponse.success(
+        res,
+        {
+          mechanic: {
+            id: mechanic.id,
+            phoneNumber: mechanic.phoneNumber,
+            role: mechanic.role,
+            mechanicType: mechanic.mechanicType,
+            status: mechanic.status,
+            referralCode: mechanic.referralCode,
+            profile: this.formatProfile(profile),
+          },
+        },
+        'Profile retrieved successfully',
+        'PROFILE_GET_SUCCESS',
+      );
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async updateProfile(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const { fullName, email, dob } = req.body || {};
+      const uploadedFile = (req as any).file as Express.Multer.File | undefined;
+
+      let profileImage: string | undefined;
+
+      if (uploadedFile) {
+        try {
+          profileImage = await this.profileService.uploadProfileImage(
+            auth.sub,
+            uploadedFile.buffer,
+            uploadedFile.mimetype,
+            uploadedFile.originalname,
+          );
+        } catch (uploadErr) {
+          console.error('[updateProfile] Minio upload failed:', uploadErr);
+          return ApiResponse.error(
+            res,
+            uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+            'UPLOAD_ERROR',
+            500,
+          );
+        }
+      }
+
+      const updates: Record<string, unknown> = {};
+      if (fullName) updates.fullName = String(fullName);
+      if (profileImage) updates.profileImage = profileImage;
+      if (email) updates.email = String(email);
+      if (dob) updates.dob = new Date(dob);
+
+      await this.profileService.updateProfile(auth.sub, updates);
+
+      const isNowVerified = await this.profileService.ensureVerificationRecord(auth.sub);
+      await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+
+      return ApiResponse.success(
+        res,
+        undefined,
+        'Profile updated successfully',
+        'PROFILE_UPDATE_SUCCESS',
+      );
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async updateProfileImage(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const uploadedFile = (req as any).file as Express.Multer.File | undefined;
+
+      if (!uploadedFile) {
+        return ApiResponse.failure(res, 'image file is required', 'VALIDATION_ERROR', 400);
+      }
+
+      try {
+        const profileImage = await this.profileService.uploadProfileImage(
+          auth.sub,
+          uploadedFile.buffer,
+          uploadedFile.mimetype,
+          uploadedFile.originalname,
+        );
+
+        await this.profileService.updateProfile(auth.sub, { profileImage });
+
+        const isNowVerified = await this.profileService.ensureVerificationRecord(auth.sub);
+        await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+
+        return ApiResponse.success(
+          res,
+          undefined,
+          'Profile image updated successfully',
+          'PROFILE_IMAGE_UPDATE_SUCCESS',
+        );
+      } catch (uploadErr) {
+        console.error('[updateProfileImage] Minio upload failed:', uploadErr);
+        return ApiResponse.error(
+          res,
+          uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
+          'UPLOAD_ERROR',
+          500,
+        );
+      }
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+}

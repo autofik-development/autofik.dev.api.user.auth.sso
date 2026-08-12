@@ -1,0 +1,324 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Request, Response } from 'express';
+
+const mockFindById = vi.fn(async () => ({
+  id: 'mechanic-123',
+  phoneNumber: '+855123456789',
+  role: 'MECHANIC',
+  mechanicType: 'freelance',
+  status: 'pending',
+  referralCode: 'REF-123',
+}));
+
+const mockGetProfile = vi.fn(async () => ({
+  mechanicId: 'mechanic-123',
+  fullName: 'John Doe',
+  email: 'john@example.com',
+  dob: '1990-05-20',
+  profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+}));
+
+const mockUpdateProfile = vi.fn(async () => ({
+  id: 'profile-123',
+  mechanicId: 'mechanic-123',
+  fullName: 'John Doe',
+  email: 'john@example.com',
+  dob: '1990-05-20',
+  profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+}));
+
+const mockUploadProfileImage = vi.fn(async () =>
+  'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+);
+
+const mockEnsureVerificationRecord = vi.fn(async () => true);
+
+const mockUpdateProfileVerify = vi.fn(async () => undefined);
+
+vi.mock('../../src/utils', () => ({
+  AuthError: class AuthError extends Error {
+    constructor(public code: string, public statusCode: number, message: string) {
+      super(message);
+    }
+  },
+  ErrorCodeUtiles: {
+    INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
+  },
+  ApiResponse: {
+    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
+      res.status(200).json({ status: 'success', code, data }),
+    ),
+    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
+      res.status(status).json({ status: 'failure', message, code }),
+    ),
+    error: vi.fn((res: Response, message: string, code: string, status: number) =>
+      res.status(status).json({ status: 'error', message, code }),
+    ),
+  },
+}));
+
+vi.mock('../../src/services/mechanicSessionService', () => ({
+  MechanicSessionServiceUtiles: vi.fn().mockImplementation(function () {
+    return {
+      updateProfileVerify: mockUpdateProfileVerify,
+    };
+  }),
+}));
+
+vi.mock('../../src/services/mechanicProfileService', () => ({
+  MechanicProfileService: vi.fn().mockImplementation(function () {
+    return {
+      findById: mockFindById,
+      getProfile: mockGetProfile,
+      updateProfile: mockUpdateProfile,
+      uploadProfileImage: mockUploadProfileImage,
+      ensureVerificationRecord: mockEnsureVerificationRecord,
+    };
+  }),
+}));
+
+import { MechanicProfileController } from '../../src/controller/mechanicProfileController';
+
+function makeRes() {
+  const json = vi.fn();
+  const end = vi.fn();
+  const status = vi.fn(() => ({ json, end }));
+  const set = vi.fn();
+  return { res: { status, set } as unknown as Response, status, json, end, set };
+}
+
+function makeFile(originalname: string, mimetype: string, buffer: Buffer) {
+  return {
+    originalname,
+    mimetype,
+    buffer,
+  } as Express.Multer.File;
+}
+
+describe('MechanicProfileController', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  describe('getProfile', () => {
+    it('returns 401 when req.auth is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(mockFindById).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 when mechanic is not found', async () => {
+      mockFindById.mockResolvedValueOnce(null);
+
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(mockFindById).toHaveBeenCalledWith('mechanic-123');
+      expect(status).toHaveBeenCalledWith(404);
+      expect(mockGetProfile).not.toHaveBeenCalled();
+    });
+
+    it('returns formatted profile data', async () => {
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(mockFindById).toHaveBeenCalledWith('mechanic-123');
+      expect(mockGetProfile).toHaveBeenCalledWith('mechanic-123');
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'success',
+          code: 'PROFILE_GET_SUCCESS',
+          data: expect.objectContaining({
+            mechanic: expect.objectContaining({
+              id: 'mechanic-123',
+              phoneNumber: '+855123456789',
+              profile: expect.objectContaining({
+                fullName: 'John Doe',
+                email: 'john@example.com',
+                dob: '1990-05-20',
+              }),
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('returns 401 when req.auth is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = { body: {} } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
+    });
+
+    it('updates text fields without image', async () => {
+      mockUpdateProfile.mockResolvedValue({
+        id: 'profile-123',
+        mechanicId: 'mechanic-123',
+        fullName: 'Jane Doe',
+        email: 'jane@example.com',
+        dob: '1992-03-15',
+      });
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { fullName: 'Jane Doe', email: 'jane@example.com', dob: '1992-03-15' },
+        file: undefined,
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(mockUpdateProfile).toHaveBeenCalledWith('mechanic-123', {
+        fullName: 'Jane Doe',
+        email: 'jane@example.com',
+        dob: expect.any(Date),
+      });
+      expect(mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-123');
+      expect(mockUpdateProfileVerify).toHaveBeenCalledWith('session-123', true);
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'PROFILE_UPDATE_SUCCESS' }),
+      );
+    });
+
+    it('uploads a new profile image when file is provided', async () => {
+      mockUploadProfileImage.mockResolvedValue(
+        'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+      );
+      mockUpdateProfile.mockResolvedValue({
+        id: 'profile-123',
+        mechanicId: 'mechanic-123',
+        profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+      });
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { fullName: 'John Doe' },
+        file: makeFile('photo.jpg', 'image/jpeg', Buffer.from('img-bytes')),
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(mockUploadProfileImage).toHaveBeenCalledWith(
+        'mechanic-123',
+        expect.any(Buffer),
+        'image/jpeg',
+        'photo.jpg',
+      );
+      expect(mockUpdateProfile).toHaveBeenCalledWith('mechanic-123', {
+        fullName: 'John Doe',
+        profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+      });
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('returns 500 when image upload fails', async () => {
+      mockUploadProfileImage.mockRejectedValue(new Error('upload failed'));
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { fullName: 'John Doe' },
+        file: makeFile('photo.jpg', 'image/jpeg', Buffer.from('img-bytes')),
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateProfileImage', () => {
+    it('returns 401 when req.auth is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfileImage(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(mockUploadProfileImage).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when image file is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        file: undefined,
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfileImage(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(mockUploadProfileImage).not.toHaveBeenCalled();
+    });
+
+    it('uploads image and updates profile', async () => {
+      mockUploadProfileImage.mockResolvedValue(
+        'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+      );
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        file: makeFile('photo.jpg', 'image/jpeg', Buffer.from('img-bytes')),
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfileImage(req, res);
+
+      expect(mockUploadProfileImage).toHaveBeenCalledWith(
+        'mechanic-123',
+        expect.any(Buffer),
+        'image/jpeg',
+        'photo.jpg',
+      );
+      expect(mockUpdateProfile).toHaveBeenCalledWith('mechanic-123', {
+        profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+      });
+      expect(mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-123');
+      expect(mockUpdateProfileVerify).toHaveBeenCalledWith('session-123', true);
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'PROFILE_IMAGE_UPDATE_SUCCESS' }),
+      );
+    });
+
+    it('returns 500 when image upload fails', async () => {
+      mockUploadProfileImage.mockRejectedValue(new Error('upload failed'));
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        file: makeFile('photo.jpg', 'image/jpeg', Buffer.from('img-bytes')),
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateProfileImage(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+    });
+  });
+});

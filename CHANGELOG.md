@@ -23,3 +23,19 @@ Fixed:
   - update check condition for run evironment mode
     - check if node env is production and master dont't be expose api document
   - update node env for loading secret path for production key with kubernetes secret
+
+Version: 1.0.2
+Date: 11-08-2026
+Feature:
+  - implement mechanic login otp telegram and sms
+  - implement mechanic refresh token and logout
+  - implement mechanic setup profile with image upload support
+  - implement skill service management for mechanics
+  - implement verify document upload for KYC (selfie, work-video, national-id)
+  - update mechanic verify document endpoint to accept multiple files in a single request
+    - support selfie, work-video, and national-id in one multipart upload
+  - remove address field from mechanic profile entity and update API
+
+Fixed:
+  - fix swagger OpenAPI schema indentation for multipart profile update body
+  - remove address from mechanic profile response and update payload

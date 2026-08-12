@@ -72,7 +72,45 @@ export class MinioClient {
     };
   }
 
+  async uploadKycDocument(
+    userId: string,
+    fileBuffer: Buffer,
+    contentType: string,
+    originalName: string,
+    folder: string,
+  ): Promise<UploadResult> {
+    const extension = originalName.split('.').pop() || 'bin';
+    const key = `kyc/${folder}/${userId}/${Date.now()}.${extension}`;
+
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        Body: fileBuffer,
+        ContentType: contentType,
+        ACL: 'public-read',
+      }),
+    );
+
+    return {
+      key,
+      url: `${this.publicUrl}/${this.bucketName}/${key}`,
+      bucket: this.bucketName,
+      size: fileBuffer.length,
+      contentType,
+    };
+  }
+
   async deleteProfileImage(key: string): Promise<void> {
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+      }),
+    );
+  }
+
+  async deleteKycDocument(key: string): Promise<void> {
     await this.client.send(
       new DeleteObjectCommand({
         Bucket: this.bucketName,
