@@ -15,6 +15,7 @@ import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult 
 import { MechanicService } from './mechanicService';
 import { MechanicSessionServiceUtiles, formatLocalTimestamp } from './mechanicSessionService';
 import { MechanicAuthentikServiceUtiles } from './mechanicAuthentikService';
+import { MechanicProfileService } from './mechanicProfileService';
 import { AuthProvider, Channel, LoginType, TokenStatus } from '../enum';
 import { getRedisClient } from '../config';
 
@@ -27,6 +28,7 @@ export class MechanicAuthService {
   private deviceService = new MechanicDeviceService();
   private mechanicAuthRepository = new MechanicAuthRepository();
   private authentikService = new MechanicAuthentikServiceUtiles();
+  private profileService = new MechanicProfileService();
 
   async requestOtp(phoneRaw: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
@@ -349,7 +351,7 @@ export class MechanicAuthService {
       oauthTokens.refreshToken,
       oauthTokens.accessToken,
       {
-        profileVerify: false,
+        profileVerify: await this.profileService.ensureVerificationRecord(mechanic.id),
         expiresIn: oauthTokens.expiresIn,
         authentikSessionUuid: oauthTokens.sessionUuid,
       },
@@ -504,7 +506,7 @@ export class MechanicAuthService {
       oauthTokens.refreshToken,
       oauthTokens.accessToken,
       {
-        profileVerify: false,
+        profileVerify: await this.profileService.ensureVerificationRecord(mechanic.id),
         expiresIn: oauthTokens.expiresIn,
         authentikSessionUuid: oauthTokens.sessionUuid,
       },

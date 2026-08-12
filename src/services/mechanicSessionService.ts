@@ -254,4 +254,8 @@ export class MechanicSessionServiceUtiles {
       { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
     );
   }
+
+  async setProfileVerifiedForAllActive(mechanicId: string): Promise<void> {
+    await this.repo.update({ mechanicId }, { profileVerified: true, status: TokenStatus.SUCCESS });
+  }
 }
