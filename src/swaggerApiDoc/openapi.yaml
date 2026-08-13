@@ -1751,81 +1751,13 @@ paths:
           description: Missing or invalid webhook token
 
   # ========== Verify Token ==========
-  /api/user/verify-token/{id}:
-    get:
-      tags: [Verify Token]
-      summary: Get verify tokens by user UUID
-      description: >
-        Returns verify token records for a user by UUID.
-        Returns HTTP 200 with token data only when every returned token has both
-        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
-        with code `unauthorized` and body:
-
-        {
-          "status": "failure",
-          "message": "user not complete profile",
-          "code": "unauthorized"
-        }
-
-        Trusted integrations only.
-      operationId: getVerifyTokensByUserId
-      security:
-        - publishableApiKey: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: User UUID to filter verify tokens.
-          schema:
-            type: string
-            example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
-      responses:
-        '200':
-          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VerifyTokenListResponse'
-              example:
-                status: success
-                message: Verify tokens retrieved successfully
-                code: VERIFY_TOKEN_GET_SUCCESS
-                data:
-                  - userId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
-                    deviceId: "device-abc-123"
-                    otpVerify: true
-                    profileVerify: true
-                    TokenStatus: success
-                     isLogout: false
-                     role: user
-        '401':
-          description: >
-            Missing or invalid publishable API key, or user has not completed
-            OTP verification or profile setup.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-              examples:
-                apiKeyMissing:
-                  value:
-                    status: failure
-                    message: "Missing x-publishable-api-key header"
-                    code: INVALID_X_PUBLISHABLE_API_KEY
-                incompleteProfile:
-                  value:
-                    status: failure
-                    message: "user not complete profile"
-                    code: unauthorized
-
   /api/user/verify-token:
     get:
       tags: [Verify Token]
-      summary: List all verify tokens
+      summary: Get current user's verify tokens
       description: >
-        Returns all verify token records.
+        Returns verify token records for the authenticated user identified by the
+        `Authorization: Bearer {accessToken}` header.
         Returns HTTP 200 with token data only when every returned token has both
         `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
         with code `unauthorized` and body:
@@ -1835,11 +1767,9 @@ paths:
           "message": "user not complete profile",
           "code": "unauthorized"
         }
-
-        Trusted integrations only.
-      operationId: listAllVerifyTokens
+      operationId: listVerifyTokensForCurrentUser
       security:
-        - publishableApiKey: []
+        - bearerAuth: []
       responses:
         '200':
           description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
@@ -1861,8 +1791,8 @@ paths:
                      role: user
         '401':
           description: >
-            Missing or invalid publishable API key, or user has not completed
-            OTP verification or profile setup.
+            Missing or invalid bearer token, or the user's verify token status is
+            `unauthorized`.
           content:
             application/json:
               schema:
@@ -1870,18 +1800,16 @@ paths:
                   - $ref: '#/components/schemas/ApiErrorResponse'
                   - $ref: '#/components/schemas/ApiErrorResponse'
               examples:
-                apiKeyMissing:
+                tokenMissing:
                   value:
                     status: failure
-                    message: "Missing x-publishable-api-key header"
-                    code: INVALID_X_PUBLISHABLE_API_KEY
+                    message: "Missing bearer token"
+                    code: INVALID_TOKEN
                 incompleteProfile:
                   value:
                     status: failure
                     message: "user not complete profile"
                     code: unauthorized
-        '404':
-          $ref: '#/components/responses/BadRequest'
 
   # ========== Mechanic Verify Token ==========
   /api/mechanic/verify-token/{id}:
