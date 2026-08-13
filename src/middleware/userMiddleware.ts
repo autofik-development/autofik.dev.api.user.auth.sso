@@ -321,12 +321,7 @@ export async function requireAuthForVerifyToken(
       }
 
       if (session.user.userStatus === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(
-          res,
-          'user not complete profile',
-          'unauthorized',
-          401,
-        );
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
       }
 
       req.auth = {
@@ -361,12 +356,7 @@ export async function requireAuthForVerifyToken(
       });
 
       if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(
-          res,
-          'user not complete profile',
-          'unauthorized',
-          401,
-        );
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
       }
 
       req.auth = {
