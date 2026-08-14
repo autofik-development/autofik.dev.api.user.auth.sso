@@ -39,7 +39,7 @@ vi.mock('jwks-rsa', () => ({
   default: vi.fn(() => ({ getSigningKey: hoisted.mockGetSigningKey })),
 }));
 
-import { requireAuth } from '../../src/middleware/userMiddleware';
+import { requireAuth, requireAuthForVerifyToken } from '../../src/middleware/userMiddleware';
 import { TokenStatus, UserStatus } from '../../src/enum';
 
 // The JWKS mock will return this string as the "public key".
@@ -327,5 +327,210 @@ describe('requireAuth — bound/revoked access tokens', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(hoisted.mockUserRepoFindOne).toHaveBeenCalled();
     expect(req.auth).toMatchObject({ sub: 'user-1', sessionId: 'legacy-session-1' });
+  });
+});
+
+// ── requireAuthForVerifyToken ────────────────────────────────────────────────
+// Same shape as requireAuth, but (a) doesn't filter sessions by TokenStatus.SUCCESS
+// and (b) a suspended user gets "user not complete profile" (401) instead of the
+// generic invalid-token failure — verify-token is polled during profile setup,
+// before a session ever reaches SUCCESS.
+
+describe('requireAuthForVerifyToken', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns 401 when Authorization header is missing', async () => {
+    const { req, res, next, status } = makeReqRes();
+    await requireAuthForVerifyToken(req, res, next);
+    expect(status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  describe('UUID session path', () => {
+    it('returns 401 when session is not found in DB', async () => {
+      hoisted.mockTokenRepoFindOne.mockResolvedValue(null);
+      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('does not filter by TokenStatus — an UNAUTH session still resolves', async () => {
+      hoisted.mockTokenRepoFindOne.mockResolvedValue(null);
+      const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      await requireAuthForVerifyToken(req, res, next);
+
+      const callArg = hoisted.mockTokenRepoFindOne.mock.calls[0][0] as Record<string, unknown>;
+      const where = callArg.where as Record<string, unknown>;
+      expect(where.id).toBe(UUID_SESSION);
+      expect(where.status).toBeUndefined();
+    });
+
+    it('returns 401 "user not complete profile" for a suspended user', async () => {
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: UUID_SESSION,
+        deviceId: 'device-1',
+        user: { id: 'user-1', role: 'user', userStatus: UserStatus.SUSPENDED },
+      });
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'user not complete profile' }),
+      );
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('calls next() and attaches auth for a valid active session, regardless of status', async () => {
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: UUID_SESSION,
+        deviceId: 'device-1',
+        user: { id: 'user-1', role: 'user', userStatus: UserStatus.ACTIVE },
+      });
+      const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(req.auth).toMatchObject({
+        sub: 'user-1',
+        deviceId: 'device-1',
+        role: 'user',
+        sessionId: UUID_SESSION,
+      });
+    });
+  });
+
+  describe('Authentik JWT path', () => {
+    it('returns 401 when JWKS key retrieval fails', async () => {
+      hoisted.mockGetSigningKey.mockRejectedValue(new Error('JWKS unavailable'));
+      const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 when no local user matches the JWT preferred_username', async () => {
+      hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+      hoisted.mockUserRepoFindOne.mockResolvedValue(null);
+      const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('calls next() and attaches auth for a valid Authentik JWT', async () => {
+      hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+      hoisted.mockUserRepoFindOne.mockResolvedValue({
+        id: 'user-1',
+        phoneNumber: '+15551234567',
+        role: 'user',
+      });
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: 'session-1',
+        deviceId: 'device-1',
+      });
+      const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(req.auth).toMatchObject({
+        sub: 'user-1',
+        role: 'user',
+        sessionId: 'session-1',
+        deviceId: 'device-1',
+      });
+    });
+
+    it('returns 401 when JWT is valid but no active session exists', async () => {
+      hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+      hoisted.mockUserRepoFindOne.mockResolvedValue({
+        id: 'user-1',
+        phoneNumber: '+15551234567',
+        role: 'user',
+      });
+      hoisted.mockTokenRepoFindOne.mockResolvedValue(null);
+      const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+      expect(status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('bound/revoked access tokens', () => {
+    beforeEach(() => {
+      hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+    });
+
+    it('returns 401 for a signature-valid JWT that was marked revoked (logout)', async () => {
+      hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('revoked');
+
+      const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(next).not.toHaveBeenCalled();
+      expect(hoisted.mockTokenRepoFindOne).not.toHaveBeenCalled();
+      expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
+    });
+
+    it('authenticates a bound JWT against exactly its own session', async () => {
+      hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: 'bound-session-1',
+        deviceId: 'device-9',
+        user: { id: 'user-1', role: 'user', userStatus: UserStatus.ACTIVE },
+      });
+
+      const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(req.auth).toMatchObject({
+        sub: 'user-1',
+        deviceId: 'device-9',
+        sessionId: 'bound-session-1',
+      });
+      expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
+    });
+
+    it('returns "user not complete profile" for a bound session whose user is suspended', async () => {
+      hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: 'bound-session-1',
+        deviceId: 'device-9',
+        user: { id: 'user-1', role: 'user', userStatus: UserStatus.SUSPENDED },
+      });
+
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'user not complete profile' }),
+      );
+      expect(next).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the legacy preferred_username path when no binding exists', async () => {
+      hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce(null);
+      hoisted.mockUserRepoFindOne.mockResolvedValue({
+        id: 'user-1',
+        phoneNumber: '+15551234567',
+        role: 'user',
+        userStatus: UserStatus.ACTIVE,
+      });
+      hoisted.mockTokenRepoFindOne.mockResolvedValue({
+        id: 'legacy-session-1',
+        deviceId: 'device-1',
+        user: { id: 'user-1' },
+      });
+
+      const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+      await requireAuthForVerifyToken(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      expect(hoisted.mockUserRepoFindOne).toHaveBeenCalled();
+      expect(req.auth).toMatchObject({ sub: 'user-1', sessionId: 'legacy-session-1' });
+    });
   });
 });

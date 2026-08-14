@@ -39,6 +39,7 @@ describe('SessionServiceUtiles', () => {
         'device-1',
         'tg-pk-device-1',
         'tok-from-authentik',
+        { profileVerify: true },
       );
 
       expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
