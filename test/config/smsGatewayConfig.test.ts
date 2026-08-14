@@ -107,6 +107,44 @@ describe('PlasgateSmsClient', () => {
       );
     });
 
+    it('prefixes the content with "<#>" for SMS Retriever detection', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/rest/send',
+        expect.objectContaining({ content: expect.stringMatching(/^<#>/) }),
+        expect.anything(),
+      );
+    });
+
+    it('omits the hash suffix when no appHash is configured', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).not.toContain('\n');
+    });
+
+    it('appends the app hash on its own trailing line when configured', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({
+        privateKey: 'pk',
+        secretKey: 'sk',
+        appHash: 'FA+9qCX9VSu',
+      });
+      await client.sendOtp('+85512345678', '123456');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      const lines = content.split('\n');
+      expect(lines[lines.length - 1]).toBe('FA+9qCX9VSu');
+    });
+
     it('returns success: true with the response data on a successful send', async () => {
       const responseData = { messageId: 'msg-1', to: '85512345678' };
       hoisted.mockPost.mockResolvedValue({ data: responseData });

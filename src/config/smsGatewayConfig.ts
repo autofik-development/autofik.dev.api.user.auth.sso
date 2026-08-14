@@ -5,7 +5,12 @@ export interface PlasgateSmsConfig {
   secretKey: string;
   sender?: string;
   baseUrl?: string;
+  // 11-character Android SMS Retriever API hash, appended to OTP messages so the
+  // app can auto-read the code. See https://developers.google.com/identity/sms-retriever/verify
+  appHash?: string;
 }
+
+const SMS_RETRIEVER_MAX_BYTES = 140;
 
 export type SmsGatewayResult<T> = { success: true; result: T } | { success: false; error: string };
 
@@ -39,10 +44,12 @@ export class PlasgateSmsClient {
   private client: AxiosInstance;
   private privateKey: string;
   private sender: string;
+  private appHash?: string;
 
   constructor(config: PlasgateSmsConfig) {
     this.privateKey = config.privateKey;
     this.sender = config.sender || DEFAULT_SENDER;
+    this.appHash = config.appHash;
     this.client = axios.create({
       baseURL: config.baseUrl || DEFAULT_BASE_URL,
       headers: {
@@ -55,8 +62,22 @@ export class PlasgateSmsClient {
   async sendOtp(phone: string, code: string): Promise<SmsGatewayResult<SmsRequestStatus>> {
     // Plasgate expects phone without leading +
     const to = phone.startsWith('+') ? phone.slice(1) : phone;
-    const content = `Your verification code is ${code}. Valid for 5 minutes.`;
+    const content = this.buildOtpContent(code);
     return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
+  }
+
+  // Android SMS Retriever API requires: starts with "<#>", contains the OTP, ends
+  // with the 11-char app hash on its own line with nothing after it, <=140 bytes total.
+  private buildOtpContent(code: string): string {
+    const body = `<#> Your verification code is ${code}. Valid for 5 minutes.`;
+    const content = this.appHash ? `${body}\n${this.appHash}` : body;
+    const byteLength = Buffer.byteLength(content, 'utf8');
+    if (byteLength > SMS_RETRIEVER_MAX_BYTES) {
+      console.warn(
+        `[Plasgate] OTP message is ${byteLength} bytes, exceeds the ${SMS_RETRIEVER_MAX_BYTES}-byte SMS Retriever limit — Android auto-fill may not trigger`,
+      );
+    }
+    return content;
   }
 
   async send(phone: string, content: string): Promise<SmsGatewayResult<SmsRequestStatus>> {

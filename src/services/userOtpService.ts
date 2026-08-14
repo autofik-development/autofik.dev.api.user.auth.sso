@@ -346,6 +346,7 @@ export class UserOtpService {
         secretKey,
         sender: process.env.PLASGATE_SENDER,
         baseUrl: process.env.PLASGATE_BASE_URL,
+        appHash: process.env.SMS_HASH_CODE,
       });
     }
     return this.smsClient;
