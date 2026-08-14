@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Request, Response } from 'express';
+
+const hoisted = vi.hoisted(() => ({
+  mockFindByUserId: vi.fn(async (): Promise<unknown[]> => []),
+  mockToResponseList: vi.fn((tokens: unknown[]) => tokens),
+}));
+
+vi.mock('../../src/services/userVerifyTokenService', () => ({
+  UserVerifyTokenService: vi.fn().mockImplementation(function () {
+    return {
+      findByUserId: hoisted.mockFindByUserId,
+      toResponseList: hoisted.mockToResponseList,
+    };
+  }),
+}));
+
+vi.mock('../../src/utils', () => ({
+  ApiResponse: {
+    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
+      res.status(200).json({ status: 'success', code, data }),
+    ),
+    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
+      res.status(status).json({ status: 'failure', message, code }),
+    ),
+    error: vi.fn((res: Response, message: string, code: string, status: number) =>
+      res.status(status).json({ status: 'error', message, code }),
+    ),
+  },
+}));
+
+import { VerifyTokenController } from '../../src/controller/verifyTokenController';
+
+const USER_ID = 'user-1';
+
+function makeRes() {
+  const json = vi.fn();
+  const status = vi.fn(() => ({ json }));
+  return { res: { status } as unknown as Response, status, json };
+}
+
+const verifiedToken = {
+  userId: USER_ID,
+  deviceId: 'device-1',
+  otpVerify: true,
+  profileVerify: true,
+  TokenStatus: 'success',
+  isLogout: false,
+  role: 'user',
+};
+
+describe('VerifyTokenController.list', () => {
+  let controller: VerifyTokenController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockToResponseList.mockImplementation((tokens: unknown[]) => tokens);
+    controller = new VerifyTokenController();
+  });
+
+  it('returns 401 when req.auth is missing', async () => {
+    const req = { auth: undefined } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when req.auth.sub is missing', async () => {
+    const req = { auth: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+  });
+
+  it('looks up tokens using the authenticated user id, stringified', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([]);
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(hoisted.mockFindByUserId).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('returns 404 when the user has no verify tokens', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([]);
+    hoisted.mockToResponseList.mockReturnValue([]);
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+  });
+
+  it('returns 401 when any token has otpVerify false', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([{ ...verifiedToken, otpVerify: false }]);
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+  });
+
+  it('returns 401 when any token has profileVerify false', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([{ ...verifiedToken, profileVerify: false }]);
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+  });
+
+  it('returns 200 with the verify token list when all tokens are fully verified', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VERIFY_TOKEN_LIST_SUCCESS', data: [verifiedToken] }),
+    );
+  });
+
+  it('returns 500 when the service throws an Error', async () => {
+    hoisted.mockFindByUserId.mockRejectedValue(new Error('DB unavailable'));
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' }),
+    );
+  });
+
+  it('returns a generic 500 message when the service throws a non-Error', async () => {
+    hoisted.mockFindByUserId.mockRejectedValue('boom');
+    const req = { auth: { sub: USER_ID } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Internal server error' }),
+    );
+  });
+});
