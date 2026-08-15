@@ -113,7 +113,7 @@ describe('MechanicLoginController', () => {
 
       await controller.requestTelegramOtp(req, res);
 
-      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789');
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }),
@@ -142,7 +142,7 @@ describe('MechanicLoginController', () => {
 
       await controller.requestSmsOtp(req, res);
 
-      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789');
+      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined);
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }),
@@ -289,7 +289,7 @@ describe('MechanicLoginController', () => {
 
       await controller.resendSmsOtp(req, res);
 
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789');
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', undefined);
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'RESEND_SMS_OTP_SUCCESS' }),

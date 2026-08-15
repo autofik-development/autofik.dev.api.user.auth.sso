@@ -30,7 +30,7 @@ export class MechanicAuthService {
   private authentikService = new MechanicAuthentikServiceUtiles();
   private profileService = new MechanicProfileService();
 
-  async requestOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -40,10 +40,10 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.requestOtp(phone, existingMechanic?.id);
+    return await this.otpService.requestOtp(phone, existingMechanic?.id, appHash);
   }
 
-  async requestSmsOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestSmsOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -53,7 +53,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.sendSmsOtp(phone, existingMechanic?.id);
+    return await this.otpService.sendSmsOtp(phone, existingMechanic?.id, appHash);
   }
 
   async verifyGarageCode(
@@ -146,7 +146,7 @@ export class MechanicAuthService {
     return await this.otpService.resendOtpViaTelegram(phone, existingMechanic?.id);
   }
 
-  async resendOtpViaSms(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtpViaSms(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -156,7 +156,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.resendOtpViaSms(phone, existingMechanic?.id);
+    return await this.otpService.resendOtpViaSms(phone, existingMechanic?.id, appHash);
   }
 
   async refreshSession(

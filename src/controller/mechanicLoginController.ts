@@ -78,11 +78,14 @@ export class MechanicLoginController {
 
   async requestTelegramOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestOtp(String(phone));
+      const result = await this.authService.requestOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -96,11 +99,14 @@ export class MechanicLoginController {
 
   async requestSmsOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestSmsOtp(String(phone));
+      const result = await this.authService.requestSmsOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -152,11 +158,14 @@ export class MechanicLoginController {
 
   async resendSmsOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.resendOtpViaSms(String(phone));
+      const result = await this.authService.resendOtpViaSms(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+      );
       return ApiResponse.success(
         res,
         result,

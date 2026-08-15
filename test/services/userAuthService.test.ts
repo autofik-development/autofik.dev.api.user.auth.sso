@@ -214,7 +214,7 @@ describe('UserAuthService', () => {
       const result = await service.requestOtp('+15551234567');
 
       expect(result.requestId).toBe('req_1');
-      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+15551234567', undefined, undefined);
     });
   });
 
@@ -238,7 +238,7 @@ describe('UserAuthService', () => {
       const result = await service.requestSmsOtp('+15551234567');
 
       expect(result.requestId).toBe('sms-req-1');
-      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith('+15551234567', undefined, undefined);
     });
   });
 
@@ -458,7 +458,11 @@ describe('UserAuthService', () => {
       const result = await service.resendOtpViaSms('+15551234567');
 
       expect(result.requestId).toBe('new-sms-req');
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+      );
     });
   });
 
