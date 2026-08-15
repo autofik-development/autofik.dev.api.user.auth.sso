@@ -28,8 +28,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm install
-      # - run: npm run test:unit
-      - run: echo "Test Unit"
+      - run: npm run test:unit
 
   integration-test:
     name: Integration Tests
