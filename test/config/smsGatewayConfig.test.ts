@@ -130,15 +130,11 @@ describe('PlasgateSmsClient', () => {
       expect(content).not.toContain('\n');
     });
 
-    it('appends the app hash on its own trailing line when configured', async () => {
+    it('appends the app hash on its own trailing line when passed per-call', async () => {
       hoisted.mockPost.mockResolvedValue({ data: {} });
 
-      const client = new PlasgateSmsClient({
-        privateKey: 'pk',
-        secretKey: 'sk',
-        appHash: 'FA+9qCX9VSu',
-      });
-      await client.sendOtp('+85512345678', '123456');
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu');
 
       const content = hoisted.mockPost.mock.calls[0][1].content as string;
       const lines = content.split('\n');

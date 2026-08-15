@@ -35,7 +35,11 @@ export class MechanicOtpService {
     this.repo = AppDataSource.getRepository(MechanicVerifyOtp);
   }
 
-  async requestOtp(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
+  async requestOtp(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+  ): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
     if (process.env.TELEGRAM_GATEWAY_TEST === 'true') {
@@ -94,7 +98,7 @@ export class MechanicOtpService {
       }
     }
 
-    return this.requestViaSms(phone, mechanicId, ttl);
+    return this.requestViaSms(phone, mechanicId, ttl, appHash);
   }
 
   async verifyOtp(
@@ -210,8 +214,12 @@ export class MechanicOtpService {
     return await this.requestViaTelegram(phone, mechanicId, this.getTtlSeconds());
   }
 
-  async resendOtpViaSms(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds());
+  async resendOtpViaSms(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds(), appHash);
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {
@@ -260,19 +268,24 @@ export class MechanicOtpService {
     };
   }
 
-  async sendSmsOtp(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds());
+  async sendSmsOtp(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds(), appHash);
   }
 
   private async requestViaSms(
     phone: string,
     mechanicId: string | undefined,
     ttl: number,
+    appHash?: string,
   ): Promise<OtpRequestResult> {
     await this.invalidateActiveOtp(phone);
 
     const code = this.generateCode();
-    const sent = await this.getSmsClient().sendOtp(phone, code);
+    const sent = await this.getSmsClient().sendOtp(phone, code, appHash);
 
     if (!sent.success) {
       throw new AuthError(
@@ -342,7 +355,6 @@ export class MechanicOtpService {
         secretKey,
         sender: process.env.PLASGATE_SENDER,
         baseUrl: process.env.PLASGATE_BASE_URL,
-        appHash: process.env.SMS_HASH_CODE,
       });
     }
     return this.smsClient;

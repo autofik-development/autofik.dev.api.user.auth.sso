@@ -31,7 +31,7 @@ export class UserAuthService {
   private userAuthRepository = new UserAuthRepository();
   private authentikService = new AuthentikServiceUtiles();
 
-  async requestOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -41,10 +41,10 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.requestOtp(phone, existingUser?.id);
+    return await this.otpService.requestOtp(phone, existingUser?.id, appHash);
   }
 
-  async requestSmsOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestSmsOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -54,7 +54,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.sendSmsOtp(phone, existingUser?.id);
+    return await this.otpService.sendSmsOtp(phone, existingUser?.id, appHash);
   }
 
   async verifySmsOtp(params: VerifySmsOtpParams): Promise<VerifyOtpResult> {
@@ -132,7 +132,7 @@ export class UserAuthService {
     return await this.otpService.resendOtpViaTelegram(phone, existingUser?.id);
   }
 
-  async resendOtpViaSms(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtpViaSms(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -142,7 +142,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
+    return await this.otpService.resendOtpViaSms(phone, existingUser?.id, appHash);
   }
 
   // `currentAccessToken` is the caller's outgoing access token, optionally sent

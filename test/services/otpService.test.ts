@@ -69,7 +69,11 @@ describe('UserOtpService', () => {
       const service = new UserOtpService();
       const result = await service.requestOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+      );
       expect(result.requestId).toBeDefined();
       expect(result.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
       expect(warnSpy).toHaveBeenCalledWith(
@@ -179,7 +183,11 @@ describe('UserOtpService', () => {
       const service = new UserOtpService();
       await service.requestOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+      );
     });
 
     it('logs a warning that includes the phone and error reason when Telegram send fails', async () => {
@@ -270,7 +278,11 @@ describe('UserOtpService', () => {
       const service = new UserOtpService();
       const result = await service.sendSmsOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+      );
       expect(result.requestId).toMatch(/^\d{15}$/);
       expect(result.channel).toBe('sms');
     });

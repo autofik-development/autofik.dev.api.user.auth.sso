@@ -5,9 +5,6 @@ export interface PlasgateSmsConfig {
   secretKey: string;
   sender?: string;
   baseUrl?: string;
-  // 11-character Android SMS Retriever API hash, appended to OTP messages so the
-  // app can auto-read the code. See https://developers.google.com/identity/sms-retriever/verify
-  appHash?: string;
 }
 
 const SMS_RETRIEVER_MAX_BYTES = 140;
@@ -44,12 +41,10 @@ export class PlasgateSmsClient {
   private client: AxiosInstance;
   private privateKey: string;
   private sender: string;
-  private appHash?: string;
 
   constructor(config: PlasgateSmsConfig) {
     this.privateKey = config.privateKey;
     this.sender = config.sender || DEFAULT_SENDER;
-    this.appHash = config.appHash;
     this.client = axios.create({
       baseURL: config.baseUrl || DEFAULT_BASE_URL,
       headers: {
@@ -59,18 +54,26 @@ export class PlasgateSmsClient {
     });
   }
 
-  async sendOtp(phone: string, code: string): Promise<SmsGatewayResult<SmsRequestStatus>> {
+  // appHash: 11-character Android SMS Retriever API hash for the calling app,
+  // supplied per-request by the mobile client (it's derived from the app's own
+  // signing cert, so the backend has no business generating or storing it).
+  // See https://developers.google.com/identity/sms-retriever/verify
+  async sendOtp(
+    phone: string,
+    code: string,
+    appHash?: string,
+  ): Promise<SmsGatewayResult<SmsRequestStatus>> {
     // Plasgate expects phone without leading +
     const to = phone.startsWith('+') ? phone.slice(1) : phone;
-    const content = this.buildOtpContent(code);
+    const content = this.buildOtpContent(code, appHash);
     return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
   }
 
   // Android SMS Retriever API requires: starts with "<#>", contains the OTP, ends
   // with the 11-char app hash on its own line with nothing after it, <=140 bytes total.
-  private buildOtpContent(code: string): string {
-    const body = `<#> Your verification code is ${code}. Valid for 5 minutes.`;
-    const content = this.appHash ? `${body}\n${this.appHash}` : body;
+  private buildOtpContent(code: string, appHash?: string): string {
+    const body = `<#> Your phone number verification code is ${code}. Please keep this code confidential.`;
+    const content = appHash ? `${body}\n${appHash}` : body;
     const byteLength = Buffer.byteLength(content, 'utf8');
     if (byteLength > SMS_RETRIEVER_MAX_BYTES) {
       console.warn(

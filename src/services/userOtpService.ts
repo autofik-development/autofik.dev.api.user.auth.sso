@@ -35,7 +35,7 @@ export class UserOtpService {
     this.repo = AppDataSource.getRepository(OtpVerification);
   }
 
-  async requestOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
+  async requestOtp(phone: string, userId?: string, appHash?: string): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
     // In test mode bypass all Telegram API calls — the gateway requires balance even
@@ -91,7 +91,7 @@ export class UserOtpService {
       }
     }
 
-    return this.requestViaSms(phone, userId, ttl);
+    return this.requestViaSms(phone, userId, ttl, appHash);
   }
 
   async verifyOtp(
@@ -210,8 +210,12 @@ export class UserOtpService {
     return await this.requestViaTelegram(phone, userId, this.getTtlSeconds());
   }
 
-  async resendOtpViaSms(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
+  async resendOtpViaSms(
+    phone: string,
+    userId?: string,
+    appHash?: string,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, userId, this.getTtlSeconds(), appHash);
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {
@@ -260,19 +264,20 @@ export class UserOtpService {
     };
   }
 
-  async sendSmsOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
+  async sendSmsOtp(phone: string, userId?: string, appHash?: string): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, userId, this.getTtlSeconds(), appHash);
   }
 
   private async requestViaSms(
     phone: string,
     userId: string | undefined,
     ttl: number,
+    appHash?: string,
   ): Promise<OtpRequestResult> {
     await this.invalidateActiveOtp(phone);
 
     const code = this.generateCode();
-    const sent = await this.getSmsClient().sendOtp(phone, code);
+    const sent = await this.getSmsClient().sendOtp(phone, code, appHash);
 
     if (!sent.success) {
       throw new AuthError(
@@ -346,7 +351,6 @@ export class UserOtpService {
         secretKey,
         sender: process.env.PLASGATE_SENDER,
         baseUrl: process.env.PLASGATE_BASE_URL,
-        appHash: process.env.SMS_HASH_CODE,
       });
     }
     return this.smsClient;
