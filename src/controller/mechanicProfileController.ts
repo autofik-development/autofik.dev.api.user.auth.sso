@@ -23,7 +23,7 @@ export class MechanicProfileController {
       if (dateOnly) return local.toISOString().slice(0, 10);
       return local.toISOString().replace('T', ' ').slice(0, 19);
     };
-    const { createdAt, updatedAt, ...rest } = profile;
+    const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = profile;
     return {
       ...rest,
       dob: fmt(rest.dob, true),

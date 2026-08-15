@@ -2,28 +2,36 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 
 const hoisted = vi.hoisted(() => ({
+  mockRequestOtp: vi.fn(async () => ({ requestId: 'req-1' })),
+  mockRequestSmsOtp: vi.fn(async () => ({ requestId: 'req-1' })),
+  mockVerifyOtp: vi.fn(async () => ({ status: 'success', state: 'verified' })),
+  mockVerifySmsOtp: vi.fn(async () => ({ status: 'success', state: 'verified' })),
+  mockResendOtpViaTelegram: vi.fn(async () => ({ requestId: 'req-1' })),
+  mockResendOtpViaSms: vi.fn(async () => ({ requestId: 'req-1' })),
   mockRefreshSession: vi.fn(),
   mockLogout: vi.fn(async () => undefined),
   mockLogoutAllDevices: vi.fn(async () => undefined),
   mockHandleBackchannelLogout: vi.fn(async () => undefined),
+  mockBuildOAuthUrl: vi.fn(async () => 'https://auth.example.com'),
+  mockHandleOAuthCallback: vi.fn(async () => ({ accessToken: 'jwt', refreshToken: 'rt' })),
   mockVerifyLogoutToken: vi.fn(async (): Promise<Record<string, unknown>> => ({})),
 }));
 
 vi.mock('../../src/services/userAuthService', () => ({
   UserAuthService: vi.fn().mockImplementation(function () {
     return {
-      requestOtp: vi.fn(),
-      requestSmsOtp: vi.fn(),
-      verifyOtp: vi.fn(),
-      verifySmsOtp: vi.fn(),
-      resendOtpViaTelegram: vi.fn(),
-      resendOtpViaSms: vi.fn(),
+      requestOtp: hoisted.mockRequestOtp,
+      requestSmsOtp: hoisted.mockRequestSmsOtp,
+      verifyOtp: hoisted.mockVerifyOtp,
+      verifySmsOtp: hoisted.mockVerifySmsOtp,
+      resendOtpViaTelegram: hoisted.mockResendOtpViaTelegram,
+      resendOtpViaSms: hoisted.mockResendOtpViaSms,
       refreshSession: hoisted.mockRefreshSession,
       logout: hoisted.mockLogout,
       logoutAllDevices: hoisted.mockLogoutAllDevices,
       handleBackchannelLogout: hoisted.mockHandleBackchannelLogout,
-      buildOAuthUrl: vi.fn(),
-      handleOAuthCallback: vi.fn(),
+      buildOAuthUrl: hoisted.mockBuildOAuthUrl,
+      handleOAuthCallback: hoisted.mockHandleOAuthCallback,
     };
   }),
 }));
@@ -65,8 +73,661 @@ function makeRes() {
   const end = vi.fn();
   const status = vi.fn(() => ({ json, end }));
   const set = vi.fn();
-  return { res: { status, set } as unknown as Response, status, json, end, set };
+  const cookie = vi.fn();
+  const clearCookie = vi.fn();
+  return {
+    res: { status, set, cookie, clearCookie, json, end } as unknown as Response,
+    status,
+    json,
+    end,
+    set,
+    cookie,
+    clearCookie,
+  };
 }
+
+describe('UserLoginController.requestTelegramOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when phone is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { body: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockRequestOtp).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing request body as an empty object', async () => {
+    const controller = new UserLoginController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockRequestOtp).not.toHaveBeenCalled();
+  });
+
+  it('calls authService.requestOtp and returns success', async () => {
+    hoisted.mockRequestOtp.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }));
+  });
+
+  it('passes appHash through when provided', async () => {
+    hoisted.mockRequestOtp.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('returns the AuthError response when requestOtp throws an AuthError', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockRequestOtp.mockRejectedValueOnce(new AuthError('RATE_LIMITED', 429, 'Too many requests'));
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(429);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'Too many requests', code: 'RATE_LIMITED' }),
+    );
+  });
+
+  it('returns 500 and logs when requestOtp throws a generic error', async () => {
+    hoisted.mockRequestOtp.mockRejectedValueOnce(new Error('telegram down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.requestTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.requestSmsOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when phone is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { body: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockRequestSmsOtp).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing request body as an empty object', async () => {
+    const controller = new UserLoginController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockRequestSmsOtp).not.toHaveBeenCalled();
+  });
+
+  it('calls authService.requestSmsOtp and returns success', async () => {
+    hoisted.mockRequestSmsOtp.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.requestSmsOtp(req, res);
+
+    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }));
+  });
+
+  it('passes appHash through when provided', async () => {
+    hoisted.mockRequestSmsOtp.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.requestSmsOtp(req, res);
+
+    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('returns 500 and logs when requestSmsOtp throws a generic error', async () => {
+    hoisted.mockRequestSmsOtp.mockRejectedValueOnce(new Error('sms gateway down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.requestSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'sms gateway down', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when code is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when neither phone nor requestId is provided', async () => {
+    const controller = new UserLoginController();
+    const req = { body: { code: '123456' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing request body as an empty object (400)', async () => {
+    const controller = new UserLoginController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('verifies via Telegram using phone and code', async () => {
+    hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: '+855123456789', code: '123456' }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS' }));
+  });
+
+  it('verifies using requestId alone (no phone) and forwards deviceId', async () => {
+    hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { requestId: 'req-9', code: '123456', deviceId: 'device-1' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: undefined,
+        requestId: 'req-9',
+        code: '123456',
+        clientDeviceId: 'device-1',
+      }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('falls back to x-forwarded-for when req.ip is absent', async () => {
+    hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: undefined,
+      get: vi.fn(() => 'some-agent'),
+      headers: { 'x-forwarded-for': '10.0.0.5' },
+    } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+      expect.objectContaining({ ipAddress: '10.0.0.5', userAgent: 'some-agent' }),
+    );
+  });
+
+  it('falls back to undefined ipAddress/userAgent when nothing is available', async () => {
+    hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: undefined,
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+      expect.objectContaining({ ipAddress: undefined, userAgent: undefined }),
+    );
+  });
+
+  it('returns the AuthError response when verifyOtp throws an AuthError', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockVerifyOtp.mockRejectedValueOnce(new AuthError('OTP_INVALID', 400, 'Invalid or expired code'));
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: 'wrong' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'Invalid or expired code', code: 'OTP_INVALID' }),
+    );
+  });
+
+  it('calls verifySmsOtp with phone and code and returns success', async () => {
+    hoisted.mockVerifySmsOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifySmsOtp(req, res);
+
+    expect(hoisted.mockVerifySmsOtp).toHaveBeenCalledWith(
+      expect.objectContaining({ phone: '+855123456789', code: '123456' }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'SMS_OTP_VERIFY_SUCCESS' }));
+  });
+
+  it('returns 400 when verifySmsOtp is called without code', async () => {
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifySmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockVerifySmsOtp).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 and logs when verifySmsOtp throws a generic error', async () => {
+    hoisted.mockVerifySmsOtp.mockRejectedValueOnce(new Error('service unavailable'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifySmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'service unavailable', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.resendTelegramOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when phone is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { body: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockResendOtpViaTelegram).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing request body as an empty object', async () => {
+    const controller = new UserLoginController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockResendOtpViaTelegram).not.toHaveBeenCalled();
+  });
+
+  it('calls resendOtpViaTelegram and returns success', async () => {
+    hoisted.mockResendOtpViaTelegram.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.resendTelegramOtp(req, res);
+
+    expect(hoisted.mockResendOtpViaTelegram).toHaveBeenCalledWith('+855123456789');
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }));
+  });
+
+  it('returns 500 and logs when resendOtpViaTelegram throws a generic error', async () => {
+    hoisted.mockResendOtpViaTelegram.mockRejectedValueOnce(new Error('telegram down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.resendTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.resendSmsOtp', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when phone is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { body: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockResendOtpViaSms).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing request body as an empty object', async () => {
+    const controller = new UserLoginController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockResendOtpViaSms).not.toHaveBeenCalled();
+  });
+
+  it('calls resendOtpViaSms and returns success', async () => {
+    hoisted.mockResendOtpViaSms.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.resendSmsOtp(req, res);
+
+    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_SMS_OTP_SUCCESS' }));
+  });
+
+  it('passes appHash through when provided', async () => {
+    hoisted.mockResendOtpViaSms.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendSmsOtp(req, res);
+
+    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('returns 500 with a generic message when a non-Error value is thrown', async () => {
+    hoisted.mockResendOtpViaSms.mockRejectedValueOnce('boom');
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.resendSmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.authStart', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('generates auth URL and sets cookie', async () => {
+    hoisted.mockBuildOAuthUrl.mockResolvedValue('https://auth.example.com');
+
+    const controller = new UserLoginController();
+    const req = { query: {} } as unknown as Request;
+    const { res, status, json, cookie } = makeRes();
+
+    await controller.authStart(req, res);
+
+    expect(hoisted.mockBuildOAuthUrl).toHaveBeenCalledWith(expect.any(String), expect.any(String));
+    expect(cookie).toHaveBeenCalledWith(
+      'oauth_session',
+      expect.any(String),
+      expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: 5 * 60 * 1000 }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_START' }));
+  });
+
+  it('uses the deviceId from the query string when provided', async () => {
+    hoisted.mockBuildOAuthUrl.mockResolvedValue('https://auth.example.com');
+
+    const controller = new UserLoginController();
+    const req = { query: { deviceId: 'device-xyz' } } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.authStart(req, res);
+
+    expect(hoisted.mockBuildOAuthUrl).toHaveBeenCalledWith('device-xyz', expect.any(String));
+  });
+
+  it('returns 500 and logs when buildOAuthUrl throws a generic error', async () => {
+    hoisted.mockBuildOAuthUrl.mockRejectedValueOnce(new Error('oauth provider down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { query: {} } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.authStart(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'oauth provider down', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.authCallback', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when error is present in query (with error_description)', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      query: { error: 'access_denied', error_description: 'User denied' },
+      cookies: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'User denied', code: 'OAUTH_DENIED' }),
+    );
+    expect(hoisted.mockHandleOAuthCallback).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the raw error code when error_description is absent', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      query: { error: 'access_denied' },
+      cookies: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'access_denied', code: 'OAUTH_DENIED' }),
+    );
+  });
+
+  it('returns 400 when code is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { query: { state: 'state-123' }, cookies: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockHandleOAuthCallback).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when state is missing', async () => {
+    const controller = new UserLoginController();
+    const req = { query: { code: 'auth-code' }, cookies: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockHandleOAuthCallback).not.toHaveBeenCalled();
+  });
+
+  it('clears cookie and calls handleOAuthCallback on success', async () => {
+    hoisted.mockHandleOAuthCallback.mockResolvedValue({ accessToken: 'jwt', refreshToken: 'rt' });
+
+    const controller = new UserLoginController();
+    const req = {
+      query: { code: 'auth-code', state: 'state-123' },
+      cookies: { oauth_session: 'cookie-token' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json, clearCookie } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(clearCookie).toHaveBeenCalledWith('oauth_session');
+    expect(hoisted.mockHandleOAuthCallback).toHaveBeenCalledWith(
+      'auth-code',
+      'state-123',
+      expect.objectContaining({ cookieToken: 'cookie-token' }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS' }));
+  });
+
+  it('returns the AuthError response when handleOAuthCallback throws an AuthError', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockHandleOAuthCallback.mockRejectedValueOnce(new AuthError('OAUTH_STATE_MISMATCH', 400, 'State mismatch'));
+
+    const controller = new UserLoginController();
+    const req = {
+      query: { code: 'auth-code', state: 'state-123' },
+      cookies: {},
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.authCallback(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'State mismatch', code: 'OAUTH_STATE_MISMATCH' }),
+    );
+  });
+});
 
 describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -156,6 +817,49 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
 
     expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
   });
+
+  it('treats a missing request body as an empty object', async () => {
+    hoisted.mockRefreshSession.mockResolvedValue({
+      status: 'success',
+      state: 'refresh',
+      accessToken: 'new-jwt',
+      accessTokenExpiresAt: '2026-07-11 14:00:00',
+      refreshToken: 'owner-session-id',
+      refreshTokenExpiresAt: '2026-08-11 14:00:00',
+    });
+
+    const controller = new UserLoginController();
+    const req = {
+      auth: { sessionId: 'owner-session-id', sub: 'user-1', role: 'user', deviceId: 'dev-1' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.refreshSession(req, res);
+
+    expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('returns 500 and logs when refreshSession throws a generic error', async () => {
+    hoisted.mockRefreshSession.mockRejectedValueOnce(new Error('session store down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = {
+      auth: { sessionId: 'owner-session-id', sub: 'user-1', role: 'user', deviceId: 'dev-1' },
+      body: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.refreshSession(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'session store down', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
 });
 
 describe('UserLoginController.logout / logoutAll', () => {
@@ -222,6 +926,62 @@ describe('UserLoginController.logout / logoutAll', () => {
     expect(hoisted.mockLogout).not.toHaveBeenCalled();
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'LOGOUT_ALL_SUCCESS' }));
   });
+
+  it('logout treats a missing request body as an empty object', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      auth: AUTH,
+      headers: {},
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.logout(req, res);
+
+    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined);
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('logout returns the AuthError response when the service throws an AuthError', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockLogout.mockRejectedValueOnce(new AuthError('SESSION_NOT_FOUND', 404, 'Session not found'));
+
+    const controller = new UserLoginController();
+    const req = {
+      auth: AUTH,
+      headers: {},
+      body: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.logout(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'failure', message: 'Session not found', code: 'SESSION_NOT_FOUND' }),
+    );
+  });
+
+  it('logoutAll returns 500 and logs when the service throws a generic error', async () => {
+    hoisted.mockLogoutAllDevices.mockRejectedValueOnce(new Error('revocation failed'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = {
+      auth: AUTH,
+      headers: {},
+      body: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.logoutAll(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'revocation failed', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
 });
 
 describe('UserLoginController.backchannelLogout', () => {
@@ -287,5 +1047,44 @@ describe('UserLoginController.backchannelLogout', () => {
       sid: 'some-sid',
     });
     expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('rejects with a non-Error verification failure and still returns 400', async () => {
+    hoisted.mockVerifyLogoutToken.mockRejectedValue('malformed token');
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { logout_token: 'tampered.jwt' }, headers: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.backchannelLogout(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('rejected logout_token:'),
+      'malformed token',
+    );
+
+    warnSpy.mockRestore();
+  });
+
+  it('handleBackchannelLogout receiving an Error still results in a 400 (defensive)', async () => {
+    hoisted.mockVerifyLogoutToken.mockResolvedValue({ sub: 'hashed-sub-abc' });
+    hoisted.mockHandleBackchannelLogout.mockRejectedValueOnce(new Error('revocation store down'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const controller = new UserLoginController();
+    const req = { body: { logout_token: 'valid.jwt' }, headers: {} } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.backchannelLogout(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('rejected logout_token:'),
+      'revocation store down',
+    );
+
+    warnSpy.mockRestore();
   });
 });

@@ -1,13 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import jwt from 'jsonwebtoken';
+import crypto from 'crypto';
 
 const hoisted = vi.hoisted(() => ({
   mockRepo: {
     create: vi.fn((x: unknown) => x),
     save: vi.fn(async (x: Record<string, unknown>) => ({ id: x.id ?? 'session-id', ...x })),
     findOne: vi.fn(async (..._args: unknown[]): Promise<any> => null),
+    find: vi.fn(async (..._args: unknown[]): Promise<any[]> => []),
     update: vi.fn(),
     delete: vi.fn(async () => {}),
+  },
+  mockRedis: {
+    set: vi.fn(async () => 'OK'),
+    get: vi.fn(async (): Promise<string | null> => null),
+    del: vi.fn(async () => 1),
+    ttl: vi.fn(async () => -2),
   },
 }));
 
@@ -15,8 +23,20 @@ vi.mock('../../src/config/postgresqlConfigs', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
 }));
 
+vi.mock('../../src/config/redisConfig', () => ({
+  getRedisClient: () => hoisted.mockRedis,
+}));
+
 import { TokenStatus } from '../../src/enum';
-import { SessionServiceUtiles } from '../../src/utils/sessionUtiles';
+import {
+  SessionServiceUtiles,
+  bindAccessTokenToSession,
+  resolveAccessTokenSession,
+  rememberAuthentikTokenPk,
+  takeAuthentikTokenPk,
+  suppressBackchannelLogout,
+  isBackchannelLogoutSuppressed,
+} from '../../src/utils/sessionUtiles';
 
 const baseUser = { id: 'user-1', role: 'user' } as any;
 
@@ -29,9 +49,39 @@ describe('SessionServiceUtiles', () => {
       ...x,
     }));
     hoisted.mockRepo.findOne.mockResolvedValue(null);
+    hoisted.mockRepo.find.mockResolvedValue([]);
   });
 
   describe('issueTokens', () => {
+    it('revokes the bound access token of every pre-existing session for the same user/device', async () => {
+      hoisted.mockRepo.find.mockResolvedValueOnce([{ id: 'old-session-1' }, { id: 'old-session-2' }]);
+
+      const service = new SessionServiceUtiles();
+      await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
+
+      expect(hoisted.mockRepo.find).toHaveBeenCalledWith({
+        where: { userId: 'user-1', deviceId: 'device-1' },
+      });
+      // revokeBoundAccessToken looks up each old session's reverse pointer
+      expect(hoisted.mockRedis.get).toHaveBeenCalledWith('session:sid:old-session-1');
+      expect(hoisted.mockRedis.get).toHaveBeenCalledWith('session:sid:old-session-2');
+    });
+
+    it('continues issuing a new session even when revoking old bound tokens fails', async () => {
+      hoisted.mockRepo.find.mockRejectedValueOnce(new Error('db down'));
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const service = new SessionServiceUtiles();
+      const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
+
+      expect(tokens.sessionId).toBe('session-id');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[issueTokens] Failed to revoke old access token on re-login (best-effort)',
+        expect.objectContaining({ userId: 'user-1', deviceId: 'device-1' }),
+      );
+      warnSpy.mockRestore();
+    });
+
     it('stores the appPasswordIdentifier as refreshToken and returns session data', async () => {
       const service = new SessionServiceUtiles();
       const tokens = await service.issueTokens(
@@ -211,6 +261,141 @@ describe('SessionServiceUtiles', () => {
       await service.setProfileVerified('session-1');
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', { profileVerify: true });
     });
+
+    it('does not reapply status when the session no longer exists', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValueOnce(null);
+      const service = new SessionServiceUtiles();
+      await service.setProfileVerified('session-1');
+      expect(hoisted.mockRepo.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('findByUserAndDevice', () => {
+    it('queries by userId and deviceId and returns the found record', async () => {
+      const record = { id: 'session-1', userId: 'user-1', deviceId: 'device-1' };
+      hoisted.mockRepo.findOne.mockResolvedValueOnce(record);
+
+      const service = new SessionServiceUtiles();
+      const result = await service.findByUserAndDevice('user-1', 'device-1');
+
+      expect(hoisted.mockRepo.findOne).toHaveBeenCalledWith({
+        where: { userId: 'user-1', deviceId: 'device-1' },
+      });
+      expect(result).toEqual(record);
+    });
+
+    it('returns null when no record is found', async () => {
+      const service = new SessionServiceUtiles();
+      const result = await service.findByUserAndDevice('user-1', 'device-1');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findByAuthentikSid', () => {
+    it('queries unfiltered by status, by authentikSid alone', async () => {
+      const record = { id: 'session-1', authentikSid: 'ak-sid-1' };
+      hoisted.mockRepo.findOne.mockResolvedValueOnce(record);
+
+      const service = new SessionServiceUtiles();
+      const result = await service.findByAuthentikSid('ak-sid-1');
+
+      expect(hoisted.mockRepo.findOne).toHaveBeenCalledWith({
+        where: { authentikSid: 'ak-sid-1' },
+      });
+      expect(result).toEqual(record);
+    });
+
+    it('returns null when no session matches the sid', async () => {
+      const service = new SessionServiceUtiles();
+      const result = await service.findByAuthentikSid('unknown-sid');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('updateProfileVerify / reapplyStatus', () => {
+    it('sets profileVerify and promotes status to SUCCESS when otp and profile are now both verified', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValueOnce({
+        id: 'session-1',
+        otpVerify: true,
+        profileVerify: true,
+        status: TokenStatus.UNAUTH,
+      });
+
+      const service = new SessionServiceUtiles();
+      await service.updateProfileVerify('session-1', true);
+
+      expect(hoisted.mockRepo.update).toHaveBeenNthCalledWith(1, 'session-1', { profileVerify: true });
+      expect(hoisted.mockRepo.update).toHaveBeenNthCalledWith(2, 'session-1', {
+        status: TokenStatus.SUCCESS,
+      });
+    });
+
+    it('demotes status to UNAUTH when otpVerify is false, even if the row was SUCCESS', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValueOnce({
+        id: 'session-1',
+        otpVerify: false,
+        profileVerify: true,
+        status: TokenStatus.SUCCESS,
+      });
+
+      const service = new SessionServiceUtiles();
+      await service.updateProfileVerify('session-1', true);
+
+      expect(hoisted.mockRepo.update).toHaveBeenNthCalledWith(2, 'session-1', {
+        status: TokenStatus.UNAUTH,
+      });
+    });
+
+    it('does not issue a redundant status update when the status already matches', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValueOnce({
+        id: 'session-1',
+        otpVerify: true,
+        profileVerify: true,
+        status: TokenStatus.SUCCESS,
+      });
+
+      const service = new SessionServiceUtiles();
+      await service.updateProfileVerify('session-1', true);
+
+      // Only the explicit profileVerify update — no follow-up status write
+      expect(hoisted.mockRepo.update).toHaveBeenCalledTimes(1);
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', { profileVerify: true });
+    });
+
+    it('does nothing further when the session row no longer exists', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValueOnce(null);
+
+      const service = new SessionServiceUtiles();
+      await service.updateProfileVerify('session-1', false);
+
+      expect(hoisted.mockRepo.update).toHaveBeenCalledTimes(1);
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', { profileVerify: false });
+    });
+  });
+
+  describe('updateRefreshToken', () => {
+    it('updates only the stored refresh token', async () => {
+      const service = new SessionServiceUtiles();
+      await service.updateRefreshToken('session-1', 'new-refresh-token');
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', {
+        refreshToken: 'new-refresh-token',
+      });
+    });
+  });
+
+  describe('extendExpiry', () => {
+    it('persists and returns a new expiresAt roughly 30 days from now', async () => {
+      const service = new SessionServiceUtiles();
+      const before = Date.now();
+      const expiresAt = await service.extendExpiry('session-1');
+
+      expect(expiresAt).toBeInstanceOf(Date);
+      const diff = expiresAt.getTime() - before;
+      const thirtyDays = 30 * 24 * 60 * 60 * 1000;
+      expect(diff).toBeGreaterThanOrEqual(thirtyDays - 1000);
+      expect(diff).toBeLessThanOrEqual(thirtyDays + 1000);
+      expect(hoisted.mockRepo.update).toHaveBeenCalledWith('session-1', { expiresAt });
+    });
   });
 
   describe('revoke', () => {
@@ -252,6 +437,15 @@ describe('SessionServiceUtiles', () => {
 
       expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
     });
+
+    it('leaves the stored sid untouched when decoding the token throws', async () => {
+      const service = new SessionServiceUtiles();
+      // jwt.decode() throws (rather than returning null) when handed a
+      // non-string value, since it calls String.prototype.split internally.
+      await service.syncAuthentikSid('session-1', 12345 as unknown as string);
+
+      expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('revokeAllForUser', () => {
@@ -263,5 +457,152 @@ describe('SessionServiceUtiles', () => {
         { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
       );
     });
+  });
+});
+
+// ── Access-token → session binding & other Redis-backed helpers ────────────
+// These are free functions exported alongside SessionServiceUtiles (not
+// methods on the class), so they are tested standalone here rather than via
+// a service instance.
+
+function accessTokenKeyFor(accessToken: string): string {
+  return `session:at:${crypto.createHash('sha256').update(accessToken).digest('hex')}`;
+}
+
+describe('bindAccessTokenToSession', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('writes the forward (AT → session) and reverse (session → AT key) bindings with a margin on the TTL', async () => {
+    await bindAccessTokenToSession('access-tok', 'session-1', 900);
+
+    const atKey = accessTokenKeyFor('access-tok');
+    expect(hoisted.mockRedis.set).toHaveBeenNthCalledWith(1, atKey, 'session-1', 'EX', 960);
+    expect(hoisted.mockRedis.set).toHaveBeenNthCalledWith(
+      2,
+      'session:sid:session-1',
+      atKey,
+      'EX',
+      960,
+    );
+  });
+
+  it('never throws when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.set.mockRejectedValueOnce(new Error('redis down'));
+    await expect(bindAccessTokenToSession('access-tok', 'session-1', 900)).resolves.toBeUndefined();
+  });
+});
+
+describe('resolveAccessTokenSession', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('resolves the sessionId bound to an access token', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('session-42');
+    const result = await resolveAccessTokenSession('access-tok');
+
+    expect(hoisted.mockRedis.get).toHaveBeenCalledWith(accessTokenKeyFor('access-tok'));
+    expect(result).toBe('session-42');
+  });
+
+  it('returns null when Redis takes longer than the internal timeout window', async () => {
+    // A promise that never settles forces withTimeout's race to be decided by
+    // its internal setTimeout branch instead of the real Redis call.
+    hoisted.mockRedis.get.mockImplementationOnce(() => new Promise<string | null>(() => {}));
+    const result = await resolveAccessTokenSession('access-tok');
+    expect(result).toBeNull();
+  }, 2000);
+
+  it('returns null when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.get.mockRejectedValueOnce(new Error('redis down'));
+    const result = await resolveAccessTokenSession('access-tok');
+    expect(result).toBeNull();
+  });
+});
+
+describe('rememberAuthentikTokenPk', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('stores the pk against the session key with a margin on the TTL', async () => {
+    await rememberAuthentikTokenPk('session-1', 99, 900);
+    expect(hoisted.mockRedis.set).toHaveBeenCalledWith('session:atpk:session-1', '99', 'EX', 960);
+  });
+
+  it('never throws when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.set.mockRejectedValueOnce(new Error('redis down'));
+    await expect(rememberAuthentikTokenPk('session-1', 99, 900)).resolves.toBeUndefined();
+  });
+});
+
+describe('takeAuthentikTokenPk', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns null and does not delete when nothing is stored', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce(null);
+    const result = await takeAuthentikTokenPk('session-1');
+
+    expect(result).toBeNull();
+    expect(hoisted.mockRedis.del).not.toHaveBeenCalled();
+  });
+
+  it('reads and clears the stored pk in one step', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('42');
+    const result = await takeAuthentikTokenPk('session-1');
+
+    expect(result).toBe(42);
+    expect(hoisted.mockRedis.del).toHaveBeenCalledWith('session:atpk:session-1');
+  });
+
+  it('returns null when the stored value is not a valid integer', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('not-a-number');
+    const result = await takeAuthentikTokenPk('session-1');
+    expect(result).toBeNull();
+  });
+
+  it('returns null when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.get.mockRejectedValueOnce(new Error('redis down'));
+    const result = await takeAuthentikTokenPk('session-1');
+    expect(result).toBeNull();
+  });
+});
+
+describe('suppressBackchannelLogout', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('marks the user suppressed for the default TTL when none is given', async () => {
+    await suppressBackchannelLogout('user-1');
+    expect(hoisted.mockRedis.set).toHaveBeenCalledWith('bcl:suppress:user-1', '1', 'EX', 30);
+  });
+
+  it('honors an explicit TTL', async () => {
+    await suppressBackchannelLogout('user-1', 120);
+    expect(hoisted.mockRedis.set).toHaveBeenCalledWith('bcl:suppress:user-1', '1', 'EX', 120);
+  });
+
+  it('never throws when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.set.mockRejectedValueOnce(new Error('redis down'));
+    await expect(suppressBackchannelLogout('user-1')).resolves.toBeUndefined();
+  });
+});
+
+describe('isBackchannelLogoutSuppressed', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns true when the suppression flag is set', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce('1');
+    const result = await isBackchannelLogoutSuppressed('user-1');
+
+    expect(hoisted.mockRedis.get).toHaveBeenCalledWith('bcl:suppress:user-1');
+    expect(result).toBe(true);
+  });
+
+  it('returns false when no suppression flag is set', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce(null);
+    const result = await isBackchannelLogoutSuppressed('user-1');
+    expect(result).toBe(false);
+  });
+
+  it('returns false when Redis is unavailable (best-effort contract)', async () => {
+    hoisted.mockRedis.get.mockRejectedValueOnce(new Error('redis down'));
+    const result = await isBackchannelLogoutSuppressed('user-1');
+    expect(result).toBe(false);
   });
 });

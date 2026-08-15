@@ -201,6 +201,28 @@ describe('POST /webhook/authentik/sms', () => {
       );
     });
 
+    it('returns 400 when req.body is undefined entirely', async () => {
+      const { res, status, json } = makeRes();
+
+      await handleAuthentikSms(makeReq({ body: undefined }), res);
+
+      expect(hoisted.mockSend).not.toHaveBeenCalled();
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    });
+
+    it('falls back to a generic message when PlasGate fails without an error string', async () => {
+      hoisted.mockSend.mockResolvedValue({ success: false });
+      const { res, status, json } = makeRes();
+
+      await handleAuthentikSms(makeReq({ body: { To: '85512345678', Body: 'hi' } }), res);
+
+      expect(status).toHaveBeenCalledWith(502);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'SMS_GATEWAY_ERROR', message: 'SMS send failed' }),
+      );
+    });
+
     it('does not log PlasGate credentials when the send fails', async () => {
       hoisted.mockSend.mockResolvedValue({ success: false, error: 'upstream 401' });
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);

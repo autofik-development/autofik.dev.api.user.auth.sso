@@ -26,7 +26,12 @@ export class MechanicInfoController {
       if (dateOnly) return local.toISOString().slice(0, 10);
       return local.toISOString().replace('T', ' ').slice(0, 19);
     };
-    const { mechanicId, createdAt, updatedAt, ...rest } = profile;
+    const {
+      mechanicId: _mechanicId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...rest
+    } = profile;
     return {
       ...rest,
       dob: fmt(rest.dob, true),
@@ -35,13 +40,23 @@ export class MechanicInfoController {
 
   private formatSkillService(skillService: Record<string, any> | null) {
     if (!skillService) return null;
-    const { mechanicId, createdAt, updatedAt, ...rest } = skillService;
+    const {
+      mechanicId: _mechanicId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...rest
+    } = skillService;
     return rest;
   }
 
   private formatVerifyDocument(verifyDocument: Record<string, any> | null) {
     if (!verifyDocument) return null;
-    const { mechanicId, createdAt, updatedAt, ...rest } = verifyDocument;
+    const {
+      mechanicId: _mechanicId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...rest
+    } = verifyDocument;
     return rest;
   }
 

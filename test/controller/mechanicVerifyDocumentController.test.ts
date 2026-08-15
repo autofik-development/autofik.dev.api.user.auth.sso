@@ -288,4 +288,154 @@ describe('MechanicVerifyDocumentController.updateVerifyDocument', () => {
       }),
     );
   });
+
+  it('skips a field whose file array is present but empty', async () => {
+    hoisted.mockUploadDocument.mockResolvedValue('https://s3.amazonaws.com/bucket/kyc/work-video/mechanic-123.mp4');
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      files: {
+        selfie: [],
+        'work-video': [makeFile('work.mp4', 'video/mp4', Buffer.from('video-bytes'))],
+      },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocument(req, res);
+
+    expect(hoisted.mockUploadDocument).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockUploadDocument).toHaveBeenCalledWith(
+      'mechanic-123',
+      expect.any(Buffer),
+      'video/mp4',
+      'work.mp4',
+      'work-video',
+    );
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([expect.objectContaining({ type: 'work-video' })]),
+      }),
+    );
+  });
+
+  it('returns the AuthError response when ensureVerificationRecord throws an AuthError (outer catch)', async () => {
+    hoisted.mockUploadDocument.mockResolvedValue('https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg');
+    hoisted.mockUpdateVerifyDocument.mockResolvedValue({ id: 'kyc-1', mechanicId: 'mechanic-123' });
+
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockEnsureVerificationRecord.mockRejectedValueOnce(
+      new AuthError('MECHANIC_NOT_FOUND', 404, 'Mechanic not found'),
+    );
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      files: {
+        selfie: [makeFile('selfie.jpg', 'image/jpeg', Buffer.from('image-bytes'))],
+      },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Mechanic not found',
+        code: 'MECHANIC_NOT_FOUND',
+      }),
+    );
+    expect(hoisted.mockUpdateProfileVerify).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 and logs when ensureVerificationRecord throws a generic error (outer catch)', async () => {
+    hoisted.mockUploadDocument.mockResolvedValue('https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg');
+    hoisted.mockUpdateVerifyDocument.mockResolvedValue({ id: 'kyc-1', mechanicId: 'mechanic-123' });
+    hoisted.mockEnsureVerificationRecord.mockRejectedValueOnce(new Error('db unavailable'));
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      files: {
+        selfie: [makeFile('selfie.jpg', 'image/jpeg', Buffer.from('image-bytes'))],
+      },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'db unavailable', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+    expect(consoleSpy).toHaveBeenCalledWith(expect.any(Error));
+
+    consoleSpy.mockRestore();
+  });
+
+  it('returns 500 with a generic message when updateProfileVerify throws a non-Error value (outer catch)', async () => {
+    hoisted.mockUploadDocument.mockResolvedValue('https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg');
+    hoisted.mockUpdateVerifyDocument.mockResolvedValue({ id: 'kyc-1', mechanicId: 'mechanic-123' });
+    hoisted.mockEnsureVerificationRecord.mockResolvedValueOnce(true);
+    hoisted.mockUpdateProfileVerify.mockRejectedValueOnce('boom');
+
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      files: {
+        selfie: [makeFile('selfie.jpg', 'image/jpeg', Buffer.from('image-bytes'))],
+      },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'error', message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+
+  it('resolveDocumentType returns null for a type that is not one of the allowed literals', () => {
+    // resolveDocumentType is private; it is only ever invoked internally with
+    // literals drawn from the allowed-fields list, so this exercises its
+    // fallback branch directly rather than via the public entry point.
+    const controller = new MechanicVerifyDocumentController();
+    const resolve = (controller as any).resolveDocumentType.bind(controller);
+
+    expect(resolve('selfie')).toBe('selfie');
+    expect(resolve('not-a-real-type')).toBeNull();
+  });
+
+  it('skips pushing an upload when resolveDocumentType yields no type for an allowed field', async () => {
+    // Forces the `if (type)` false branch inside the allowed-fields loop,
+    // which cannot occur through the public API since every field passed to
+    // resolveDocumentType there is already one of the three valid literals.
+    hoisted.mockUploadDocument.mockResolvedValue('https://s3.amazonaws.com/bucket/kyc/work-video/mechanic-123.mp4');
+
+    const controller = new MechanicVerifyDocumentController();
+    vi.spyOn(controller as any, 'resolveDocumentType').mockReturnValueOnce(null);
+
+    const req = {
+      auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      files: {
+        selfie: [makeFile('selfie.jpg', 'image/jpeg', Buffer.from('image-bytes'))],
+      },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVerifyDocument(req, res);
+
+    expect(hoisted.mockUploadDocument).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(400);
+  });
 });

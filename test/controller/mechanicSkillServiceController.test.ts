@@ -57,6 +57,7 @@ vi.mock('../../src/utils', () => ({
 }));
 
 import { MechanicSkillServiceController } from '../../src/controller/mechanicSkillServiceController';
+import { AuthError } from '../../src/utils';
 
 function makeRes() {
   const json = vi.fn();
@@ -177,6 +178,126 @@ describe('MechanicSkillServiceController', () => {
         serviceRadiusKm: 50,
       });
       expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('ignores a non-numeric service_radius_km', async () => {
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { service_radius_km: '50' },
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(hoisted.mockUpdateSkillService).toHaveBeenCalledWith('mechanic-123', {});
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('defaults to an empty body when req.body is undefined', async () => {
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: undefined,
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(hoisted.mockUpdateSkillService).toHaveBeenCalledWith('mechanic-123', {});
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('accepts a service_radius_km of exactly 0', async () => {
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { service_radius_km: 0 },
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(hoisted.mockUpdateSkillService).toHaveBeenCalledWith('mechanic-123', {
+        serviceRadiusKm: 0,
+      });
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('returns the AuthError status/code/message when the service throws an AuthError', async () => {
+      hoisted.mockUpdateSkillService.mockRejectedValueOnce(
+        new AuthError('SESSION_EXPIRED', 419, 'Session expired'),
+      );
+
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { skill_tag: ['engine_repair'] },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(status).toHaveBeenCalledWith(419);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'Session expired', code: 'SESSION_EXPIRED' }),
+      );
+      expect(hoisted.mockEnsureVerificationRecord).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 with the thrown error message when the service throws a generic Error', async () => {
+      hoisted.mockUpdateSkillService.mockRejectedValueOnce(new Error('DB unavailable'));
+
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { skill_tag: ['engine_repair'] },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' }),
+      );
+    });
+
+    it('returns a generic 500 message when the service throws a non-Error', async () => {
+      hoisted.mockUpdateSkillService.mockRejectedValueOnce('boom');
+
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { skill_tag: ['engine_repair'] },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Internal server error' }),
+      );
+    });
+
+    it('returns 500 when ensureVerificationRecord rejects', async () => {
+      hoisted.mockEnsureVerificationRecord.mockRejectedValueOnce(new Error('verify failed'));
+
+      const controller = new MechanicSkillServiceController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { skill_tag: ['engine_repair'] },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateSkillService(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'verify failed' }),
+      );
+      expect(hoisted.mockUpdateProfileVerify).not.toHaveBeenCalled();
     });
   });
 });
