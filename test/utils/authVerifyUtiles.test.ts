@@ -60,11 +60,11 @@ describe('verifyLogoutToken', () => {
   });
 
   it('rejects a token signed with the wrong key', async () => {
-    const token = jwt.sign(
-      { sub: 'hashed-sub', events: { [BCL_EVENT]: {} } },
-      'attacker-secret',
-      { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE },
-    );
+    const token = jwt.sign({ sub: 'hashed-sub', events: { [BCL_EVENT]: {} } }, 'attacker-secret', {
+      algorithm: 'HS256',
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    });
 
     await expect(verifyLogoutToken(token)).rejects.toThrow();
   });
