@@ -15,9 +15,13 @@ export default defineConfig({
       TELEGRAM_GATEWAY_TOKEN: 'test-gateway-token',
       TELEGRAM_GATEWAY_TTL: '300',
     },
+    reporters: ['default', 'json'],
+    outputFile: {
+      json: './test-results/unit-results.json',
+    },
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'lcov', 'html'],
+      reporter: ['text', 'lcov', 'html', 'json-summary'],
       reportsDirectory: 'coverage',
       include: ['src/**/*.ts'],
       exclude: [

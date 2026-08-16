@@ -35,6 +35,12 @@ jobs:
           name: coverage-report
           path: coverage/
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: test-results/unit-results.json
+          retention-days: 14
 
   integration-test:
     name: Integration Tests
@@ -72,6 +78,12 @@ jobs:
           node-version: '24'
       - run: npm install
       - run: npm run test:integration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-test-results
+          path: test-results/integration-results.json
+          retention-days: 14
 
   profile:
     name: Profile
@@ -84,3 +96,33 @@ jobs:
           node-version: '24'
       - run: npm install
       - run: npm run build
+
+  notify:
+    name: Notify Test Report
+    runs-on: ubuntu-24.04
+    needs: [unit-test, integration-test]
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unit-test-results
+          path: test-results/
+        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: integration-test-results
+          path: test-results/
+        continue-on-error: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+        continue-on-error: true
+      - name: Send test report to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          UNIT_STATUS: ${{ needs.unit-test.result }}
+          INTEGRATION_STATUS: ${{ needs.integration-test.result }}
+        run: bash scripts/notify-test-report.sh

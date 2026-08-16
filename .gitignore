@@ -39,6 +39,7 @@ yarn-error.log*
 
 # Testing
 coverage/
+test-results/
 .nyc_output/
 *.env.test
 # OS
