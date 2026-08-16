@@ -328,7 +328,9 @@ describe('MechanicSessionServiceUtiles', () => {
       const tokens = await service.issueTokens(baseMechanic, 'device-1', 'oauth-refresh', 'ident');
 
       expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-      const diff = new Date(tokens.accessTokenExpiresAt).getTime() - before;
+      // Wire format is UTC+7 with no offset suffix; parse it as such rather than
+      // relying on the test runner's local timezone matching UTC+7.
+      const diff = new Date(`${tokens.accessTokenExpiresAt.replace(' ', 'T')}+07:00`).getTime() - before;
       expect(diff).toBeGreaterThan(29 * 60 * 1000);
       expect(diff).toBeLessThanOrEqual(30 * 60 * 1000 + 1000);
     });
