@@ -502,6 +502,36 @@ describe('MechanicProfileController', () => {
       expect(mockUploadProfileImage).not.toHaveBeenCalled();
     });
 
+    it('routes an error raised outside the upload block to handleError', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+      } as unknown as Request;
+      // Reading req.file happens before the inner try/catch, so only the
+      // outer catch can turn this into a response instead of an unhandled
+      // rejection in the route handler.
+      Object.defineProperty(req, 'file', {
+        get() {
+          throw new Error('unexpected end of multipart form');
+        },
+      });
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfileImage(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'unexpected end of multipart form',
+        }),
+      );
+      expect(mockUploadProfileImage).not.toHaveBeenCalled();
+
+      consoleError.mockRestore();
+    });
+
     it('returns 400 when image file is missing', async () => {
       const controller = new MechanicProfileController();
       const req = {

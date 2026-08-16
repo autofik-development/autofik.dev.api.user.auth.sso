@@ -70,6 +70,28 @@ describe('mechanicSessionService free functions', () => {
         bindAccessTokenToSession('tok', 'session-1', 60),
       ).resolves.toBeUndefined();
     });
+
+    it('gives up after 300ms when Redis accepts the command but never answers', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      // A hung connection never rejects on its own — without the withTimeout()
+      // race the login request would block on it indefinitely.
+      hoisted.mockRedis.set.mockImplementation(() => new Promise(() => {}));
+
+      const pending = bindAccessTokenToSession('tok', 'session-1', 60);
+      await vi.advanceTimersByTimeAsync(300);
+
+      await expect(pending).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        'Failed to bind access token to session',
+        expect.objectContaining({
+          error: expect.objectContaining({ message: 'redis timeout' }),
+        }),
+      );
+
+      warn.mockRestore();
+      vi.useRealTimers();
+    });
   });
 
   describe('markAccessTokenRevoked', () => {

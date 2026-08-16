@@ -541,6 +541,24 @@ describe('AuthentikClient', () => {
 
       expect(result).toEqual({ success: true, uuid: 'later' });
     });
+
+    it('keeps the dated session when the candidate being compared has no last_used', async () => {
+      hoisted.mockGet.mockResolvedValueOnce({
+        data: {
+          results: [
+            { uuid: 'dated', user: 42, last_used: '2024-01-01T00:00:00Z' },
+            // A session Authentik has created but never served a request for
+            // reports no last_used; it must not win the newest-session race.
+            { uuid: 'no-date', user: 42 },
+          ],
+        },
+      });
+
+      const client = new AuthentikClient(baseConfig);
+      const result = await client.findNewestSessionUuid('user', '42');
+
+      expect(result).toEqual({ success: true, uuid: 'dated' });
+    });
   });
 
   describe('deleteSessionByUuid', () => {
@@ -1102,6 +1120,21 @@ describe('AuthentikClient', () => {
       const result = await client.getUserInfo('token');
       expect(result).toEqual({ success: false, error: '' });
     });
+
+    it('falls back to the axios message when the response body is a non-object', async () => {
+      // A proxy or WAF in front of Authentik answers with an HTML body rather
+      // than the usual JSON envelope, so there is nothing to flatten.
+      hoisted.mockGet.mockRejectedValueOnce({
+        response: { data: '<html><body>502 Bad Gateway</body></html>' },
+        message: 'Request failed with status code 502',
+      });
+      const client = new AuthentikClient(baseConfig);
+      const result = await client.getUserInfo('token');
+      expect(result).toEqual({
+        success: false,
+        error: 'Request failed with status code 502',
+      });
+    });
   });
 
   describe('clientTokenScope edge cases (exercised via getTokensByPassword)', () => {
@@ -1180,6 +1213,33 @@ describe('AuthentikClient', () => {
 
       expect(result.code).toBe('abc123');
       expect(result.codeVerifier).toEqual(expect.any(String));
+    });
+
+    it('ignores Set-Cookie entries that carry no usable name=value pair', async () => {
+      mockRecoveryLink(recoveryLink);
+      hoisted.mockAxiosCallable
+        .mockResolvedValueOnce({
+          status: 302,
+          headers: {
+            // A bare attribute and an empty cookie name are both unusable —
+            // neither may reach the jar that later requests replay.
+            'set-cookie': ['sessionid=abc; Path=/', 'HttpOnly', '=orphan-value'],
+            location: '/if/flow/second-flow/',
+          },
+          data: undefined,
+        })
+        .mockResolvedValueOnce({
+          status: 302,
+          headers: { location: `${baseConfig.redirectUri}?code=cookie-code` },
+          data: undefined,
+        });
+
+      const client = new AuthentikClient(baseConfig);
+      const result = await client.getAuthCodeViaRecovery('pk1', 'state-1');
+
+      expect(result.code).toBe('cookie-code');
+      const followUp = hoisted.mockAxiosCallable.mock.calls[1][0];
+      expect(followUp.headers.Cookie).toBe('sessionid=abc');
     });
 
     it('throws when the HTTP redirect targets redirectUri but has no code param', async () => {
