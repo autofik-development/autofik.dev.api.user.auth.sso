@@ -40,14 +40,36 @@ jobs:
     name: Integration Tests
     runs-on: ubuntu-24.04
     needs: format
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sso_test
+          POSTGRES_PASSWORD: sso_test
+          POSTGRES_DB: sso_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U sso_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - run: npm install
-      - run: echo "Test Intergrate"
-      # - run: npm run test:integration
+      - run: npm run test:integration
 
   profile:
     name: Profile

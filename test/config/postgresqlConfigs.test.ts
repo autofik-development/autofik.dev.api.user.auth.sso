@@ -7,9 +7,10 @@ const hoisted = vi.hoisted(() => {
   return { mockDataSourceCtor };
 });
 
-vi.mock('typeorm', () => ({
-  DataSource: hoisted.mockDataSourceCtor,
-}));
+vi.mock('typeorm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('typeorm')>();
+  return { ...actual, DataSource: hoisted.mockDataSourceCtor };
+});
 
 vi.mock('dotenv', () => ({
   default: { config: vi.fn() },
