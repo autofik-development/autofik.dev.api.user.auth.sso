@@ -20,18 +20,6 @@ dotenv.config({
   path: process.env.NODE_ENV === 'production' ? '/vault/secrets/config.env' : '.env',
 });
 
-process.on('uncaughtException', (err) => {
-  console.error('[FATAL] Uncaught Exception:', err);
-  process.exit(1);
-});
-
-process.on('unhandledRejection', (reason) => {
-  console.error('[FATAL] Unhandled Rejection:', reason);
-  process.exit(1);
-});
-
-const PORT = process.env.PORT || 4000;
-
 async function checkRedisHealth(): Promise<{ status: string; latencyMs?: number; error?: string }> {
   try {
     const redis = getRedisClient();
@@ -58,6 +46,67 @@ function requireEnvVar(name: string): string {
   return value;
 }
 
+// Builds the Express app in isolation from the network listener and the
+// startup env-var/DB checks below, so integration tests can exercise the
+// real routers/middleware/controllers against a real AppDataSource without
+// booting a listening server or requiring Authentik/S3/Plasgate credentials.
+export function createApp(): Express {
+  const app: Express = express();
+
+  const allowedOrigins = (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
+  app.use(cookieParser());
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  // Swagger only in development
+  if (process.env.NODE_ENV === 'development') {
+    setupSwagger(app);
+  }
+
+  app.use('/api/user', userRouter, verifyTokenRouter);
+  app.use('/api/mechanic', mechanicRouter, mechanicVerifyTokenRouter);
+  app.use('/webhook', webhookRouter);
+  // Health check endpoint
+  app.get('/health', async (req, res) => {
+    const database = AppDataSource.isInitialized ? 'connected' : 'disconnected';
+    const redisHealth = await checkRedisHealth();
+
+    const isHealthy = database === 'connected' && redisHealth.status === 'connected';
+
+    const healthData: Record<string, unknown> = {
+      status: isHealthy ? 'ok' : 'degraded',
+      database,
+      redis: redisHealth.status,
+    };
+
+    if (redisHealth.latencyMs !== undefined) {
+      healthData.redisLatencyMs = redisHealth.latencyMs;
+    }
+
+    if (redisHealth.error) {
+      healthData.redisError = redisHealth.error;
+    }
+
+    healthData.timestamp = new Date().toISOString();
+
+    if (isHealthy) {
+      ApiResponse.success(res, healthData, 'ok', 'HEALTH_CHECK_SUCCESS');
+    } else {
+      ApiResponse.error(res, 'Service degraded', 'HEALTH_DEGRADED', 503, {
+        database,
+        redis: redisHealth.status,
+        redisError: redisHealth.error,
+      });
+    }
+  });
+
+  return app;
+}
+
 async function startServer() {
   try {
     // Initialize database connection
@@ -69,7 +118,6 @@ async function startServer() {
       await AppDataSource.synchronize();
       console.log('Database schema synchronized');
     }
-    const app: Express = express();
 
     // Validate env vars at startup
     requireEnvVar('REDIS_URL');
@@ -91,57 +139,8 @@ async function startServer() {
     requireEnvVar('S3_SECRET_ACCESS_KEY');
     requireEnvVar('S3_BUCKET_NAME');
 
-    // Middleware
-    const allowedOrigins = (process.env.CORS_ORIGIN || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    app.use(cors({ origin: allowedOrigins.length ? allowedOrigins : false }));
-    app.use(cookieParser());
-    app.use(express.json());
-    app.use(express.urlencoded({ extended: true }));
-
-    // Swagger only in development
-    if (process.env.NODE_ENV === 'development') {
-      setupSwagger(app);
-    }
-
-    app.use('/api/user', userRouter, verifyTokenRouter);
-    app.use('/api/mechanic', mechanicRouter, mechanicVerifyTokenRouter);
-    app.use('/webhook', webhookRouter);
-    // Health check endpoint
-    app.get('/health', async (req, res) => {
-      const database = AppDataSource.isInitialized ? 'connected' : 'disconnected';
-      const redisHealth = await checkRedisHealth();
-
-      const isHealthy = database === 'connected' && redisHealth.status === 'connected';
-
-      const healthData: Record<string, unknown> = {
-        status: isHealthy ? 'ok' : 'degraded',
-        database,
-        redis: redisHealth.status,
-      };
-
-      if (redisHealth.latencyMs !== undefined) {
-        healthData.redisLatencyMs = redisHealth.latencyMs;
-      }
-
-      if (redisHealth.error) {
-        healthData.redisError = redisHealth.error;
-      }
-
-      healthData.timestamp = new Date().toISOString();
-
-      if (isHealthy) {
-        ApiResponse.success(res, healthData, 'ok', 'HEALTH_CHECK_SUCCESS');
-      } else {
-        ApiResponse.error(res, 'Service degraded', 'HEALTH_DEGRADED', 503, {
-          database,
-          redis: redisHealth.status,
-          redisError: redisHealth.error,
-        });
-      }
-    });
+    const app = createApp();
+    const PORT = process.env.PORT || 4000;
 
     // Start the server
     app.listen(PORT, () => {
@@ -154,4 +153,19 @@ async function startServer() {
   }
 }
 
-startServer();
+// Only boot the real server (DB init, env validation, port listener) when
+// this file is run directly (`ts-node src/app.ts`) — not when a test imports
+// `createApp` to exercise the app in-process.
+if (require.main === module) {
+  process.on('uncaughtException', (err) => {
+    console.error('[FATAL] Uncaught Exception:', err);
+    process.exit(1);
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    console.error('[FATAL] Unhandled Rejection:', reason);
+    process.exit(1);
+  });
+
+  startServer();
+}

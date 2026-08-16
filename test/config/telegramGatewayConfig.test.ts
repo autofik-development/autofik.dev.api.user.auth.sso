@@ -59,6 +59,15 @@ describe('TelegramGatewayClient', () => {
     expect(result).toEqual({ success: false, error: 'PHONE_NUMBER_INVALID' });
   });
 
+  it('returns a failure result when ok=true but no result payload is present', async () => {
+    hoisted.mockPost.mockResolvedValue({ data: { ok: true, result: undefined } });
+
+    const client = new TelegramGatewayClient({ apiToken: 'token' });
+    const result = await client.checkSendAbility('+15551234567');
+
+    expect(result).toEqual({ success: false, error: 'Unknown Telegram Gateway error' });
+  });
+
   it('returns a failure result when the request throws', async () => {
     hoisted.mockPost.mockRejectedValue({ response: { data: { error: 'UNAUTHORIZED' } } });
 
@@ -75,6 +84,15 @@ describe('TelegramGatewayClient', () => {
     const result = await client.revokeVerificationMessage('req_1');
 
     expect(result).toEqual({ success: false, error: 'network down' });
+  });
+
+  it('falls back to the default message when the rejection has neither a response nor a message', async () => {
+    hoisted.mockPost.mockRejectedValue({});
+
+    const client = new TelegramGatewayClient({ apiToken: 'token' });
+    const result = await client.revokeVerificationMessage('req_1');
+
+    expect(result).toEqual({ success: false, error: 'Unknown Telegram Gateway error' });
   });
 
   describe('test mode', () => {

@@ -119,6 +119,48 @@ describe('MechanicLoginController', () => {
         expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }),
       );
     });
+
+    it('passes appHash through when provided', async () => {
+      hoisted.mockRequestOtp.mockResolvedValue({ requestId: 'req-1' });
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.requestTelegramOtp(req, res);
+
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.requestTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockRequestOtp).not.toHaveBeenCalled();
+    });
+
+    it('returns the AuthError response when requestOtp throws an AuthError', async () => {
+      const { AuthError } = await import('../../src/utils');
+      hoisted.mockRequestOtp.mockRejectedValueOnce(
+        new AuthError('RATE_LIMITED', 429, 'Too many requests'),
+      );
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.requestTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(429);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'Too many requests', code: 'RATE_LIMITED' }),
+      );
+    });
   });
 
   describe('requestSmsOtp', () => {
@@ -147,6 +189,49 @@ describe('MechanicLoginController', () => {
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }),
       );
+    });
+
+    it('passes appHash through when provided', async () => {
+      hoisted.mockRequestSmsOtp.mockResolvedValue({ requestId: 'req-1' });
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.requestSmsOtp(req, res);
+
+      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.requestSmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockRequestSmsOtp).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 and logs when requestSmsOtp throws a generic error', async () => {
+      hoisted.mockRequestSmsOtp.mockRejectedValueOnce(new Error('upstream down'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.requestSmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'upstream down', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+      expect(consoleSpy).toHaveBeenCalledWith(expect.any(Error));
+
+      consoleSpy.mockRestore();
     });
   });
 
@@ -198,6 +283,103 @@ describe('MechanicLoginController', () => {
         expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS' }),
       );
     });
+
+    it('treats a missing request body as an empty object (400)', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+    });
+
+    it('verifies using requestId alone (no phone) and forwards deviceId', async () => {
+      hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { requestId: 'req-9', code: '123456', deviceId: 'device-1' },
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          phone: undefined,
+          requestId: 'req-9',
+          code: '123456',
+          clientDeviceId: 'device-1',
+        }),
+      );
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('returns the AuthError response when verifyOtp throws an AuthError', async () => {
+      const { AuthError } = await import('../../src/utils');
+      hoisted.mockVerifyOtp.mockRejectedValueOnce(
+        new AuthError('OTP_INVALID', 400, 'Invalid or expired code'),
+      );
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: 'wrong' },
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'Invalid or expired code', code: 'OTP_INVALID' }),
+      );
+    });
+
+    it('falls back to x-forwarded-for when req.ip is absent', async () => {
+      hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: '123456' },
+        ip: undefined,
+        get: vi.fn(() => 'some-agent'),
+        headers: { 'x-forwarded-for': '10.0.0.5' },
+      } as unknown as Request;
+      const { res } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({ ipAddress: '10.0.0.5', userAgent: 'some-agent' }),
+      );
+    });
+
+    it('falls back to undefined ipAddress when neither req.ip nor x-forwarded-for is present', async () => {
+      hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: '123456' },
+        ip: undefined,
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith(
+        expect.objectContaining({ ipAddress: undefined, userAgent: undefined }),
+      );
+    });
   });
 
   describe('verifySmsOtp', () => {
@@ -237,6 +419,29 @@ describe('MechanicLoginController', () => {
         expect.objectContaining({ code: 'SMS_OTP_VERIFY_SUCCESS' }),
       );
     });
+
+    it('returns 500 and logs when verifySmsOtp throws a generic error', async () => {
+      hoisted.mockVerifySmsOtp.mockRejectedValueOnce(new Error('service unavailable'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: '123456' },
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.verifySmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'service unavailable', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+
+      consoleSpy.mockRestore();
+    });
   });
 
   describe('resendTelegramOtp', () => {
@@ -265,6 +470,35 @@ describe('MechanicLoginController', () => {
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }),
       );
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.resendTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockResendOtpViaTelegram).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 and logs when resendOtpViaTelegram throws a generic error', async () => {
+      hoisted.mockResendOtpViaTelegram.mockRejectedValueOnce(new Error('telegram down'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.resendTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+
+      consoleSpy.mockRestore();
     });
   });
 
@@ -295,6 +529,48 @@ describe('MechanicLoginController', () => {
         expect.objectContaining({ code: 'RESEND_SMS_OTP_SUCCESS' }),
       );
     });
+
+    it('passes appHash through when provided', async () => {
+      hoisted.mockResendOtpViaSms.mockResolvedValue({ requestId: 'req-1' });
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789', appHash: 'hash-abc' } } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.resendSmsOtp(req, res);
+
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.resendSmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockResendOtpViaSms).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 with a generic message when a non-Error value is thrown', async () => {
+      hoisted.mockResendOtpViaSms.mockRejectedValueOnce('boom');
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = { body: { phone: '+855123456789' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.resendSmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+
+      consoleSpy.mockRestore();
+    });
   });
 
   describe('verifyGarageCode', () => {
@@ -322,6 +598,35 @@ describe('MechanicLoginController', () => {
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'GARAGE_VERIFY_SUCCESS' }),
+      );
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {} as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.verifyGarageCode(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(hoisted.mockVerifyGarageCode).not.toHaveBeenCalled();
+    });
+
+    it('returns the AuthError response when verifyGarageCode throws an AuthError', async () => {
+      const { AuthError } = await import('../../src/utils');
+      hoisted.mockVerifyGarageCode.mockRejectedValueOnce(
+        new AuthError('INVALID_GARAGE_CODE', 400, 'Invalid garage code'),
+      );
+
+      const controller = new MechanicLoginController();
+      const req = { body: { garageCode: 'BAD-CODE' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.verifyGarageCode(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'Invalid garage code', code: 'INVALID_GARAGE_CODE' }),
       );
     });
   });
@@ -353,6 +658,36 @@ describe('MechanicLoginController', () => {
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'OAUTH_START' }),
       );
+    });
+
+    it('uses the deviceId from the query string when provided', async () => {
+      hoisted.mockBuildOAuthUrl.mockResolvedValue('https://auth.example.com');
+
+      const controller = new MechanicLoginController();
+      const req = { query: { deviceId: 'device-xyz' } } as unknown as Request;
+      const { res } = makeRes();
+
+      await controller.authStart(req, res);
+
+      expect(hoisted.mockBuildOAuthUrl).toHaveBeenCalledWith('device-xyz', expect.any(String));
+    });
+
+    it('returns 500 and logs when buildOAuthUrl throws a generic error', async () => {
+      hoisted.mockBuildOAuthUrl.mockRejectedValueOnce(new Error('oauth provider down'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = { query: {} } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.authStart(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'oauth provider down', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+
+      consoleSpy.mockRestore();
     });
   });
 
@@ -416,6 +751,46 @@ describe('MechanicLoginController', () => {
         expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS' }),
       );
     });
+
+    it('falls back to the raw error code when error_description is absent', async () => {
+      const controller = new MechanicLoginController();
+      const req = {
+        query: { error: 'access_denied' },
+        cookies: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.authCallback(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'access_denied', code: 'OAUTH_DENIED' }),
+      );
+    });
+
+    it('returns the AuthError response when handleOAuthCallback throws an AuthError', async () => {
+      const { AuthError } = await import('../../src/utils');
+      hoisted.mockHandleOAuthCallback.mockRejectedValueOnce(
+        new AuthError('OAUTH_STATE_MISMATCH', 400, 'State mismatch'),
+      );
+
+      const controller = new MechanicLoginController();
+      const req = {
+        query: { code: 'auth-code', state: 'state-123' },
+        cookies: {},
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.authCallback(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'State mismatch', code: 'OAUTH_STATE_MISMATCH' }),
+      );
+    });
   });
 
   describe('refreshSession', () => {
@@ -459,6 +834,40 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('session-1', undefined);
     });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {
+        auth: { sessionId: 'session-1', sub: 'mech-1' },
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.refreshSession(req, res);
+
+      expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('session-1', undefined);
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('returns 500 and logs when refreshSession throws a generic error', async () => {
+      hoisted.mockRefreshSession.mockRejectedValueOnce(new Error('session store down'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = {
+        auth: { sessionId: 'session-1', sub: 'mech-1' },
+        body: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.refreshSession(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'error', message: 'session store down', code: 'INTERNAL_SERVER_ERROR' }),
+      );
+
+      consoleSpy.mockRestore();
+    });
   });
 
   describe('logout', () => {
@@ -486,6 +895,42 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', 'some.jwt.token', 'body-jwt');
       expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('treats a missing request body as an empty object', async () => {
+      const controller = new MechanicLoginController();
+      const req = {
+        auth: { sessionId: 'session-1', sub: 'mech-1' },
+        headers: {},
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.logout(req, res);
+
+      expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined);
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('returns the AuthError response when logout throws an AuthError', async () => {
+      const { AuthError } = await import('../../src/utils');
+      hoisted.mockLogout.mockRejectedValueOnce(
+        new AuthError('SESSION_NOT_FOUND', 404, 'Session not found'),
+      );
+
+      const controller = new MechanicLoginController();
+      const req = {
+        auth: { sessionId: 'session-1', sub: 'mech-1' },
+        headers: {},
+        body: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.logout(req, res);
+
+      expect(status).toHaveBeenCalledWith(404);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', message: 'Session not found', code: 'SESSION_NOT_FOUND' }),
+      );
     });
   });
 
@@ -577,6 +1022,73 @@ describe('MechanicLoginController', () => {
       });
       expect(status).toHaveBeenCalledWith(200);
       expect(end).toHaveBeenCalled();
+    });
+
+    it('builds the issuer URL from AUTHENTIK_URL when it is set', async () => {
+      hoisted.mockVerifyLogoutToken.mockResolvedValue({ sub: 'hashed-sub-abc' });
+      const originalUrl = process.env.AUTHENTIK_URL;
+      process.env.AUTHENTIK_URL = 'https://auth.example.com/';
+
+      const controller = new MechanicLoginController();
+      const req = { body: { logout_token: 'valid.jwt' }, headers: {} } as unknown as Request;
+      const { res, status } = makeRes();
+
+      try {
+        await controller.backchannelLogout(req, res);
+
+        expect(hoisted.mockVerifyLogoutToken).toHaveBeenCalledWith(
+          'valid.jwt',
+          process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+          expect.stringMatching(/^https:\/\/auth\.example\.com\/application\/o\//),
+        );
+        expect(status).toHaveBeenCalledWith(200);
+      } finally {
+        if (originalUrl === undefined) delete process.env.AUTHENTIK_URL;
+        else process.env.AUTHENTIK_URL = originalUrl;
+      }
+    });
+
+    it('falls back to an empty issuer prefix when AUTHENTIK_URL is unset', async () => {
+      hoisted.mockVerifyLogoutToken.mockResolvedValue({ sub: 'hashed-sub-abc' });
+      const originalUrl = process.env.AUTHENTIK_URL;
+      delete process.env.AUTHENTIK_URL;
+
+      const controller = new MechanicLoginController();
+      const req = { body: { logout_token: 'valid.jwt' }, headers: {} } as unknown as Request;
+      const { res, status } = makeRes();
+
+      try {
+        await controller.backchannelLogout(req, res);
+
+        expect(hoisted.mockVerifyLogoutToken).toHaveBeenCalledWith(
+          'valid.jwt',
+          process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+          expect.stringMatching(/^\/application\/o\//),
+        );
+        expect(status).toHaveBeenCalledWith(200);
+      } finally {
+        if (originalUrl === undefined) delete process.env.AUTHENTIK_URL;
+        else process.env.AUTHENTIK_URL = originalUrl;
+      }
+    });
+
+    it('rejects with a non-Error verification failure and still returns 400', async () => {
+      hoisted.mockVerifyLogoutToken.mockRejectedValue('malformed token');
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const controller = new MechanicLoginController();
+      const req = { body: { logout_token: 'tampered.jwt' }, headers: {} } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.backchannelLogout(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('rejected logout_token:'),
+        'malformed token',
+      );
+
+      warnSpy.mockRestore();
     });
   });
 });
