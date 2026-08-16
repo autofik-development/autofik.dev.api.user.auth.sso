@@ -210,6 +210,30 @@ describe('SessionServiceUtiles', () => {
 
       expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     });
+
+    it('still issues the session when capturing the sid/sub claims throws', async () => {
+      const decodeSpy = vi.spyOn(jwt, 'decode').mockImplementation(() => {
+        throw new Error('malformed token segment');
+      });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const service = new SessionServiceUtiles();
+      const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'authentik-jwt-abc');
+
+      expect(warn).toHaveBeenCalledWith(
+        '[issueTokens] Failed to decode Authentik token for sid/sub capture (best-effort)',
+        expect.objectContaining({ err: expect.any(Error) }),
+      );
+      // Claim capture is best-effort: login still succeeds, it just loses the
+      // sid mapping that back-channel logout would have used.
+      expect(hoisted.mockRepo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ authentikSid: null }),
+      );
+      expect(tokens.accessToken).toBe('authentik-jwt-abc');
+
+      decodeSpy.mockRestore();
+      warn.mockRestore();
+    });
   });
 
   describe('findById', () => {
@@ -440,13 +464,28 @@ describe('SessionServiceUtiles', () => {
       expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
     });
 
-    it('leaves the stored sid untouched when decoding the token throws', async () => {
+    it('leaves the stored sid untouched for a non-string token value', async () => {
       const service = new SessionServiceUtiles();
-      // jwt.decode() throws (rather than returning null) when handed a
-      // non-string value, since it calls String.prototype.split internally.
+      // jwt.decode() returns null (rather than throwing) for a non-string
+      // value, so this exercises the `?.sid` guard, not the catch below.
       await service.syncAuthentikSid('session-1', 12345 as unknown as string);
 
       expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves the stored sid untouched when decoding the token throws', async () => {
+      const decodeSpy = vi.spyOn(jwt, 'decode').mockImplementation(() => {
+        throw new Error('malformed token segment');
+      });
+
+      const service = new SessionServiceUtiles();
+      await service.syncAuthentikSid('session-1', 'header.payload.signature');
+
+      // Best-effort contract: a decode failure must swallow the error and
+      // leave the previously stored sid in place rather than clearing it.
+      expect(hoisted.mockRepo.update).not.toHaveBeenCalled();
+
+      decodeSpy.mockRestore();
     });
   });
 
