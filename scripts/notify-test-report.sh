@@ -5,6 +5,7 @@
 #
 # Expected env vars:
 #   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID  - Telegram destination (required)
+#   TELEGRAM_MESSAGE_THREAD_ID            - forum topic/thread id (optional)
 #   UNIT_STATUS, INTEGRATION_STATUS       - job result strings, e.g. "success"/"failure"/"skipped"
 #   GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_ACTOR, GITHUB_RUN_ID, GITHUB_SERVER_URL
 #
@@ -79,5 +80,6 @@ TEXT=$'\n'"${OVERALL_EMOJI} <b>${OVERALL_TEXT}</b>"$'\n\n'"Repository: ${GITHUB_
 curl -s -X POST \
   "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
   -d chat_id="${TELEGRAM_CHAT_ID}" \
+  ${TELEGRAM_MESSAGE_THREAD_ID:+-d message_thread_id="$TELEGRAM_MESSAGE_THREAD_ID"} \
   -d parse_mode=HTML \
   --data-urlencode text="${TEXT}"
