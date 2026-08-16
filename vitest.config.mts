@@ -1,9 +1,13 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
+    // test/integration/** has its own config (vitest.integration.config.mts)
+    // — real DB/Redis + mocked third-party boundaries, run via
+    // `npm run test:integration`, not this unit config.
+    exclude: [...configDefaults.exclude, 'test/integration/**'],
     env: {
       JWT_SECRET: 'test-jwt-secret',
       ACCESS_TOKEN_EXP: '15m',
