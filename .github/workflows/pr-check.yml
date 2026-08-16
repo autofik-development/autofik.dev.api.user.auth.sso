@@ -42,7 +42,9 @@ jobs:
     needs: format
     services:
       postgres:
-        image: postgres:16-alpine
+        # postgis image (not plain postgres) — mechanicLocation uses a
+        # `geography` column, which requires the PostGIS extension.
+        image: postgis/postgis:16-3.4-alpine
         env:
           POSTGRES_USER: sso_test
           POSTGRES_PASSWORD: sso_test
