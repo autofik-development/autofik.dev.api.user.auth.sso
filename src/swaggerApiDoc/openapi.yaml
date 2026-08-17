@@ -2635,6 +2635,69 @@ paths:
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
 
+  /api/mechanic/location:
+    put:
+      tags: [Mechanic Profile]
+      summary: Update mechanic current location
+      description: >
+        Updates the authenticated mechanic's current latitude/longitude,
+        typically sent by the mobile app whenever device location is
+        enabled or changes. Overwrites the mechanic's previously stored
+        location. Tokens are not affected — the client keeps using its
+        current `accessToken` and `refreshToken`.
+      operationId: updateMechanicLocation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude]
+              properties:
+                latitude:
+                  type: number
+                  format: double
+                  description: Latitude in decimal degrees.
+                  minimum: -90
+                  maximum: 90
+                  example: 10.762622
+                longitude:
+                  type: number
+                  format: double
+                  description: Longitude in decimal degrees.
+                  minimum: -180
+                  maximum: 180
+                  example: 106.660172
+                address:
+                  type: string
+                  description: Optional human-readable address for the location.
+                  example: "123 Nguyen Van Cu, District 5, Ho Chi Minh City"
+                  nullable: true
+              example:
+                latitude: 10.762622
+                longitude: 106.660172
+                address: "123 Nguyen Van Cu, District 5, Ho Chi Minh City"
+      responses:
+        '200':
+          description: Location updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Location updated successfully"
+                code: LOCATION_UPDATE_SUCCESS
+                data: {}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: Missing or out-of-range latitude/longitude
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+
   /api/mechanic/verify-document:
     put:
       tags: [Mechanic KYC]

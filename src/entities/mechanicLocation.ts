@@ -9,6 +9,11 @@ import {
 } from 'typeorm';
 import { Mechanic } from './mechanic';
 
+export interface GeoPoint {
+  type: 'Point';
+  coordinates: [longitude: number, latitude: number];
+}
+
 @Entity('mechanic_locations')
 export class MechanicLocation {
   @PrimaryGeneratedColumn('uuid')
@@ -27,7 +32,7 @@ export class MechanicLocation {
     spatialFeatureType: 'POINT',
     nullable: true,
   })
-  location?: string;
+  location?: GeoPoint;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
