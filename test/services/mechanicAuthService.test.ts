@@ -318,7 +318,12 @@ describe('MechanicAuthService', () => {
       const result = await service.requestSmsOtp('+15551234567');
 
       expect(result.requestId).toBe('sms-req-1');
-      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith('+15551234567', undefined, undefined);
+      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
   });
 
@@ -395,9 +400,9 @@ describe('MechanicAuthService', () => {
       });
 
       const service = new MechanicAuthService();
-      await expect(
-        service.verifyOtp({ code: '123456', requestId: 'req_1' }),
-      ).rejects.toMatchObject({ code: 'INVALID_PHONE', statusCode: 400 });
+      await expect(service.verifyOtp({ code: '123456', requestId: 'req_1' })).rejects.toMatchObject(
+        { code: 'INVALID_PHONE', statusCode: 400 },
+      );
     });
 
     it('verifies via the phone fallback when no requestId is supplied', async () => {
@@ -665,7 +670,9 @@ describe('MechanicAuthService', () => {
         requestId: 'sms-req-1',
       });
 
-      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith('sms-req-1', '123456', { fromPhone: false });
+      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith('sms-req-1', '123456', {
+        fromPhone: false,
+      });
       expect(result.isNewUser).toBe(true);
       expect(result.state).toBe('register');
       expect(result.refreshToken).toBeDefined();
@@ -725,7 +732,12 @@ describe('MechanicAuthService', () => {
       const result = await service.resendOtpViaSms('+15551234567');
 
       expect(result.requestId).toBe('new-sms-req');
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+15551234567', undefined, undefined);
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
   });
 

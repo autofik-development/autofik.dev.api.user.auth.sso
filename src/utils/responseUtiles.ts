@@ -1,4 +1,6 @@
 import { Response } from 'express';
+import { Language } from '../enum';
+import { translateMessage } from './translate.helper';
 
 export type ApiStatus = 'success' | 'failure' | 'error';
 
@@ -30,6 +32,10 @@ export interface ApiErrorResponse {
 export type ApiResponseEnvelope<T = unknown> =
   ApiSuccessResponse<T> | ApiFailureResponse | ApiErrorResponse;
 
+function resolveLang(res: Response): Language {
+  return (res.locals?.lang as Language | undefined) ?? Language.EN;
+}
+
 export class ApiResponse {
   static success<T>(
     res: Response,
@@ -40,7 +46,7 @@ export class ApiResponse {
   ): void {
     res.status(statusCode).json({
       status: 'success',
-      message,
+      message: translateMessage(message, resolveLang(res)),
       code,
       data,
     });
@@ -49,7 +55,7 @@ export class ApiResponse {
   static failure(res: Response, message: string, code: string, statusCode = 400): void {
     res.status(statusCode).json({
       status: 'failure',
-      message,
+      message: translateMessage(message, resolveLang(res)),
       code,
     });
   }
@@ -63,7 +69,7 @@ export class ApiResponse {
   ): void {
     res.status(statusCode).json({
       status: 'error',
-      message,
+      message: translateMessage(message, resolveLang(res)),
       code,
       details,
     });

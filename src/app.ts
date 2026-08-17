@@ -15,6 +15,7 @@ import {
 } from './routers';
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
+import { languageMiddleware } from './middleware/languageMiddleware';
 import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config({
   path: process.env.NODE_ENV === 'production' ? '/vault/secrets/config.env' : '.env',
@@ -61,6 +62,7 @@ export function createApp(): Express {
   app.use(cookieParser());
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+  app.use(languageMiddleware);
 
   // Swagger only in development
   if (process.env.NODE_ENV === 'development') {

@@ -52,9 +52,7 @@ describe('MechanicOtpService', () => {
     // Default: redis type returns 'string' so verifyOtp proceeds past the guard
     hoisted.mockRedis.type.mockResolvedValue('string');
     // Default: getdel delegates to get so SMS verify tests see the same data as get
-    hoisted.mockRedis.getdel.mockImplementation(async (key: string) =>
-      hoisted.mockRedis.get(key),
-    );
+    hoisted.mockRedis.getdel.mockImplementation(async (key: string) => hoisted.mockRedis.get(key));
   });
 
   describe('requestOtp — Telegram path', () => {
@@ -72,6 +70,7 @@ describe('MechanicOtpService', () => {
       expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
         '+15551234567',
         expect.any(String),
+        undefined,
         undefined,
       );
       expect(result.requestId).toBeDefined();
@@ -247,12 +246,10 @@ describe('MechanicOtpService', () => {
 
     beforeEach(() => {
       // Run the retry delay synchronously so these tests don't sleep in real time.
-      setTimeoutSpy = vi
-        .spyOn(global, 'setTimeout')
-        .mockImplementation(((fn: () => void) => {
-          fn();
-          return 0 as unknown as NodeJS.Timeout;
-        }) as unknown as typeof setTimeout);
+      setTimeoutSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void) => {
+        fn();
+        return 0 as unknown as NodeJS.Timeout;
+      }) as unknown as typeof setTimeout);
     });
 
     afterEach(() => {
@@ -330,6 +327,7 @@ describe('MechanicOtpService', () => {
       expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
         '+15551234567',
         expect.any(String),
+        undefined,
         undefined,
       );
     });
@@ -433,6 +431,7 @@ describe('MechanicOtpService', () => {
         '+15551234567',
         expect.any(String),
         undefined,
+        undefined,
       );
       expect(result.requestId).toMatch(/^\d{15}$/);
       expect(result.channel).toBe('sms');
@@ -448,6 +447,7 @@ describe('MechanicOtpService', () => {
         '+15551234567',
         expect.any(String),
         'app-hash-value',
+        undefined,
       );
     });
   });
@@ -889,9 +889,9 @@ describe('MechanicOtpService', () => {
       await service.resendOtpViaTelegram('+15551234567', 'mech-1');
       delete process.env.TELEGRAM_GATEWAY_TOKEN;
       // Should not throw because the gateway client is cached on the instance
-      await expect(
-        service.resendOtpViaTelegram('+15551234567', 'mech-1'),
-      ).resolves.toMatchObject({ channel: 'telegram' });
+      await expect(service.resendOtpViaTelegram('+15551234567', 'mech-1')).resolves.toMatchObject({
+        channel: 'telegram',
+      });
     });
 
     it('reuses an already-constructed sms client on subsequent calls (does not recheck env)', async () => {
@@ -902,9 +902,9 @@ describe('MechanicOtpService', () => {
       delete process.env.PLASGATE_PRIVATE_KEY;
       delete process.env.PLASGATE_SECRET_KEY;
       // Should not throw because the sms client is cached on the instance
-      await expect(
-        service.resendOtpViaSms('+15551234567', 'mech-1'),
-      ).resolves.toMatchObject({ channel: 'sms' });
+      await expect(service.resendOtpViaSms('+15551234567', 'mech-1')).resolves.toMatchObject({
+        channel: 'sms',
+      });
     });
   });
 

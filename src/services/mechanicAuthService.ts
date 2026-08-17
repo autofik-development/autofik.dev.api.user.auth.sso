@@ -16,7 +16,7 @@ import { MechanicService } from './mechanicService';
 import { MechanicSessionServiceUtiles, formatLocalTimestamp } from './mechanicSessionService';
 import { MechanicAuthentikServiceUtiles } from './mechanicAuthentikService';
 import { MechanicProfileService } from './mechanicProfileService';
-import { AuthProvider, Channel, LoginType, TokenStatus } from '../enum';
+import { AuthProvider, Channel, Language, LoginType, TokenStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -43,7 +43,11 @@ export class MechanicAuthService {
     return await this.otpService.requestOtp(phone, existingMechanic?.id, appHash);
   }
 
-  async requestSmsOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
+  async requestSmsOtp(
+    phoneRaw: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -53,7 +57,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.sendSmsOtp(phone, existingMechanic?.id, appHash);
+    return await this.otpService.sendSmsOtp(phone, existingMechanic?.id, appHash, lang);
   }
 
   async verifyGarageCode(
@@ -146,7 +150,11 @@ export class MechanicAuthService {
     return await this.otpService.resendOtpViaTelegram(phone, existingMechanic?.id);
   }
 
-  async resendOtpViaSms(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
+  async resendOtpViaSms(
+    phoneRaw: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -156,7 +164,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.resendOtpViaSms(phone, existingMechanic?.id, appHash);
+    return await this.otpService.resendOtpViaSms(phone, existingMechanic?.id, appHash, lang);
   }
 
   async refreshSession(

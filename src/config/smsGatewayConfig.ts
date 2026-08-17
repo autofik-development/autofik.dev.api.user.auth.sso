@@ -1,4 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
+import { Language } from '../enum';
 
 export interface PlasgateSmsConfig {
   privateKey: string;
@@ -62,17 +63,24 @@ export class PlasgateSmsClient {
     phone: string,
     code: string,
     appHash?: string,
+    lang: Language = Language.EN,
   ): Promise<SmsGatewayResult<SmsRequestStatus>> {
     // Plasgate expects phone without leading +
     const to = phone.startsWith('+') ? phone.slice(1) : phone;
-    const content = this.buildOtpContent(code, appHash);
+    const content = this.buildOtpContent(code, appHash, lang);
     return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
   }
 
   // Android SMS Retriever API requires: starts with "<#>", contains the OTP, ends
   // with the 11-char app hash on its own line with nothing after it, <=140 bytes total.
-  private buildOtpContent(code: string, appHash?: string): string {
-    const body = `<#> Your phone number verification code is ${code}. Please keep this code confidential.`;
+  // Khmer text runs ~3 bytes/character in UTF-8, so a `km` message will likely exceed
+  // that budget and may be delivered as a multi-part SMS — accepted tradeoff for
+  // showing the OTP in the user's selected language.
+  private buildOtpContent(code: string, appHash?: string, lang: Language = Language.EN): string {
+    const body =
+      lang === Language.KM
+        ? `<#> លេខកូដផ្ទៀងផ្ទាត់លេខទូរស័ព្ទរបស់អ្នកគឺ ${code}។ សូមរក្សាលេខកូដនេះជាសម្ងាត់។`
+        : `<#> Your phone number verification code is ${code}. Please keep this code confidential.`;
     const content = appHash ? `${body}\n${appHash}` : body;
     const byteLength = Buffer.byteLength(content, 'utf8');
     if (byteLength > SMS_RETRIEVER_MAX_BYTES) {

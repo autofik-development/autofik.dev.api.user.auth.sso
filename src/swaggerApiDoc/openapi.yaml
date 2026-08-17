@@ -6,6 +6,13 @@ info:
     Single Sign-On (SSO) API supporting OTP-based authentication via Telegram
     and SMS, user profile management, vehicle management, session lifecycle
     control.
+
+    **Localized responses:** every endpoint accepts an optional `x-lang`
+    header (`en` or `km`) to select the language of the `message` field in
+    the response envelope — see the `x-lang` parameter on each operation
+    below. `status` and `code` are always returned as fixed English
+    identifiers so client apps can keep branching on them regardless of the
+    selected language.
   contact:
     name: Autofik
 servers:
@@ -65,6 +72,22 @@ components:
       in: header
       name: x-publishable-api-key
       description: Publishable API key issued for trusted server-to-server integrations.
+
+  parameters:
+    LangHeader:
+      name: x-lang
+      in: header
+      required: false
+      description: >
+        Preferred response language for the `message` field (e.g. the value
+        the mobile app's language setting is currently on). `status` and
+        `code` are never translated. Unrecognized or missing values fall back
+        to `en`.
+      schema:
+        type: string
+        enum: [en, km]
+        default: en
+      example: km
 
   schemas:
     # ========== Request Bodies ==========
@@ -372,7 +395,10 @@ components:
           example: success
         message:
           type: string
-          description: Human-readable summary of the operation result.
+          description: >
+            Human-readable summary of the operation result, localized
+            according to the request's `x-lang` header (`en` default, or
+            `km` for Khmer).
           example: "OTP request sent successfully"
         code:
           type: string
@@ -891,6 +917,8 @@ components:
 paths:
   # ========== Health ==========
   /health:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Health]
       summary: Health check
@@ -932,6 +960,8 @@ paths:
 
   # ========== Telegram OTP ==========
   /api/user/otp/request:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Telegram OTP]
       summary: Request Telegram OTP
@@ -974,6 +1004,8 @@ paths:
           description: Invalid phone number format
 
   /api/user/otp/verify:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Telegram OTP]
       summary: Verify Telegram OTP
@@ -1018,6 +1050,8 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/user/otp/resend/telegram:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Telegram OTP]
       summary: Resend Telegram OTP
@@ -1053,6 +1087,8 @@ paths:
 
   # ========== SMS OTP ==========
   /api/user/otp/sms/request:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [SMS OTP]
       summary: Request SMS OTP
@@ -1090,6 +1126,8 @@ paths:
           description: Invalid phone number format
 
   /api/user/otp/sms/verify:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
@@ -1133,6 +1171,8 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/user/otp/resend/sms:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [SMS OTP]
       summary: Resend SMS OTP
@@ -1169,6 +1209,8 @@ paths:
 
   # ========== Profile ==========
   /api/user/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Profile]
       summary: Get profile
@@ -1274,6 +1316,8 @@ paths:
           description: Missing or invalid access token
 
   /api/user/profile/image:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Profile]
       summary: Update profile image
@@ -1318,6 +1362,8 @@ paths:
           description: Missing or invalid access token
 
   /api/user/info:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Profile]
       summary: Get user info
@@ -1356,6 +1402,8 @@ paths:
 
   # ========== Vehicles ==========
   /api/user/vehicles:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Vehicle]
       summary: List vehicles
@@ -1439,6 +1487,7 @@ paths:
 
   /api/user/vehicles/{vehicleId}:
     parameters:
+      - $ref: '#/components/parameters/LangHeader'
       - in: path
         name: vehicleId
         required: true
@@ -1546,6 +1595,8 @@ paths:
 
   # ========== Session ==========
   /api/user/token/refresh:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Session]
       summary: Refresh access token (slides the session)
@@ -1608,6 +1659,8 @@ paths:
           description: Identity provider unreachable — retry later; the session is still valid
 
   /api/user/logout:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Session]
       summary: Logout (this device)
@@ -1659,6 +1712,8 @@ paths:
           description: Missing or invalid access token
 
   /api/user/logout/all:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Session]
       summary: Logout from all devices
@@ -1705,6 +1760,8 @@ paths:
           description: Missing or invalid access token
 
   /api/user/auth/logout:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Session]
       summary: OIDC back-channel logout (called by Authentik)
@@ -1736,6 +1793,8 @@ paths:
 
   # ========== Webhook ==========
   /webhook/authentik/sms:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Webhook]
       summary: Authentik SMS webhook
@@ -1774,6 +1833,8 @@ paths:
 
   # ========== Verify Token ==========
   /api/user/verify-token:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Verify Token]
       summary: Get current user's verify tokens
@@ -1835,6 +1896,8 @@ paths:
 
   # ========== Mechanic Verify Token ==========
   /api/mechanic/verify-token/{id}:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Verify Token]
       summary: Get verify tokens by mechanic UUID
@@ -1906,6 +1969,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
 
   /api/mechanic/verify-token:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Verify Token]
       summary: List all mechanic verify tokens
@@ -1969,6 +2034,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
 
   /api/mechanic/garage/code/verify:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify garage code for under-garage mechanic onboarding
@@ -2018,6 +2085,8 @@ paths:
                 code: INVALID_GARAGE_CODE
 
   /api/mechanic/otp/request:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request Telegram OTP for mechanic
@@ -2061,6 +2130,8 @@ paths:
           description: Invalid phone number format
 
   /api/mechanic/otp/verify:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify Telegram OTP for mechanic
@@ -2105,6 +2176,8 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/mechanic/otp/resend/telegram:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Resend Telegram OTP for mechanic
@@ -2139,6 +2212,8 @@ paths:
           description: Invalid phone number format
 
   /api/mechanic/otp/sms/request:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request SMS OTP for mechanic
@@ -2177,6 +2252,8 @@ paths:
           description: Invalid phone number format
 
   /api/mechanic/otp/sms/verify:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify SMS OTP for mechanic
@@ -2220,6 +2297,8 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/mechanic/otp/resend/sms:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic OTP]
       summary: Resend SMS OTP for mechanic
@@ -2255,6 +2334,8 @@ paths:
           description: Invalid phone number format
 
   /api/mechanic/token/refresh:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic Session]
       summary: Refresh mechanic access token (slides the session)
@@ -2302,6 +2383,8 @@ paths:
           description: Identity provider unreachable — retry later; the session is still valid
 
   /api/mechanic/logout:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout (this device)
@@ -2342,6 +2425,8 @@ paths:
           description: Missing or invalid access token
 
   /api/mechanic/logout/all:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout from all devices
@@ -2383,6 +2468,8 @@ paths:
 
   # ========== Mechanic Profile ==========
   /api/mechanic/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Profile]
       summary: Get mechanic profile
@@ -2479,6 +2566,8 @@ paths:
           description: Missing or invalid access token
 
   /api/mechanic/profile/image:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic profile image
@@ -2524,6 +2613,8 @@ paths:
           description: Missing or invalid access token
 
   /api/mechanic/info:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Info]
       summary: Get mechanic info
@@ -2574,6 +2665,8 @@ paths:
           description: Mechanic not found
 
   /api/mechanic/skill-service:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic skill service
@@ -2636,6 +2729,8 @@ paths:
           description: Missing or invalid access token
 
   /api/mechanic/location:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic current location
@@ -2699,6 +2794,8 @@ paths:
           description: Missing or invalid access token
 
   /api/mechanic/verify-document:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic KYC]
       summary: Update mechanic verify documents
