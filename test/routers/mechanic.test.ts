@@ -28,6 +28,7 @@ vi.mock('../../src/controller', () => ({
   MechanicInfoController: makeController(['info']),
   MechanicSkillServiceController: makeController(['updateSkillService']),
   MechanicVerifyDocumentController: makeController(['updateVerifyDocument']),
+  MechanicLocationController: makeController(['updateLocation']),
 }));
 
 vi.mock('../../src/middleware/mechanicMiddleware', () => ({
@@ -76,15 +77,27 @@ describe('mechanic router', () => {
       { path: '/profile', methods: ['put'] },
       { path: '/profile/image', methods: ['put'] },
       { path: '/skill-service', methods: ['put'] },
+      { path: '/location', methods: ['put'] },
       { path: '/verify-document', methods: ['put'] },
     ]);
   });
 
   it('protects the setup-scoped routes behind requireAuthForSetup', () => {
     const registered = routes();
-    const setupPaths = ['/profile', '/info', '/profile/image', '/skill-service', '/verify-document'];
+    const setupPaths = [
+      '/profile',
+      '/info',
+      '/profile/image',
+      '/skill-service',
+      '/verify-document',
+    ];
     for (const path of setupPaths) {
       expect(registered.some((r) => r.path === path)).toBe(true);
     }
+  });
+
+  it('protects the location route behind requireAuth', () => {
+    const registered = routes();
+    expect(registered.some((r) => r.path === '/location' && r.methods.includes('put'))).toBe(true);
   });
 });

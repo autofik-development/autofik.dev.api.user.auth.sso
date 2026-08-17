@@ -5,6 +5,7 @@ import {
   MechanicInfoController,
   MechanicSkillServiceController,
   MechanicVerifyDocumentController,
+  MechanicLocationController,
 } from '../controller';
 import { requireAuth, requireAuthForSetup } from '../middleware/mechanicMiddleware';
 import {
@@ -19,6 +20,7 @@ const profileController = new MechanicProfileController();
 const infoController = new MechanicInfoController();
 const skillServiceController = new MechanicSkillServiceController();
 const verifyDocumentController = new MechanicVerifyDocumentController();
+const locationController = new MechanicLocationController();
 
 router.post('/garage/code/verify', controller.verifyGarageCode);
 router.get('/auth/start', controller.authStart);
@@ -52,6 +54,8 @@ router.put(
 );
 
 router.put('/skill-service', requireAuthForSetup, skillServiceController.updateSkillService);
+
+router.put('/location', requireAuthForSetup, locationController.updateLocation);
 
 router.put(
   '/verify-document',

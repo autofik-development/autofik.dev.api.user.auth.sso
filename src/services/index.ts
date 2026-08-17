@@ -6,6 +6,7 @@ export * from './userDeviceService';
 export * from './mechanicService';
 export * from './mechanicProfileService';
 export * from './mechanicSkillService';
+export * from './mechanicLocationService';
 export * from './mechanicVerifyDocumentService';
 export * from './mechanicAuthService';
 export * from './mechanicOtpService';
