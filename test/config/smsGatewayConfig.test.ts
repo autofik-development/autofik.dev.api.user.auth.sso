@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Language } from '../../src/enum';
 
 const hoisted = vi.hoisted(() => {
   const mockPost = vi.fn();
@@ -192,7 +193,10 @@ describe('PlasgateSmsClient', () => {
     });
 
     it('treats a 203 response as a failure — Plasgate rejects credentials with 203, not 4xx', async () => {
-      hoisted.mockPost.mockResolvedValue({ status: 203, data: { message: '203 Non-Authoritative Information' } });
+      hoisted.mockPost.mockResolvedValue({
+        status: 203,
+        data: { message: '203 Non-Authoritative Information' },
+      });
 
       const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'wrong' });
       const result = await client.sendOtp('+85512345678', '123456');
@@ -255,6 +259,39 @@ describe('PlasgateSmsClient', () => {
       const result = await client.sendOtp('+85512345678', '123456');
 
       expect(result).toEqual({ success: false, error: 'Unknown SMS Gateway error' });
+    });
+
+    it('defaults to English content when no language is passed', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).toContain('Your phone number verification code is 123456');
+    });
+
+    it('sends Khmer content and still embeds the code when lang is "km"', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', undefined, Language.KM);
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).toContain('123456');
+      expect(content).toMatch(/^<#>/);
+      expect(content).not.toContain('Your phone number verification code');
+    });
+
+    it('still appends the app hash on its own trailing line for Khmer content', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu', Language.KM);
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      const lines = content.split('\n');
+      expect(lines[lines.length - 1]).toBe('FA+9qCX9VSu');
     });
 
     it('warns when the appHash-appended OTP content exceeds the 140-byte SMS Retriever limit', async () => {

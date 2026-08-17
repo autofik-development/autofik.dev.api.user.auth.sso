@@ -40,7 +40,11 @@ const TEST_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 vi.mock('../../src/utils', () => ({
   AuthError: class AuthError extends Error {
-    constructor(public code: string, public statusCode: number, message: string) {
+    constructor(
+      public code: string,
+      public statusCode: number,
+      message: string,
+    ) {
       super(message);
     }
   },
@@ -140,7 +144,9 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
   it('returns the AuthError response when requestOtp throws an AuthError', async () => {
     const { AuthError } = await import('../../src/utils');
-    hoisted.mockRequestOtp.mockRejectedValueOnce(new AuthError('RATE_LIMITED', 429, 'Too many requests'));
+    hoisted.mockRequestOtp.mockRejectedValueOnce(
+      new AuthError('RATE_LIMITED', 429, 'Too many requests'),
+    );
 
     const controller = new UserLoginController();
     const req = { body: { phone: '+855123456789' } } as unknown as Request;
@@ -150,7 +156,11 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
     expect(status).toHaveBeenCalledWith(429);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'Too many requests', code: 'RATE_LIMITED' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Too many requests',
+        code: 'RATE_LIMITED',
+      }),
     );
   });
 
@@ -166,7 +176,11 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'telegram down',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -207,7 +221,7 @@ describe('UserLoginController.requestSmsOtp', () => {
 
     await controller.requestSmsOtp(req, res);
 
-    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }));
   });
@@ -221,7 +235,7 @@ describe('UserLoginController.requestSmsOtp', () => {
 
     await controller.requestSmsOtp(req, res);
 
-    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc', undefined);
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -237,7 +251,11 @@ describe('UserLoginController.requestSmsOtp', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'sms gateway down', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'sms gateway down',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -366,7 +384,9 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
 
   it('returns the AuthError response when verifyOtp throws an AuthError', async () => {
     const { AuthError } = await import('../../src/utils');
-    hoisted.mockVerifyOtp.mockRejectedValueOnce(new AuthError('OTP_INVALID', 400, 'Invalid or expired code'));
+    hoisted.mockVerifyOtp.mockRejectedValueOnce(
+      new AuthError('OTP_INVALID', 400, 'Invalid or expired code'),
+    );
 
     const controller = new UserLoginController();
     const req = {
@@ -381,7 +401,11 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
 
     expect(status).toHaveBeenCalledWith(400);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'Invalid or expired code', code: 'OTP_INVALID' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Invalid or expired code',
+        code: 'OTP_INVALID',
+      }),
     );
   });
 
@@ -434,7 +458,11 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'service unavailable', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'service unavailable',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -492,7 +520,11 @@ describe('UserLoginController.resendTelegramOtp', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'telegram down',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -533,7 +565,7 @@ describe('UserLoginController.resendSmsOtp', () => {
 
     await controller.resendSmsOtp(req, res);
 
-    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', undefined, undefined);
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_SMS_OTP_SUCCESS' }));
   });
@@ -547,7 +579,11 @@ describe('UserLoginController.resendSmsOtp', () => {
 
     await controller.resendSmsOtp(req, res);
 
-    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
+      '+855123456789',
+      'hash-abc',
+      undefined,
+    );
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -563,7 +599,11 @@ describe('UserLoginController.resendSmsOtp', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'Internal server error',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -616,7 +656,11 @@ describe('UserLoginController.authStart', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'oauth provider down', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'oauth provider down',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -655,7 +699,11 @@ describe('UserLoginController.authCallback', () => {
 
     expect(status).toHaveBeenCalledWith(400);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'access_denied', code: 'OAUTH_DENIED' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'access_denied',
+        code: 'OAUTH_DENIED',
+      }),
     );
   });
 
@@ -708,7 +756,9 @@ describe('UserLoginController.authCallback', () => {
 
   it('returns the AuthError response when handleOAuthCallback throws an AuthError', async () => {
     const { AuthError } = await import('../../src/utils');
-    hoisted.mockHandleOAuthCallback.mockRejectedValueOnce(new AuthError('OAUTH_STATE_MISMATCH', 400, 'State mismatch'));
+    hoisted.mockHandleOAuthCallback.mockRejectedValueOnce(
+      new AuthError('OAUTH_STATE_MISMATCH', 400, 'State mismatch'),
+    );
 
     const controller = new UserLoginController();
     const req = {
@@ -724,7 +774,11 @@ describe('UserLoginController.authCallback', () => {
 
     expect(status).toHaveBeenCalledWith(400);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'State mismatch', code: 'OAUTH_STATE_MISMATCH' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'State mismatch',
+        code: 'OAUTH_STATE_MISMATCH',
+      }),
     );
   });
 });
@@ -768,9 +822,7 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
     expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
     expect(hoisted.mockRefreshSession).not.toHaveBeenCalledWith('attacker-uuid');
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }),
-    );
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }));
   });
 
   it('forwards body.accessToken for upstream revocation without letting it pick the session', async () => {
@@ -855,7 +907,11 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'session store down', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'session store down',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();
@@ -943,7 +999,9 @@ describe('UserLoginController.logout / logoutAll', () => {
 
   it('logout returns the AuthError response when the service throws an AuthError', async () => {
     const { AuthError } = await import('../../src/utils');
-    hoisted.mockLogout.mockRejectedValueOnce(new AuthError('SESSION_NOT_FOUND', 404, 'Session not found'));
+    hoisted.mockLogout.mockRejectedValueOnce(
+      new AuthError('SESSION_NOT_FOUND', 404, 'Session not found'),
+    );
 
     const controller = new UserLoginController();
     const req = {
@@ -957,7 +1015,11 @@ describe('UserLoginController.logout / logoutAll', () => {
 
     expect(status).toHaveBeenCalledWith(404);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'Session not found', code: 'SESSION_NOT_FOUND' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Session not found',
+        code: 'SESSION_NOT_FOUND',
+      }),
     );
   });
 
@@ -977,7 +1039,11 @@ describe('UserLoginController.logout / logoutAll', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'error', message: 'revocation failed', code: 'INTERNAL_SERVER_ERROR' }),
+      expect.objectContaining({
+        status: 'error',
+        message: 'revocation failed',
+        code: 'INTERNAL_SERVER_ERROR',
+      }),
     );
 
     consoleSpy.mockRestore();

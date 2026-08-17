@@ -106,6 +106,7 @@ export class MechanicLoginController {
       const result = await this.authService.requestSmsOtp(
         String(phone),
         appHash ? String(appHash) : undefined,
+        res.locals?.lang,
       );
       return ApiResponse.success(
         res,
@@ -165,6 +166,7 @@ export class MechanicLoginController {
       const result = await this.authService.resendOtpViaSms(
         String(phone),
         appHash ? String(appHash) : undefined,
+        res.locals?.lang,
       );
       return ApiResponse.success(
         res,

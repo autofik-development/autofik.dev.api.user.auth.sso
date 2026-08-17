@@ -47,7 +47,11 @@ vi.mock('../../src/services/mechanicAuthService', () => ({
 
 vi.mock('../../src/utils', () => ({
   AuthError: class AuthError extends Error {
-    constructor(public code: string, public statusCode: number, message: string) {
+    constructor(
+      public code: string,
+      public statusCode: number,
+      message: string,
+    ) {
       super(message);
     }
   },
@@ -115,9 +119,7 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }));
     });
 
     it('passes appHash through when provided', async () => {
@@ -158,7 +160,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(429);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Too many requests', code: 'RATE_LIMITED' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Too many requests',
+          code: 'RATE_LIMITED',
+        }),
       );
     });
   });
@@ -184,7 +190,7 @@ describe('MechanicLoginController', () => {
 
       await controller.requestSmsOtp(req, res);
 
-      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined);
+      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }),
@@ -200,7 +206,11 @@ describe('MechanicLoginController', () => {
 
       await controller.requestSmsOtp(req, res);
 
-      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith(
+        '+855123456789',
+        'hash-abc',
+        undefined,
+      );
       expect(status).toHaveBeenCalledWith(200);
     });
 
@@ -227,7 +237,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'upstream down', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'upstream down',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
       expect(consoleSpy).toHaveBeenCalledWith(expect.any(Error));
 
@@ -279,9 +293,7 @@ describe('MechanicLoginController', () => {
         }),
       );
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS' }));
     });
 
     it('treats a missing request body as an empty object (400)', async () => {
@@ -339,7 +351,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Invalid or expired code', code: 'OTP_INVALID' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Invalid or expired code',
+          code: 'OTP_INVALID',
+        }),
       );
     });
 
@@ -437,7 +453,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'service unavailable', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'service unavailable',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
 
       consoleSpy.mockRestore();
@@ -467,9 +487,7 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockResendOtpViaTelegram).toHaveBeenCalledWith('+855123456789');
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }));
     });
 
     it('treats a missing request body as an empty object', async () => {
@@ -495,7 +513,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'telegram down', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'telegram down',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
 
       consoleSpy.mockRestore();
@@ -523,7 +545,11 @@ describe('MechanicLoginController', () => {
 
       await controller.resendSmsOtp(req, res);
 
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', undefined);
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
+        '+855123456789',
+        undefined,
+        undefined,
+      );
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'RESEND_SMS_OTP_SUCCESS' }),
@@ -539,7 +565,11 @@ describe('MechanicLoginController', () => {
 
       await controller.resendSmsOtp(req, res);
 
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
+        '+855123456789',
+        'hash-abc',
+        undefined,
+      );
       expect(status).toHaveBeenCalledWith(200);
     });
 
@@ -566,7 +596,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'Internal server error', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'Internal server error',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
 
       consoleSpy.mockRestore();
@@ -596,9 +630,7 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockVerifyGarageCode).toHaveBeenCalledWith('GARAGE-123');
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'GARAGE_VERIFY_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'GARAGE_VERIFY_SUCCESS' }));
     });
 
     it('treats a missing request body as an empty object', async () => {
@@ -626,7 +658,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Invalid garage code', code: 'INVALID_GARAGE_CODE' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Invalid garage code',
+          code: 'INVALID_GARAGE_CODE',
+        }),
       );
     });
   });
@@ -655,9 +691,7 @@ describe('MechanicLoginController', () => {
         }),
       );
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'OAUTH_START' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_START' }));
     });
 
     it('uses the deviceId from the query string when provided', async () => {
@@ -684,7 +718,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'oauth provider down', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'oauth provider down',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
 
       consoleSpy.mockRestore();
@@ -747,9 +785,7 @@ describe('MechanicLoginController', () => {
         }),
       );
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS' }));
     });
 
     it('falls back to the raw error code when error_description is absent', async () => {
@@ -764,7 +800,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'access_denied', code: 'OAUTH_DENIED' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'access_denied',
+          code: 'OAUTH_DENIED',
+        }),
       );
     });
 
@@ -788,7 +828,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(400);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'State mismatch', code: 'OAUTH_STATE_MISMATCH' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'State mismatch',
+          code: 'OAUTH_STATE_MISMATCH',
+        }),
       );
     });
   });
@@ -817,9 +861,7 @@ describe('MechanicLoginController', () => {
 
       expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('session-1', 'body-jwt');
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }));
     });
 
     it('passes undefined accessToken when body value is not a string', async () => {
@@ -863,7 +905,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(500);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'error', message: 'session store down', code: 'INTERNAL_SERVER_ERROR' }),
+        expect.objectContaining({
+          status: 'error',
+          message: 'session store down',
+          code: 'INTERNAL_SERVER_ERROR',
+        }),
       );
 
       consoleSpy.mockRestore();
@@ -929,7 +975,11 @@ describe('MechanicLoginController', () => {
 
       expect(status).toHaveBeenCalledWith(404);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Session not found', code: 'SESSION_NOT_FOUND' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Session not found',
+          code: 'SESSION_NOT_FOUND',
+        }),
       );
     });
   });

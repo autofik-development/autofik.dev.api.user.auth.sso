@@ -48,14 +48,23 @@ const hoisted = vi.hoisted(() => ({
     authentikPk: 'authentik-pk-oauth',
     sessionUuid: 'ak-session-uuid-oauth',
   })),
-  mockBuildAuthUrl: vi.fn((deviceId: string, nonce: string) => `https://authentik.example/auth?device=${deviceId}&nonce=${nonce}`),
+  mockBuildAuthUrl: vi.fn(
+    (deviceId: string, nonce: string) =>
+      `https://authentik.example/auth?device=${deviceId}&nonce=${nonce}`,
+  ),
 
   // SessionServiceUtiles
   mockIssueTokens: vi.fn(async () => ({
     accessToken: 'jwt-from-authentik',
-    accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
+    accessTokenExpiresAt: new Date(Date.now() + 30 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .slice(0, 19),
     sessionId: 'session-id',
-    sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
+    sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .slice(0, 19),
   })),
   mockFindSessionById: vi.fn(async (): Promise<any> => null),
   mockFindByAuthentikSid: vi.fn(async (): Promise<any> => null),
@@ -159,7 +168,11 @@ vi.mock('../../src/utils', () => ({
     new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
   ),
   AuthError: class AuthError extends Error {
-    constructor(public code: string, public statusCode: number, message: string) {
+    constructor(
+      public code: string,
+      public statusCode: number,
+      message: string,
+    ) {
       super(message);
     }
   },
@@ -214,9 +227,15 @@ describe('UserAuthService', () => {
     hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
     hoisted.mockIssueTokens.mockResolvedValue({
       accessToken: 'jwt-from-authentik',
-      accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
+      accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
+        .toISOString()
+        .replace('T', ' ')
+        .slice(0, 19),
       sessionId: 'session-id',
-      sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
+      sessionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .replace('T', ' ')
+        .slice(0, 19),
     });
     hoisted.mockFindByUserAndDevice.mockResolvedValue(null);
     hoisted.mockExchangeCode.mockResolvedValue({
@@ -228,7 +247,8 @@ describe('UserAuthService', () => {
       sessionUuid: 'ak-session-uuid-oauth',
     });
     hoisted.mockBuildAuthUrl.mockImplementation(
-      (deviceId: string, nonce: string) => `https://authentik.example/auth?device=${deviceId}&nonce=${nonce}`,
+      (deviceId: string, nonce: string) =>
+        `https://authentik.example/auth?device=${deviceId}&nonce=${nonce}`,
     );
     hoisted.mockRedisSet.mockResolvedValue('OK');
     hoisted.mockRedisGet.mockResolvedValue(null);
@@ -289,16 +309,22 @@ describe('UserAuthService', () => {
       const result = await service.requestSmsOtp('+15551234567');
 
       expect(result.requestId).toBe('sms-req-1');
-      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith('+15551234567', undefined, undefined);
+      expect(hoisted.mockSendSmsOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
   });
 
   describe('verifyOtp', () => {
     it('rejects when neither phone nor requestId is supplied', async () => {
       const service = new UserAuthService();
-      await expect(
-        service.verifyOtp({ code: '123456' } as any),
-      ).rejects.toMatchObject({ code: 'INVALID_PHONE', statusCode: 400 });
+      await expect(service.verifyOtp({ code: '123456' } as any)).rejects.toMatchObject({
+        code: 'INVALID_PHONE',
+        statusCode: 400,
+      });
       expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
     });
 
@@ -311,7 +337,10 @@ describe('UserAuthService', () => {
     });
 
     it('rejects an invalid OTP without creating a user', async () => {
-      hoisted.mockVerifyOtp.mockResolvedValue({ verified: false, error: 'Invalid verification code' });
+      hoisted.mockVerifyOtp.mockResolvedValue({
+        verified: false,
+        error: 'Invalid verification code',
+      });
 
       const service = new UserAuthService();
       await expect(
@@ -355,9 +384,9 @@ describe('UserAuthService', () => {
       });
 
       const service = new UserAuthService();
-      await expect(
-        service.verifyOtp({ requestId: 'req_1', code: '123456' }),
-      ).rejects.toMatchObject({ code: 'INVALID_PHONE', statusCode: 400 });
+      await expect(service.verifyOtp({ requestId: 'req_1', code: '123456' })).rejects.toMatchObject(
+        { code: 'INVALID_PHONE', statusCode: 400 },
+      );
     });
 
     it('uses the SMS login type/provider when verification channel is OTP_SMS', async () => {
@@ -599,14 +628,18 @@ describe('UserAuthService', () => {
 
     it('rejects when neither phone nor requestId is supplied', async () => {
       const service = new UserAuthService();
-      await expect(
-        service.verifySmsOtp({ code: '123456' } as any),
-      ).rejects.toMatchObject({ code: 'INVALID_PHONE', statusCode: 400 });
+      await expect(service.verifySmsOtp({ code: '123456' } as any)).rejects.toMatchObject({
+        code: 'INVALID_PHONE',
+        statusCode: 400,
+      });
       expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
     });
 
     it('rejects an invalid OTP without creating a user', async () => {
-      hoisted.mockVerifyOtp.mockResolvedValue({ verified: false, error: 'Invalid verification code' });
+      hoisted.mockVerifyOtp.mockResolvedValue({
+        verified: false,
+        error: 'Invalid verification code',
+      });
 
       const service = new UserAuthService();
       await expect(
@@ -662,7 +695,9 @@ describe('UserAuthService', () => {
         requestId: 'sms-req-1',
       });
 
-      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith('sms-req-1', '123456', { fromPhone: false });
+      expect(hoisted.mockVerifyOtp).toHaveBeenCalledWith('sms-req-1', '123456', {
+        fromPhone: false,
+      });
       expect(result.isNewUser).toBe(true);
       expect(result.state).toBe('register');
       expect(result.refreshToken).toBeDefined();
@@ -715,6 +750,7 @@ describe('UserAuthService', () => {
       expect(result.requestId).toBe('new-sms-req');
       expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
         '+15551234567',
+        undefined,
         undefined,
         undefined,
       );

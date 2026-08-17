@@ -2,11 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Response } from 'express';
 
 import { ApiResponse } from '../../src/utils/responseUtiles';
+import { Language } from '../../src/enum';
 
-function makeRes() {
+function makeRes(lang?: Language) {
   const json = vi.fn();
   const status = vi.fn(() => ({ json }));
-  const res = { status } as unknown as Response;
+  const res = { status, locals: lang ? { lang } : {} } as unknown as Response;
   return { res, status, json };
 }
 
@@ -96,6 +97,66 @@ describe('ApiResponse', () => {
         code: 'GATEWAY_TIMEOUT',
         details: { host: 'authentik' },
       });
+    });
+  });
+
+  describe('localization (x-lang)', () => {
+    it('translates the success message to Khmer when res.locals.lang is "km"', () => {
+      const { res, json } = makeRes(Language.KM);
+
+      ApiResponse.success(res, { id: 1 }, 'Vehicle created successfully', 'VEHICLE_CREATE_SUCCESS');
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'យានយន្តត្រូវបានបង្កើតដោយជោគជ័យ' }),
+      );
+    });
+
+    it('translates the failure message to Khmer when res.locals.lang is "km"', () => {
+      const { res, json } = makeRes(Language.KM);
+
+      ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'រកមិនឃើញអ្នកប្រើប្រាស់' }),
+      );
+    });
+
+    it('translates the error message to Khmer when res.locals.lang is "km"', () => {
+      const { res, json } = makeRes(Language.KM);
+
+      ApiResponse.error(res, 'Internal server error', 'INTERNAL_SERVER_ERROR');
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'មានបញ្ហាខាងក្នុងម៉ាស៊ីនមេ' }),
+      );
+    });
+
+    it('keeps the English message across all three response types when lang is unset', () => {
+      const success = makeRes();
+      const failure = makeRes();
+      const error = makeRes();
+
+      ApiResponse.success(success.res, {}, 'Operation completed successfully');
+      ApiResponse.failure(failure.res, 'Bad input', 'BAD_INPUT');
+      ApiResponse.error(error.res, 'Unexpected failure', 'INTERNAL_ERROR');
+
+      expect(success.json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Operation completed successfully' }),
+      );
+      expect(failure.json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Bad input' }));
+      expect(error.json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Unexpected failure' }),
+      );
+    });
+
+    it('never translates status or code, only message', () => {
+      const { res, json } = makeRes(Language.KM);
+
+      ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'failure', code: 'USER_NOT_FOUND' }),
+      );
     });
   });
 });
