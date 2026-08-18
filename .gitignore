@@ -50,3 +50,7 @@ docker-compose.yml
 docs/
 postman/
 
+# k6 load test output (see load-test/README.md)
+load-test/results/
+load-test/**/*.k6-output.*
+

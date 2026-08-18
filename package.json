@@ -19,7 +19,19 @@
     "test:watch": "vitest",
     "test:integration": "bash scripts/test-integration.sh",
     "test:integration:db:up": "docker compose -f docker/docker-compose.test.yaml up -d",
-    "test:integration:db:down": "docker compose -f docker/docker-compose.test.yaml down"
+    "test:integration:db:down": "docker compose -f docker/docker-compose.test.yaml down",
+    "loadtest:health": "k6 run load-test/tests/health.js",
+    "loadtest:smoke": "k6 run -e PROFILE=smoke load-test/tests/full-performance.js",
+    "loadtest:load": "k6 run -e PROFILE=load load-test/tests/full-performance.js",
+    "loadtest:stress": "k6 run -e PROFILE=stress load-test/tests/full-performance.js",
+    "loadtest:spike": "k6 run -e PROFILE=spike load-test/tests/full-performance.js",
+    "loadtest:soak": "k6 run -e PROFILE=soak load-test/tests/full-performance.js",
+    "loadtest:docker:health": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run load-test/tests/health.js",
+    "loadtest:docker:smoke": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run -e PROFILE=smoke load-test/tests/full-performance.js",
+    "loadtest:docker:load": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run -e PROFILE=load load-test/tests/full-performance.js",
+    "loadtest:docker:stress": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run -e PROFILE=stress load-test/tests/full-performance.js",
+    "loadtest:docker:spike": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run -e PROFILE=spike load-test/tests/full-performance.js",
+    "loadtest:docker:soak": "docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 run -e PROFILE=soak load-test/tests/full-performance.js"
   },
   "lint-staged": {
     "src/**/*.{js,ts,json,md}": [
