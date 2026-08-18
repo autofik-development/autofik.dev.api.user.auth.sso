@@ -5,6 +5,9 @@ name: Load Test
 # push/PR. Trigger it deliberately against a disposable dev/staging
 # environment via "Run workflow".
 on:
+  pull_request:
+    branches: [master]
+
   workflow_dispatch:
     inputs:
       profile:
