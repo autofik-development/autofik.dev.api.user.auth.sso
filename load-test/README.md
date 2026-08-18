@@ -164,14 +164,18 @@ or `--out csv=results.csv` to any `k6 run` invocation.
 
 ## Running in CI
 
-`.github/workflows/load-test.yml` runs k6 manually (`workflow_dispatch`) —
-never on push/PR, since a real run needs a live Authentik behind the target
-(see Prerequisites above), which CI can't provision on its own. Trigger it
-from the Actions tab with a `profile` (default `smoke`) and `target` journey.
+`.github/workflows/load-test.yml` runs automatically on every push to
+`134-task-implement-load-test-and-full-operation-test-flow` (`profile=load`,
+`target=full-performance`), and can also be triggered manually
+(`workflow_dispatch`) from the Actions tab with a different `profile`/
+`target`. Either way it hits an existing disposable environment, not a
+container CI stands up itself — a real run needs a live Authentik behind
+the target (see Prerequisites above), which CI can't provision, so the env
+`LOADTEST_BASE_URL` points to must already be running before any push
+lands.
 
-It hits an existing disposable environment, not a container CI stands up
-itself — set repo secret `LOADTEST_BASE_URL` to that environment's URL (it
-must already be running with `TELEGRAM_GATEWAY_TEST=true` and a working
+Set repo secret `LOADTEST_BASE_URL` to that environment's URL (it must
+already be running with `TELEGRAM_GATEWAY_TEST=true` and a working
 Authentik, same as any manual run). Results are uploaded as the
 `load-test-results` artifact (k6's `--summary-export` JSON) and a summary
 (requests, failure rate, checks passed, avg/p95 duration) is posted to
