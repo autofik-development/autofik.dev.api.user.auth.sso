@@ -65,7 +65,7 @@ export class UserOtpService {
 
       // No Telegram account on this number — stop trying Telegram, use SMS.
       if (reason.includes('PHONE_NUMBER_NOT_AVAILABLE')) {
-        console.log(`[OtpService] ${phone} has no Telegram account, using SMS`);
+        console.log(`[OtpService] ${phone} has no Telegram account, using SMS. code: ${reason}`);
         return this.requestViaSms(phone, userId, ttl);
       }
 
