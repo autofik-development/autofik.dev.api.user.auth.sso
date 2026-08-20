@@ -58,6 +58,17 @@ export class UserOtpService {
       };
     }
 
+    return this.sendViaTelegramWithSmsFallback(phone, userId, ttl);
+  }
+
+  // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
+  // SMS when the number has no Telegram account, the gateway errors, or a
+  // short flood-wait retry still fails.
+  private async sendViaTelegramWithSmsFallback(
+    phone: string,
+    userId: string | undefined,
+    ttl: number,
+  ): Promise<OtpRequestResult> {
     try {
       return await this.requestViaTelegram(phone, userId, ttl);
     } catch (err: unknown) {
@@ -212,12 +223,8 @@ export class UserOtpService {
     await getRedisClient().del(`profile_setup:${userId}`);
   }
 
-  async resendOtpViaTelegram(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaTelegram(phone, userId, this.getTtlSeconds());
-  }
-
-  async resendOtpViaSms(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
+  async resendOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
+    return this.sendViaTelegramWithSmsFallback(phone, userId, this.getTtlSeconds());
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {

@@ -119,7 +119,7 @@ export class UserAuthService {
     return await this.finalizeLogin(phone, loginType, authProvider, verification.otpToken!, params);
   }
 
-  async resendOtpViaTelegram(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtp(phoneRaw: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -129,20 +129,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.resendOtpViaTelegram(phone, existingUser?.id);
-  }
-
-  async resendOtpViaSms(phoneRaw: string): Promise<OtpRequestResult> {
-    const phone = this.normalizePhone(phoneRaw);
-    if (!phone) {
-      throw new AuthError(
-        'INVALID_PHONE',
-        400,
-        'A valid phone number in E.164 format (e.g. +628123456789) is required',
-      );
-    }
-    const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.resendOtpViaSms(phone, existingUser?.id);
+    return await this.otpService.resendOtp(phone, existingUser?.id);
   }
 
   // `currentAccessToken` is the caller's outgoing access token, optionally sent
