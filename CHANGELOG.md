@@ -23,3 +23,11 @@ Fixed:
   - update check condition for run evironment mode
     - check if node env is production and master dont't be expose api document
   - update node env for loading secret path for production key with kubernetes secret
+
+Version: 1.0.2
+Date: 21-08-2026
+
+Fixed:
+  - fix condition check otp provider using by phone number
+  - notify user if don't have telegram route to using sms
+  - modify resend otp by request 2 controller check by phone request
