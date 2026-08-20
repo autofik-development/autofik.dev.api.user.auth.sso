@@ -20,8 +20,7 @@ const hoisted = vi.hoisted(() => ({
   mockSendSmsOtp: vi.fn(),
   mockVerifyOtp: vi.fn(),
   mockLinkToUser: vi.fn(async () => undefined),
-  mockResendOtpViaTelegram: vi.fn(),
-  mockResendOtpViaSms: vi.fn(),
+  mockResendOtp: vi.fn(),
 
   // AuthentikServiceUtiles
   mockProvisionUser: vi.fn(async () => ({ authentikSub: 'ak-sub' })),
@@ -91,8 +90,7 @@ vi.mock('../../src/services/userOtpService', () => ({
       sendSmsOtp: hoisted.mockSendSmsOtp,
       verifyOtp: hoisted.mockVerifyOtp,
       linkToUser: hoisted.mockLinkToUser,
-      resendOtpViaTelegram: hoisted.mockResendOtpViaTelegram,
-      resendOtpViaSms: hoisted.mockResendOtpViaSms,
+      resendOtp: hoisted.mockResendOtp,
     };
   }),
 }));
@@ -414,51 +412,41 @@ describe('UserAuthService', () => {
     });
   });
 
-  describe('resendOtpViaTelegram', () => {
+  describe('resendOtp', () => {
     it('rejects invalid phone numbers', async () => {
       const service = new UserAuthService();
-      await expect(service.resendOtpViaTelegram('badphone')).rejects.toMatchObject({
+      await expect(service.resendOtp('badphone')).rejects.toMatchObject({
         code: 'INVALID_PHONE',
         statusCode: 400,
       });
     });
 
-    it('calls otpService.resendOtpViaTelegram for a valid phone', async () => {
-      hoisted.mockResendOtpViaTelegram.mockResolvedValue({
+    it('calls otpService.resendOtp for a valid phone', async () => {
+      hoisted.mockResendOtp.mockResolvedValue({
         requestId: 'new-req',
         expiresAt: new Date(),
         channel: 'telegram',
       });
 
       const service = new UserAuthService();
-      const result = await service.resendOtpViaTelegram('+15551234567');
+      const result = await service.resendOtp('+15551234567');
 
       expect(result.requestId).toBe('new-req');
-      expect(hoisted.mockResendOtpViaTelegram).toHaveBeenCalledWith('+15551234567', undefined);
-    });
-  });
-
-  describe('resendOtpViaSms', () => {
-    it('rejects invalid phone numbers', async () => {
-      const service = new UserAuthService();
-      await expect(service.resendOtpViaSms('badphone')).rejects.toMatchObject({
-        code: 'INVALID_PHONE',
-        statusCode: 400,
-      });
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
     });
 
-    it('calls otpService.resendOtpViaSms for a valid phone', async () => {
-      hoisted.mockResendOtpViaSms.mockResolvedValue({
+    it('returns an SMS channel result when otpService falls back to SMS', async () => {
+      hoisted.mockResendOtp.mockResolvedValue({
         requestId: 'new-sms-req',
         expiresAt: new Date(),
         channel: 'sms',
       });
 
       const service = new UserAuthService();
-      const result = await service.resendOtpViaSms('+15551234567');
+      const result = await service.resendOtp('+15551234567');
 
-      expect(result.requestId).toBe('new-sms-req');
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(result.channel).toBe('sms');
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
     });
   });
 

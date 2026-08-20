@@ -735,40 +735,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
 
-  /api/user/otp/resend/telegram:
-    post:
-      tags: [Telegram OTP]
-      summary: Resend Telegram OTP
-      description: Resends a new Telegram OTP to the given phone number, invalidating any previous pending OTP.
-      operationId: resendTelegramOtp
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Phone'
-            example:
-              phone: "+855123456789"
-      responses:
-        '200':
-          description: OTP resent successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OtpRequestEnvelope'
-              example:
-                status: success
-                message: "Telegram OTP resent successfully"
-                code: RESEND_OTP_SUCCESS
-                data:
-                  requestId: "232230965384635"
-                  expiresAt: "2024-01-15T10:35:00Z"
-                  expiredCodeIn: "5 min"
-                  channel: telegram
-        '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid phone number format
-
   # ========== SMS OTP ==========
   /api/user/otp/sms/request:
     post:
@@ -849,12 +815,16 @@ paths:
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
 
-  /api/user/otp/resend/sms:
+  /api/user/otp/resend:
     post:
-      tags: [SMS OTP]
-      summary: Resend SMS OTP
-      description: Resends a new SMS OTP to the given phone number, invalidating any previous pending OTP.
-      operationId: resendSmsOtp
+      tags: [Telegram OTP]
+      summary: Resend OTP
+      description: >
+        Resends a new OTP to the given phone number, invalidating any previous
+        pending OTP. Tries Telegram first; if the number has no Telegram
+        account or the Telegram gateway fails, it automatically falls back to
+        SMS. Check the returned `channel` to see which one was used.
+      operationId: resendOtp
       requestBody:
         required: true
         content:
@@ -865,20 +835,20 @@ paths:
               phone: "+855123456789"
       responses:
         '200':
-          description: SMS OTP resent successfully
+          description: OTP resent successfully
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OtpRequestEnvelope'
               example:
                 status: success
-                message: "SMS OTP resent successfully"
-                code: RESEND_SMS_OTP_SUCCESS
+                message: "OTP resent successfully"
+                code: RESEND_OTP_SUCCESS
                 data:
-                  requestId: "648123456789135"
+                  requestId: "232230965384635"
                   expiresAt: "2024-01-15T10:35:00Z"
                   expiredCodeIn: "5 min"
-                  channel: sms
+                  channel: telegram
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid phone number format
