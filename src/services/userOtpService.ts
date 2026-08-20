@@ -63,6 +63,12 @@ export class UserOtpService {
     } catch (err: unknown) {
       const reason = err instanceof Error ? err.message : String(err);
 
+      // No Telegram account on this number — stop trying Telegram, use SMS.
+      if (reason.includes('PHONE_NUMBER_NOT_AVAILABLE')) {
+        console.log(`[OtpService] ${phone} has no Telegram account, using SMS`);
+        return this.requestViaSms(phone, userId, ttl);
+      }
+
       const floodMatch = reason.match(/FLOOD_WAIT_(\d+)/);
       if (floodMatch) {
         const seconds = parseInt(floodMatch[1], 10);
