@@ -18,7 +18,7 @@ import { UserDeviceService } from './userDeviceService';
 import { UserOtpService } from './userOtpService';
 import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult } from './types';
 import { UserService } from './userService';
-import { AuthProvider, Channel, LoginType, TokenStatus, UserStatus } from '../enum';
+import { AuthProvider, Channel, Language, LoginType, TokenStatus, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -31,7 +31,7 @@ export class UserAuthService {
   private userAuthRepository = new UserAuthRepository();
   private authentikService = new AuthentikServiceUtiles();
 
-  async requestOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -41,10 +41,14 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.requestOtp(phone, existingUser?.id);
+    return await this.otpService.requestOtp(phone, existingUser?.id, appHash);
   }
 
-  async requestSmsOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async requestSmsOtp(
+    phoneRaw: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -54,7 +58,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.sendSmsOtp(phone, existingUser?.id);
+    return await this.otpService.sendSmsOtp(phone, existingUser?.id, appHash, lang);
   }
 
   async verifySmsOtp(params: VerifySmsOtpParams): Promise<VerifyOtpResult> {

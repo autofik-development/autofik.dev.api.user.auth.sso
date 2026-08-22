@@ -78,11 +78,14 @@ export class MechanicLoginController {
 
   async requestTelegramOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestOtp(String(phone));
+      const result = await this.authService.requestOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -96,11 +99,15 @@ export class MechanicLoginController {
 
   async requestSmsOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestSmsOtp(String(phone));
+      const result = await this.authService.requestSmsOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+        res.locals?.lang,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -152,11 +159,15 @@ export class MechanicLoginController {
 
   async resendSmsOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.resendOtpViaSms(String(phone));
+      const result = await this.authService.resendOtpViaSms(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+        res.locals?.lang,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -314,7 +325,12 @@ export class MechanicLoginController {
       return res.status(400).json({ error: 'invalid_request' });
     }
     try {
-      const payload = await verifyLogoutToken(logoutToken);
+      const mechanicIssuer = `${(process.env.AUTHENTIK_URL || '').replace(/\/$/, '')}/application/o/${process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG}/`;
+      const payload = await verifyLogoutToken(
+        logoutToken,
+        process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID,
+        mechanicIssuer,
+      );
       await this.authService.handleBackchannelLogout({
         sub: typeof payload.sub === 'string' ? payload.sub : undefined,
         sid: typeof payload.sid === 'string' ? payload.sid : undefined,

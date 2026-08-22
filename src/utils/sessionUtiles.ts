@@ -296,7 +296,8 @@ export class SessionServiceUtiles {
     record.authentikSessionUuid = opts?.authentikSessionUuid ?? null;
     record.otpVerify = true;
     record.profileVerify = opts?.profileVerify ?? false;
-    record.status = TokenStatus.SUCCESS;
+    record.status =
+      record.otpVerify && record.profileVerify ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
     record.expiresAt = new Date(Date.now() + SESSION_TTL_MS);
 
     const saved = await this.repo.save(record);
@@ -340,10 +341,22 @@ export class SessionServiceUtiles {
 
   async setProfileVerified(sessionId: string): Promise<void> {
     await this.repo.update(sessionId, { profileVerify: true });
+    await this.reapplyStatus(sessionId);
   }
 
   async updateProfileVerify(sessionId: string, profileVerify: boolean): Promise<void> {
     await this.repo.update(sessionId, { profileVerify });
+    await this.reapplyStatus(sessionId);
+  }
+
+  private async reapplyStatus(sessionId: string): Promise<void> {
+    const current = await this.repo.findOne({ where: { id: sessionId } });
+    if (!current) return;
+    const next =
+      current.otpVerify && current.profileVerify ? TokenStatus.SUCCESS : TokenStatus.UNAUTH;
+    if (current.status !== next) {
+      await this.repo.update(sessionId, { status: next });
+    }
   }
 
   async updateRefreshToken(sessionId: string, newRefreshToken: string): Promise<void> {

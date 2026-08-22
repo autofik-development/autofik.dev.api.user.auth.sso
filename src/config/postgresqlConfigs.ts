@@ -1,5 +1,6 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
 import dotenv from 'dotenv';
+import * as entities from '../entities';
 
 dotenv.config();
 
@@ -40,7 +41,11 @@ export const createDataSource = (): DataSource => {
     ssl: dbConfig.ssl,
     synchronize: process.env.NODE_ENV !== 'production',
     logging: process.env.DB_LOGGING === 'true',
-    entities: [__dirname + '/../entities/**/*.{ts,js}'],
+    // Static imports (not a directory glob) so entity resolution works
+    // identically whether run via ts-node, compiled dist, or Vite/Vitest —
+    // TypeORM's own glob-based dynamic import of matched files does not
+    // resolve correctly under Vite's module runner.
+    entities: Object.values(entities),
     migrations: ['src/database/migrations/*.ts'],
     subscribers: [],
     extra: {

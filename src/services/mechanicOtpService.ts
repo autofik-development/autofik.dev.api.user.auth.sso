@@ -3,7 +3,7 @@ import { Repository } from 'typeorm';
 import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource } from '../config';
 import { MechanicVerifyOtp } from '../entities';
 import { AuthError } from '../utils';
-import { Channel } from '../enum';
+import { Channel, Language } from '../enum';
 import { OtpRequestResult, OtpVerifyResult } from './types';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000;
@@ -35,7 +35,11 @@ export class MechanicOtpService {
     this.repo = AppDataSource.getRepository(MechanicVerifyOtp);
   }
 
-  async requestOtp(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
+  async requestOtp(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+  ): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
     if (process.env.TELEGRAM_GATEWAY_TEST === 'true') {
@@ -100,7 +104,7 @@ export class MechanicOtpService {
       }
     }
 
-    return this.requestViaSms(phone, mechanicId, ttl);
+    return this.requestViaSms(phone, mechanicId, ttl, appHash);
   }
 
   async verifyOtp(
@@ -216,8 +220,13 @@ export class MechanicOtpService {
     return await this.requestViaTelegram(phone, mechanicId, this.getTtlSeconds());
   }
 
-  async resendOtpViaSms(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds());
+  async resendOtpViaSms(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds(), appHash, lang);
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {
@@ -266,19 +275,26 @@ export class MechanicOtpService {
     };
   }
 
-  async sendSmsOtp(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds());
+  async sendSmsOtp(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, mechanicId, this.getTtlSeconds(), appHash, lang);
   }
 
   private async requestViaSms(
     phone: string,
     mechanicId: string | undefined,
     ttl: number,
+    appHash?: string,
+    lang?: Language,
   ): Promise<OtpRequestResult> {
     await this.invalidateActiveOtp(phone);
 
     const code = this.generateCode();
-    const sent = await this.getSmsClient().sendOtp(phone, code);
+    const sent = await this.getSmsClient().sendOtp(phone, code, appHash, lang);
 
     if (!sent.success) {
       throw new AuthError(

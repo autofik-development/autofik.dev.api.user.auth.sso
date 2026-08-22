@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Language } from '../../src/enum';
 
 const hoisted = vi.hoisted(() => {
   const mockPost = vi.fn();
@@ -107,6 +108,40 @@ describe('PlasgateSmsClient', () => {
       );
     });
 
+    it('prefixes the content with "<#>" for SMS Retriever detection', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/rest/send',
+        expect.objectContaining({ content: expect.stringMatching(/^<#>/) }),
+        expect.anything(),
+      );
+    });
+
+    it('omits the hash suffix when no appHash is configured', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).not.toContain('\n');
+    });
+
+    it('appends the app hash on its own trailing line when passed per-call', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      const lines = content.split('\n');
+      expect(lines[lines.length - 1]).toBe('FA+9qCX9VSu');
+    });
+
     it('returns success: true with the response data on a successful send', async () => {
       const responseData = { messageId: 'msg-1', to: '85512345678' };
       hoisted.mockPost.mockResolvedValue({ data: responseData });
@@ -158,7 +193,10 @@ describe('PlasgateSmsClient', () => {
     });
 
     it('treats a 203 response as a failure — Plasgate rejects credentials with 203, not 4xx', async () => {
-      hoisted.mockPost.mockResolvedValue({ status: 203, data: { message: '203 Non-Authoritative Information' } });
+      hoisted.mockPost.mockResolvedValue({
+        status: 203,
+        data: { message: '203 Non-Authoritative Information' },
+      });
 
       const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'wrong' });
       const result = await client.sendOtp('+85512345678', '123456');
@@ -191,6 +229,29 @@ describe('PlasgateSmsClient', () => {
       });
     });
 
+    it('JSON-stringifies a field error detail that is not itself a string', async () => {
+      hoisted.mockPost.mockRejectedValue({
+        response: { data: { message: { to: ['Invalid phone number', 'too short'] } } },
+      });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      const result = await client.sendOtp('+85512345678', '123456');
+
+      expect(result).toEqual({
+        success: false,
+        error: `to: ${JSON.stringify(['Invalid phone number', 'too short'])}`,
+      });
+    });
+
+    it('falls back to the generic message when the raw error is neither a string nor an object', async () => {
+      hoisted.mockPost.mockRejectedValue({ response: { data: { message: 12345 } } });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      const result = await client.sendOtp('+85512345678', '123456');
+
+      expect(result).toEqual({ success: false, error: 'Unknown SMS Gateway error' });
+    });
+
     it('falls back to a generic message when the error object is empty', async () => {
       hoisted.mockPost.mockRejectedValue({ response: { data: { message: {} } } });
 
@@ -198,6 +259,78 @@ describe('PlasgateSmsClient', () => {
       const result = await client.sendOtp('+85512345678', '123456');
 
       expect(result).toEqual({ success: false, error: 'Unknown SMS Gateway error' });
+    });
+
+    it('defaults to English content when no language is passed', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456');
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).toContain('Your phone number verification code is 123456');
+    });
+
+    it('sends Khmer content and still embeds the code when lang is "km"', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', undefined, Language.KM);
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      expect(content).toContain('123456');
+      expect(content).toMatch(/^<#>/);
+      expect(content).not.toContain('Your phone number verification code');
+    });
+
+    it('still appends the app hash on its own trailing line for Khmer content', async () => {
+      hoisted.mockPost.mockResolvedValue({ data: {} });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu', Language.KM);
+
+      const content = hoisted.mockPost.mock.calls[0][1].content as string;
+      const lines = content.split('\n');
+      expect(lines[lines.length - 1]).toBe('FA+9qCX9VSu');
+    });
+
+    it('warns when the appHash-appended OTP content exceeds the 140-byte SMS Retriever limit', async () => {
+      hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '+85512345678' } });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'a'.repeat(80));
+
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('exceeds the 140-byte'));
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe('send', () => {
+    it('strips a leading + from the phone number', async () => {
+      hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '85512345678' } });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.send('+85512345678', 'hello');
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/rest/send',
+        expect.objectContaining({ to: '85512345678', content: 'hello' }),
+        expect.anything(),
+      );
+    });
+
+    it('leaves a phone number without a leading + untouched', async () => {
+      hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '85512345678' } });
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.send('85512345678', 'hello');
+
+      expect(hoisted.mockPost).toHaveBeenCalledWith(
+        '/rest/send',
+        expect.objectContaining({ to: '85512345678' }),
+        expect.anything(),
+      );
     });
   });
 });

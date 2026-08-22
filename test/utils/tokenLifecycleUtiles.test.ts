@@ -47,11 +47,10 @@ describe('markAccessTokenRevoked — TTL derivation', () => {
   });
 
   it('falls back to 35 minutes for an already-expired token', async () => {
-    const token = jwt.sign(
-      { exp: Math.floor(Date.now() / 1000) - 100 },
-      'any-secret',
-      { algorithm: 'HS256', noTimestamp: true },
-    );
+    const token = jwt.sign({ exp: Math.floor(Date.now() / 1000) - 100 }, 'any-secret', {
+      algorithm: 'HS256',
+      noTimestamp: true,
+    });
 
     await markAccessTokenRevoked(token);
 

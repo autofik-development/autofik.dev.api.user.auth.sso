@@ -39,8 +39,9 @@ yarn-error.log*
 
 # Testing
 coverage/
+test-results/
 .nyc_output/
-
+*.env.test
 # OS
 Thumbs.db
 
@@ -48,4 +49,8 @@ docker-compose.yml
 
 docs/
 postman/
+
+# k6 load test output (see load-test/README.md)
+load-test/results/
+load-test/**/*.k6-output.*
 

@@ -82,11 +82,14 @@ export class UserLoginController {
 
   async requestTelegramOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestOtp(String(phone));
+      const result = await this.authService.requestOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+      );
       return ApiResponse.success(
         res,
         result,
@@ -100,11 +103,15 @@ export class UserLoginController {
 
   async requestSmsOtp(req: Request, res: Response) {
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.requestSmsOtp(String(phone));
+      const result = await this.authService.requestSmsOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+        res.locals?.lang,
+      );
       return ApiResponse.success(
         res,
         result,

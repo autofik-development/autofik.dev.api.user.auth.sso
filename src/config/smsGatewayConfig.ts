@@ -1,4 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
+import { Language } from '../enum';
 
 export interface PlasgateSmsConfig {
   privateKey: string;
@@ -6,6 +7,8 @@ export interface PlasgateSmsConfig {
   sender?: string;
   baseUrl?: string;
 }
+
+const SMS_RETRIEVER_MAX_BYTES = 140;
 
 export type SmsGatewayResult<T> = { success: true; result: T } | { success: false; error: string };
 
@@ -52,11 +55,40 @@ export class PlasgateSmsClient {
     });
   }
 
-  async sendOtp(phone: string, code: string): Promise<SmsGatewayResult<SmsRequestStatus>> {
+  // appHash: 11-character Android SMS Retriever API hash for the calling app,
+  // supplied per-request by the mobile client (it's derived from the app's own
+  // signing cert, so the backend has no business generating or storing it).
+  // See https://developers.google.com/identity/sms-retriever/verify
+  async sendOtp(
+    phone: string,
+    code: string,
+    appHash?: string,
+    lang: Language = Language.EN,
+  ): Promise<SmsGatewayResult<SmsRequestStatus>> {
     // Plasgate expects phone without leading +
     const to = phone.startsWith('+') ? phone.slice(1) : phone;
-    const content = `Your verification code is ${code}. Valid for 5 minutes.`;
+    const content = this.buildOtpContent(code, appHash, lang);
     return this.call<SmsRequestStatus>('/rest/send', { sender: this.sender, to, content });
+  }
+
+  // Android SMS Retriever API requires: starts with "<#>", contains the OTP, ends
+  // with the 11-char app hash on its own line with nothing after it, <=140 bytes total.
+  // Khmer text runs ~3 bytes/character in UTF-8, so a `km` message will likely exceed
+  // that budget and may be delivered as a multi-part SMS — accepted tradeoff for
+  // showing the OTP in the user's selected language.
+  private buildOtpContent(code: string, appHash?: string, lang: Language = Language.EN): string {
+    const body =
+      lang === Language.KM
+        ? `<#> លេខកូដផ្ទៀងផ្ទាត់លេខទូរស័ព្ទរបស់អ្នកគឺ ${code}។ សូមរក្សាលេខកូដនេះជាសម្ងាត់។`
+        : `<#> Your phone number verification code is ${code}. Please keep this code confidential.`;
+    const content = appHash ? `${body}\n${appHash}` : body;
+    const byteLength = Buffer.byteLength(content, 'utf8');
+    if (byteLength > SMS_RETRIEVER_MAX_BYTES) {
+      console.warn(
+        `[Plasgate] OTP message is ${byteLength} bytes, exceeds the ${SMS_RETRIEVER_MAX_BYTES}-byte SMS Retriever limit — Android auto-fill may not trigger`,
+      );
+    }
+    return content;
   }
 
   async send(phone: string, content: string): Promise<SmsGatewayResult<SmsRequestStatus>> {

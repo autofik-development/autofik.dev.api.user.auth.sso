@@ -5,6 +5,7 @@ import { UUID_RE } from './errorsUtiles';
 
 const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
 const slug = process.env.AUTHENTIK_APP_SLUG || 'authentik-user';
+const mechanicSlug = process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG || '';
 
 const jwksClient = jwksRsa({
   jwksUri: `${baseUrl}/application/o/${slug}/jwks/`,
@@ -12,20 +13,35 @@ const jwksClient = jwksRsa({
   rateLimit: true,
 });
 
-// Verifies an Authentik-issued JWT (signature via JWKS, iss, aud) and returns
-// its payload. Shared by the auth middleware and the back-channel logout
-// receiver so there is exactly one place that knows how Authentik signs.
-export async function verifyAuthentikJwt(token: string): Promise<Record<string, unknown>> {
+const mechanicJwksClient = mechanicSlug
+  ? jwksRsa({
+      jwksUri: `${baseUrl}/application/o/${mechanicSlug}/jwks/`,
+      cache: true,
+      rateLimit: true,
+    })
+  : null;
+
+export async function verifyAuthentikJwt(
+  token: string,
+  audience?: string,
+  issuer?: string,
+): Promise<Record<string, unknown>> {
   const decoded = jwt.decode(token, { complete: true });
   const kid = (decoded?.header as jwt.JwtHeader)?.kid;
 
-  const signingKey = await jwksClient.getSigningKey(kid);
+  const expectedIssuer = issuer || `${baseUrl}/application/o/${slug}/`;
+  const client =
+    mechanicJwksClient && issuer?.startsWith(`${baseUrl}/application/o/${mechanicSlug}/`)
+      ? mechanicJwksClient
+      : jwksClient;
+
+  const signingKey = await client.getSigningKey(kid);
   const publicKey = signingKey.getPublicKey();
 
-  const issuer = `${baseUrl}/application/o/${slug}/`;
-  const audience = process.env.AUTHENTIK_CLIENT_ID;
-
-  return jwt.verify(token, publicKey, { issuer, audience }) as Record<string, unknown>;
+  return jwt.verify(token, publicKey, {
+    issuer: expectedIssuer,
+    audience: audience || process.env.AUTHENTIK_CLIENT_ID,
+  }) as Record<string, unknown>;
 }
 
 const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
@@ -39,8 +55,12 @@ const CLOCK_SKEW_SECONDS = 60;
 // claim must contain the backchannel-logout member, `nonce` must be absent,
 // `iat` must be fresh, and a `sub` or `sid` must identify what to log out.
 // Throws on any violation.
-export async function verifyLogoutToken(token: string): Promise<Record<string, unknown>> {
-  const payload = await verifyAuthentikJwt(token);
+export async function verifyLogoutToken(
+  token: string,
+  audience?: string,
+  issuer?: string,
+): Promise<Record<string, unknown>> {
+  const payload = await verifyAuthentikJwt(token, audience, issuer);
 
   const events = payload.events as Record<string, unknown> | undefined;
   if (!events || !(BACKCHANNEL_LOGOUT_EVENT in events)) {

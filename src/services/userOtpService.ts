@@ -3,7 +3,7 @@ import { Repository } from 'typeorm';
 import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource } from '../config';
 import { OtpVerification } from '../entities';
 import { AuthError } from '../utils/';
-import { Channel } from '../enum';
+import { Channel, Language } from '../enum';
 import { OtpRequestResult, OtpVerifyResult } from './types';
 
 const OTP_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes for profile setup
@@ -35,7 +35,7 @@ export class UserOtpService {
     this.repo = AppDataSource.getRepository(OtpVerification);
   }
 
-  async requestOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
+  async requestOtp(phone: string, userId?: string, appHash?: string): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
     // In test mode bypass all Telegram API calls — the gateway requires balance even
@@ -108,7 +108,7 @@ export class UserOtpService {
       }
     }
 
-    return this.requestViaSms(phone, userId, ttl);
+    return this.requestViaSms(phone, userId, ttl, appHash);
   }
 
   async verifyOtp(
@@ -273,19 +273,26 @@ export class UserOtpService {
     };
   }
 
-  async sendSmsOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return await this.requestViaSms(phone, userId, this.getTtlSeconds());
+  async sendSmsOtp(
+    phone: string,
+    userId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
+    return await this.requestViaSms(phone, userId, this.getTtlSeconds(), appHash, lang);
   }
 
   private async requestViaSms(
     phone: string,
     userId: string | undefined,
     ttl: number,
+    appHash?: string,
+    lang?: Language,
   ): Promise<OtpRequestResult> {
     await this.invalidateActiveOtp(phone);
 
     const code = this.generateCode();
-    const sent = await this.getSmsClient().sendOtp(phone, code);
+    const sent = await this.getSmsClient().sendOtp(phone, code, appHash, lang);
 
     if (!sent.success) {
       throw new AuthError(

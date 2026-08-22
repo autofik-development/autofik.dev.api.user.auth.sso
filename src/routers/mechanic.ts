@@ -1,9 +1,26 @@
 import express from 'express';
-import { MechanicLoginController } from '../controller';
-import { requireAuth } from '../middleware/mechanicMiddleware';
+import {
+  MechanicLoginController,
+  MechanicProfileController,
+  MechanicInfoController,
+  MechanicSkillServiceController,
+  MechanicVerifyDocumentController,
+  MechanicLocationController,
+} from '../controller';
+import { requireAuth, requireAuthForSetup } from '../middleware/mechanicMiddleware';
+import {
+  profileImageUpload,
+  handleUploadError,
+  verifyDocumentUpload,
+} from '../utils/uploadMiddleware';
 
 const router = express.Router();
 const controller = new MechanicLoginController();
+const profileController = new MechanicProfileController();
+const infoController = new MechanicInfoController();
+const skillServiceController = new MechanicSkillServiceController();
+const verifyDocumentController = new MechanicVerifyDocumentController();
+const locationController = new MechanicLocationController();
 
 router.post('/garage/code/verify', controller.verifyGarageCode);
 router.get('/auth/start', controller.authStart);
@@ -18,5 +35,38 @@ router.post('/token/refresh', requireAuth, controller.refreshSession);
 router.post('/logout', requireAuth, controller.logout);
 router.post('/logout/all', requireAuth, controller.logoutAll);
 router.post('/auth/logout', controller.backchannelLogout);
+
+router.get('/profile', requireAuthForSetup, profileController.getProfile);
+router.get('/info', requireAuthForSetup, infoController.info);
+router.put(
+  '/profile',
+  requireAuthForSetup,
+  profileImageUpload.single('image'),
+  handleUploadError,
+  profileController.updateProfile,
+);
+router.put(
+  '/profile/image',
+  requireAuthForSetup,
+  profileImageUpload.single('image'),
+  handleUploadError,
+  profileController.updateProfileImage,
+);
+
+router.put('/skill-service', requireAuthForSetup, skillServiceController.updateSkillService);
+
+router.put('/location', requireAuthForSetup, locationController.updateLocation);
+
+router.put(
+  '/verify-document',
+  requireAuthForSetup,
+  verifyDocumentUpload.fields([
+    { name: 'selfie', maxCount: 1 },
+    { name: 'work-video', maxCount: 1 },
+    { name: 'national-id', maxCount: 1 },
+  ]),
+  handleUploadError,
+  verifyDocumentController.updateVerifyDocument,
+);
 
 export default router;

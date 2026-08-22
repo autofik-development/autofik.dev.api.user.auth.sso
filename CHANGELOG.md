@@ -31,3 +31,19 @@ Fixed:
   - fix condition check otp provider using by phone number
   - notify user if don't have telegram route to using sms
   - modify resend otp by request 2 controller check by phone request
+Date: 12-08-2026
+Feature:
+  - implement mechanic login otp telegram and sms
+  - implement mechanic refresh token and logout
+  - implement mechanic setup profile with image upload support
+  - implement skill service management for mechanics
+  - implement verify document upload for KYC (selfie, work-video, national-id)
+  - update mechanic verify document endpoint to accept multiple files in a single request
+    - support selfie, work-video, and national-id in one multipart upload
+  - remove address field from mechanic profile entity and update API
+  - implement sso new provider for mechanic freeland
+  - implement get mechanic verify token
+
+Fixed:
+  - fix swagger OpenAPI schema indentation for multipart profile update body
+  - remove address from mechanic profile response and update payload
