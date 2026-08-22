@@ -440,7 +440,12 @@ describe('UserOtpService', () => {
       const service = new UserOtpService();
       const result = await service.resendOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+        undefined,
+      );
       expect(result.channel).toBe('sms');
     });
 
@@ -455,15 +460,24 @@ describe('UserOtpService', () => {
       const service = new UserOtpService();
       const result = await service.resendOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+        undefined,
+      );
       expect(result.channel).toBe('sms');
     });
 
     it('falls back to a generic message when the SMS gateway send fails without an error string', async () => {
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
       hoisted.mockSendOtp.mockResolvedValue({ success: false });
 
       const service = new UserOtpService();
-      await expect(service.resendOtpViaSms('+15551234567', 'user-1')).rejects.toMatchObject({
+      await expect(service.resendOtp('+15551234567', 'user-1')).rejects.toMatchObject({
         code: 'SMS_GATEWAY_ERROR',
         statusCode: 502,
         message: 'Failed to send SMS verification code',
@@ -762,21 +776,27 @@ describe('UserOtpService', () => {
   });
 
   describe('missing gateway configuration', () => {
-    it('throws when TELEGRAM_GATEWAY_TOKEN is not configured (resendOtpViaTelegram has no fallback)', async () => {
+    it('falls back to SMS successfully when TELEGRAM_GATEWAY_TOKEN is not configured', async () => {
       delete process.env.TELEGRAM_GATEWAY_TOKEN;
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
 
       const service = new UserOtpService();
-      await expect(service.resendOtpViaTelegram('+15551234567', 'user-1')).rejects.toThrow(
-        'Missing required environment variable: TELEGRAM_GATEWAY_TOKEN',
-      );
+      const result = await service.resendOtp('+15551234567', 'user-1');
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalled();
+      expect(result.channel).toBe('sms');
     });
 
-    it('throws when PLASGATE_PRIVATE_KEY/PLASGATE_SECRET_KEY are not configured (resendOtpViaSms has no fallback)', async () => {
+    it('throws when Telegram fails and PLASGATE_PRIVATE_KEY/PLASGATE_SECRET_KEY are not configured', async () => {
       delete process.env.PLASGATE_PRIVATE_KEY;
       delete process.env.PLASGATE_SECRET_KEY;
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
 
       const service = new UserOtpService();
-      await expect(service.resendOtpViaSms('+15551234567', 'user-1')).rejects.toThrow(
+      await expect(service.resendOtp('+15551234567', 'user-1')).rejects.toThrow(
         'Missing required environment variables: PLASGATE_PRIVATE_KEY, PLASGATE_SECRET_KEY',
       );
     });
