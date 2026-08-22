@@ -19,8 +19,7 @@ export class UserLoginController {
     this.requestSmsOtp = this.requestSmsOtp.bind(this);
     this.verifySmsOtp = this.verifySmsOtp.bind(this);
     this.verifyTelegramOtp = this.verifyTelegramOtp.bind(this);
-    this.resendTelegramOtp = this.resendTelegramOtp.bind(this);
-    this.resendSmsOtp = this.resendSmsOtp.bind(this);
+    this.resendOtp = this.resendOtp.bind(this);
     this.refreshSession = this.refreshSession.bind(this);
     this.logout = this.logout.bind(this);
     this.logoutAll = this.logoutAll.bind(this);
@@ -144,41 +143,14 @@ export class UserLoginController {
     );
   }
 
-  async resendTelegramOtp(req: Request, res: Response) {
+  async resendOtp(req: Request, res: Response) {
     try {
       const { phone } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
       }
-      const result = await this.authService.resendOtpViaTelegram(String(phone));
-      return ApiResponse.success(
-        res,
-        result,
-        'Telegram OTP resent successfully',
-        'RESEND_OTP_SUCCESS',
-      );
-    } catch (err) {
-      return this.handleError(res, err);
-    }
-  }
-
-  async resendSmsOtp(req: Request, res: Response) {
-    try {
-      const { phone, appHash } = req.body || {};
-      if (!phone) {
-        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
-      }
-      const result = await this.authService.resendOtpViaSms(
-        String(phone),
-        appHash ? String(appHash) : undefined,
-        res.locals?.lang,
-      );
-      return ApiResponse.success(
-        res,
-        result,
-        'SMS OTP resent successfully',
-        'RESEND_SMS_OTP_SUCCESS',
-      );
+      const result = await this.authService.resendOtp(String(phone));
+      return ApiResponse.success(res, result, 'OTP resent successfully', 'RESEND_OTP_SUCCESS');
     } catch (err) {
       return this.handleError(res, err);
     }

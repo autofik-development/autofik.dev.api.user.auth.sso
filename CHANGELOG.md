@@ -25,6 +25,12 @@ Fixed:
   - update node env for loading secret path for production key with kubernetes secret
 
 Version: 1.0.2
+Date: 21-08-2026
+
+Fixed:
+  - fix condition check otp provider using by phone number
+  - notify user if don't have telegram route to using sms
+  - modify resend otp by request 2 controller check by phone request
 Date: 12-08-2026
 Feature:
   - implement mechanic login otp telegram and sms

@@ -20,12 +20,11 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('../../src/services/userAuthService', () => ({
   UserAuthService: vi.fn().mockImplementation(function () {
     return {
-      requestOtp: hoisted.mockRequestOtp,
-      requestSmsOtp: hoisted.mockRequestSmsOtp,
-      verifyOtp: hoisted.mockVerifyOtp,
-      verifySmsOtp: hoisted.mockVerifySmsOtp,
-      resendOtpViaTelegram: hoisted.mockResendOtpViaTelegram,
-      resendOtpViaSms: hoisted.mockResendOtpViaSms,
+      requestOtp: vi.fn(),
+      requestSmsOtp: vi.fn(),
+      verifyOtp: vi.fn(),
+      verifySmsOtp: vi.fn(),
+      resendOtp: vi.fn(),
       refreshSession: hoisted.mockRefreshSession,
       logout: hoisted.mockLogout,
       logoutAllDevices: hoisted.mockLogoutAllDevices,

@@ -412,7 +412,7 @@ describe('UserOtpService', () => {
     });
   });
 
-  describe('resendOtpViaTelegram', () => {
+  describe('resendOtp', () => {
     it('invalidates the previous OTP and sends a new Telegram OTP', async () => {
       hoisted.mockRedis.get.mockResolvedValue('old-req-id');
       hoisted.mockSendVerificationMessage.mockResolvedValue({
@@ -421,7 +421,7 @@ describe('UserOtpService', () => {
       });
 
       const service = new UserOtpService();
-      const result = await service.resendOtpViaTelegram('+15551234567', 'user-1');
+      const result = await service.resendOtp('+15551234567', 'user-1');
 
       expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp:old-req-id');
       expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp_active:+15551234567');
@@ -429,30 +429,34 @@ describe('UserOtpService', () => {
       expect(result.channel).toBe('telegram');
     });
 
-    it('falls back to a generic message when the gateway send fails without an error string', async () => {
-      hoisted.mockSendVerificationMessage.mockResolvedValue({ success: false });
-
-      const service = new UserOtpService();
-      await expect(service.resendOtpViaTelegram('+15551234567', 'user-1')).rejects.toMatchObject({
-        code: 'TELEGRAM_GATEWAY_ERROR',
-        statusCode: 502,
-        message: 'Failed to send verification code',
-      });
-    });
-  });
-
-  describe('resendOtpViaSms', () => {
-    it('invalidates the previous OTP and sends a new SMS OTP', async () => {
+    it('falls back to SMS when the phone has no Telegram account', async () => {
       hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
       hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
 
       const service = new UserOtpService();
-      const result = await service.resendOtpViaSms('+15551234567', 'user-1');
+      const result = await service.resendOtp('+15551234567', 'user-1');
 
-      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp:old-req-id');
-      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp_active:+15551234567');
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
       expect(result.channel).toBe('sms');
-      expect(result.requestId).toBeDefined();
+    });
+
+    it('falls back to SMS when the Telegram gateway send fails for another reason', async () => {
+      hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_INVALID',
+      });
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new UserOtpService();
+      const result = await service.resendOtp('+15551234567', 'user-1');
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith('+15551234567', expect.any(String));
+      expect(result.channel).toBe('sms');
     });
 
     it('falls back to a generic message when the SMS gateway send fails without an error string', async () => {
