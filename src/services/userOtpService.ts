@@ -58,7 +58,7 @@ export class UserOtpService {
       };
     }
 
-    return this.sendViaTelegramWithSmsFallback(phone, userId, ttl);
+    return this.sendViaTelegramWithSmsFallback(phone, userId, ttl, appHash);
   }
 
   // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
@@ -68,6 +68,7 @@ export class UserOtpService {
     phone: string,
     userId: string | undefined,
     ttl: number,
+    appHash?: string,
   ): Promise<OtpRequestResult> {
     try {
       return await this.requestViaTelegram(phone, userId, ttl);
