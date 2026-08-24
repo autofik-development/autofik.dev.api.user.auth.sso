@@ -12,6 +12,7 @@ Single Sign-On authentication service for the Autofik platform. Supports OTP log
 - **Cache / OTP state:** Redis
 - **OTP channels:** Telegram Gateway (primary), Plasgate SMS (fallback)
 - **Storage:** MinIO / S3-compatible (profile images)
+- **Tracing:** OpenTelemetry → Jaeger
 
 ---
 
@@ -106,7 +107,32 @@ S3_FORCE_PATH_STYLE=true
 
 # CORS
 CORS_ORIGIN=http://localhost:3000,http://localhost:5173
+
+# Jaeger / OpenTelemetry tracing
+JAEGER_ENABLED=true
+JAEGER_SERVICE_NAME=autofik-sso-service
+JAEGER_EXPORTER_OTLP_ENDPOINT=http://localhost:4318/v1/traces
+JAEGER_SAMPLE_RATIO=1
 ```
+
+---
+
+## Distributed Tracing (Jaeger / OpenTelemetry)
+
+Requests are traced end-to-end (HTTP → Express routes → Postgres/Redis calls) with [OpenTelemetry](https://opentelemetry.io/), exported over OTLP to Jaeger.
+
+```bash
+# Start a local Jaeger instance (UI + OTLP receiver)
+docker compose -f docker/docker-compose.yaml up jaeger
+
+# Then browse traces at:
+# http://localhost:16686
+```
+
+- `JAEGER_ENABLED=false` turns tracing off entirely (it's always off when `NODE_ENV=test`).
+- `JAEGER_EXPORTER_OTLP_ENDPOINT` points at Jaeger's OTLP/HTTP receiver — swap it for any other OTLP-compatible collector.
+- `JAEGER_SAMPLE_RATIO` (0–1) controls what fraction of requests get traced; lower it in high-traffic environments.
+- The `/health` endpoint is excluded from tracing to avoid noise from health checks.
 
 ---
 

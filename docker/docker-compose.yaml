@@ -1,7 +1,21 @@
 services:
-  web-api:
-    image: autofikbyslaap/dev.api.sso:internal
+  # web-api:
+  #   image: autofikbyslaap/dev.api.sso:internal
+  #   ports:
+  #     - '4000:4000'
+  #   env_file:
+  #     - ../.env
+  #   depends_on:
+  #     - jaeger
+
+  # Jaeger all-in-one — local tracing backend. Accepts traces over OTLP
+  # (see JAEGER_EXPORTER_OTLP_ENDPOINT in .env) and serves the UI at
+  # http://localhost:16686.
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      COLLECTOR_OTLP_ENABLED: 'true'
     ports:
-      - '4000:4000'
-    env_file:
-      - ../.env
+      - '16686:16686' # Jaeger UI
+      - '4318:4318' # OTLP/HTTP receiver
+      - '4317:4317' # OTLP/gRPC receiver

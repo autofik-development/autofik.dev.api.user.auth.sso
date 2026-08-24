@@ -1,3 +1,6 @@
+// Tracing must be initialized before any other module (pg, express, etc.)
+// is imported so OpenTelemetry can patch them on first require.
+import './tracing';
 import 'reflect-metadata';
 import pg from 'pg';
 pg.types.setTypeParser(1114, (val: string) => new Date(val + 'Z')); // timestamp → always parse as UTC
