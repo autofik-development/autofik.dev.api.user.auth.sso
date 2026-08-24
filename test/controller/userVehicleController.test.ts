@@ -47,14 +47,28 @@ vi.mock('../../src/utils', () => ({
   },
   ApiResponse: {
     success: vi.fn(
-      (res: Response, data: unknown, _msg: string, code: string, status = 200) =>
-        res.status(status).json({ status: 'success', code, data }),
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+      ) => res.status(status).json({ status: 'success', code, state, data }),
     ),
-    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'failure', message, code }),
+    failure: vi.fn(
+      (res: Response, message: string, code: string, status: number, state?: string) =>
+        res.status(status).json({ status: 'failure', message, code, state }),
     ),
-    error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'error', message, code }),
+    error: vi.fn(
+      (
+        res: Response,
+        message: string,
+        code: string,
+        status: number,
+        _details?: unknown,
+        state?: string,
+      ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
   SessionServiceUtiles: vi.fn().mockImplementation(function () {
@@ -112,7 +126,11 @@ describe('UserVehicleController.listVehicles', () => {
     expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'VEHICLE_LIST_SUCCESS', data: { vehicles: [] } }),
+      expect.objectContaining({
+        code: 'VEHICLE_LIST_SUCCESS',
+        state: 'user_vehicle_list',
+        data: { vehicles: [] },
+      }),
     );
   });
 
@@ -169,7 +187,11 @@ describe('UserVehicleController.listVehicles', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB down' }),
+      expect.objectContaining({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'DB down',
+        state: 'user_vehicle_list',
+      }),
     );
     errSpy.mockRestore();
   });
@@ -220,6 +242,7 @@ describe('UserVehicleController.getVehicle', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'VEHICLE_GET_SUCCESS',
+        state: 'user_vehicle_get',
         data: { vehicle: { id: 'v1', carBrand: 'Toyota', createdAt: null, updatedAt: null } },
       }),
     );
@@ -246,7 +269,11 @@ describe('UserVehicleController.getVehicle', () => {
 
     expect(status).toHaveBeenCalledWith(404);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'VEHICLE_NOT_FOUND', message: 'Vehicle not found' }),
+      expect.objectContaining({
+        code: 'VEHICLE_NOT_FOUND',
+        message: 'Vehicle not found',
+        state: 'user_vehicle_get',
+      }),
     );
   });
 
@@ -322,7 +349,7 @@ describe('UserVehicleController.createVehicle', () => {
         licensePlate: 'ABC-123',
       },
     } as unknown as Request;
-    const { res, status } = makeRes();
+    const { res, status, json } = makeRes();
 
     await controller.createVehicle(req, res);
 
@@ -334,6 +361,9 @@ describe('UserVehicleController.createVehicle', () => {
       licensePlate: 'ABC-123',
     });
     expect(status).toHaveBeenCalledWith(201);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VEHICLE_CREATE_SUCCESS', state: 'user_vehicle_create' }),
+    );
   });
 
   it('falls back to an empty object when req.body itself is missing', async () => {
@@ -396,7 +426,9 @@ describe('UserVehicleController.createVehicle', () => {
     await controller.createVehicle(req, res);
 
     expect(status).toHaveBeenCalledWith(500);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', state: 'user_vehicle_create' }),
+    );
     errSpy.mockRestore();
   });
 
@@ -453,7 +485,9 @@ describe('UserVehicleController.updateVehicle', () => {
       licensePlate: undefined,
     });
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VEHICLE_UPDATE_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VEHICLE_UPDATE_SUCCESS', state: 'user_vehicle_update' }),
+    );
   });
 
   it('falls back to an empty object when req.body itself is missing', async () => {
@@ -507,7 +541,9 @@ describe('UserVehicleController.updateVehicle', () => {
     await controller.updateVehicle(req, res);
 
     expect(status).toHaveBeenCalledWith(403);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VEHICLE_FORBIDDEN' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VEHICLE_FORBIDDEN', state: 'user_vehicle_update' }),
+    );
   });
 
   it('returns 500 when the service throws a generic Error', async () => {
@@ -584,7 +620,9 @@ describe('UserVehicleController.deleteVehicle', () => {
     await controller.deleteVehicle(req, res);
 
     expect(status).toHaveBeenCalledWith(404);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VEHICLE_NOT_FOUND' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VEHICLE_NOT_FOUND', state: 'user_vehicle_delete' }),
+    );
   });
 
   it('returns 500 when the service throws a generic Error', async () => {

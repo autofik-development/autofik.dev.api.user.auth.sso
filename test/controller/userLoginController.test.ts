@@ -50,14 +50,29 @@ vi.mock('../../src/utils', () => ({
     INVALID_TOKEN: { message: 'Invalid token', code: 'INVALID_TOKEN' },
   },
   ApiResponse: {
-    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
-      res.status(200).json({ code, data }),
+    success: vi.fn(
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+      ) => res.status(status).json({ code, state, data }),
     ),
-    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'failure', message, code }),
+    failure: vi.fn(
+      (res: Response, message: string, code: string, status: number, state?: string) =>
+        res.status(status).json({ status: 'failure', message, code, state }),
     ),
-    error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'error', message, code }),
+    error: vi.fn(
+      (
+        res: Response,
+        message: string,
+        code: string,
+        status: number,
+        _details?: unknown,
+        state?: string,
+      ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
   UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
@@ -124,7 +139,12 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
     expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'REQUEST_OTP_SUCCESS',
+        state: 'user_otp_request_telegram',
+      }),
+    );
   });
 
   it('passes appHash through when provided', async () => {
@@ -158,6 +178,7 @@ describe('UserLoginController.requestTelegramOtp', () => {
         status: 'failure',
         message: 'Too many requests',
         code: 'RATE_LIMITED',
+        state: 'user_otp_request_telegram',
       }),
     );
   });
@@ -178,6 +199,7 @@ describe('UserLoginController.requestTelegramOtp', () => {
         status: 'error',
         message: 'telegram down',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_otp_request_telegram',
       }),
     );
 
@@ -221,7 +243,12 @@ describe('UserLoginController.requestSmsOtp', () => {
 
     expect(hoisted.mockRequestSmsOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_SMS_OTP_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'REQUEST_SMS_OTP_SUCCESS',
+        state: 'user_otp_request_sms',
+      }),
+    );
   });
 
   it('passes appHash through when provided', async () => {
@@ -253,6 +280,7 @@ describe('UserLoginController.requestSmsOtp', () => {
         status: 'error',
         message: 'sms gateway down',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_otp_request_sms',
       }),
     );
 
@@ -314,7 +342,9 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       expect.objectContaining({ phone: '+855123456789', code: '123456' }),
     );
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS', state: 'user_otp_verify_telegram' }),
+    );
   });
 
   it('verifies using requestId alone (no phone) and forwards deviceId', async () => {
@@ -403,6 +433,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
         status: 'failure',
         message: 'Invalid or expired code',
         code: 'OTP_INVALID',
+        state: 'user_otp_verify_telegram',
       }),
     );
   });
@@ -425,7 +456,9 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       expect.objectContaining({ phone: '+855123456789', code: '123456' }),
     );
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'SMS_OTP_VERIFY_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'SMS_OTP_VERIFY_SUCCESS', state: 'user_otp_verify_sms' }),
+    );
   });
 
   it('returns 400 when verifySmsOtp is called without code', async () => {
@@ -503,7 +536,9 @@ describe('UserLoginController.resendOtp', () => {
 
     expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789');
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'RESEND_OTP_SUCCESS', state: 'user_otp_resend' }),
+    );
   });
 
   it('returns the AuthError response when resendOtp throws an AuthError', async () => {
@@ -544,6 +579,7 @@ describe('UserLoginController.resendOtp', () => {
         status: 'error',
         message: 'telegram down',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_otp_resend',
       }),
     );
 
@@ -592,7 +628,9 @@ describe('UserLoginController.authStart', () => {
       expect.objectContaining({ httpOnly: true, sameSite: 'lax', maxAge: 5 * 60 * 1000 }),
     );
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_START' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'OAUTH_START', state: 'user_oauth_start' }),
+    );
   });
 
   it('uses the deviceId from the query string when provided', async () => {
@@ -623,6 +661,7 @@ describe('UserLoginController.authStart', () => {
         status: 'error',
         message: 'oauth provider down',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_oauth_start',
       }),
     );
 
@@ -645,7 +684,12 @@ describe('UserLoginController.authCallback', () => {
 
     expect(status).toHaveBeenCalledWith(400);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ status: 'failure', message: 'User denied', code: 'OAUTH_DENIED' }),
+      expect.objectContaining({
+        status: 'failure',
+        message: 'User denied',
+        code: 'OAUTH_DENIED',
+        state: 'user_oauth_callback',
+      }),
     );
     expect(hoisted.mockHandleOAuthCallback).not.toHaveBeenCalled();
   });
@@ -714,7 +758,9 @@ describe('UserLoginController.authCallback', () => {
       expect.objectContaining({ cookieToken: 'cookie-token' }),
     );
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'OAUTH_LOGIN_SUCCESS', state: 'user_oauth_callback' }),
+    );
   });
 
   it('returns the AuthError response when handleOAuthCallback throws an AuthError', async () => {
@@ -741,6 +787,7 @@ describe('UserLoginController.authCallback', () => {
         status: 'failure',
         message: 'State mismatch',
         code: 'OAUTH_STATE_MISMATCH',
+        state: 'user_oauth_callback',
       }),
     );
   });
@@ -785,7 +832,9 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
     expect(hoisted.mockRefreshSession).toHaveBeenCalledWith('owner-session-id', undefined);
     expect(hoisted.mockRefreshSession).not.toHaveBeenCalledWith('attacker-uuid');
     expect(status).toHaveBeenCalledWith(200);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'TOKEN_REFRESH_SUCCESS', state: 'user_token_refresh' }),
+    );
   });
 
   it('forwards body.accessToken for upstream revocation without letting it pick the session', async () => {
@@ -874,6 +923,7 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
         status: 'error',
         message: 'session store down',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_token_refresh',
       }),
     );
 
@@ -943,7 +993,9 @@ describe('UserLoginController.logout / logoutAll', () => {
       undefined,
     );
     expect(hoisted.mockLogout).not.toHaveBeenCalled();
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'LOGOUT_ALL_SUCCESS' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'LOGOUT_ALL_SUCCESS', state: 'user_logout_all' }),
+    );
   });
 
   it('logout treats a missing request body as an empty object', async () => {
@@ -982,6 +1034,7 @@ describe('UserLoginController.logout / logoutAll', () => {
         status: 'failure',
         message: 'Session not found',
         code: 'SESSION_NOT_FOUND',
+        state: 'user_logout',
       }),
     );
   });
@@ -1006,6 +1059,7 @@ describe('UserLoginController.logout / logoutAll', () => {
         status: 'error',
         message: 'revocation failed',
         code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_logout_all',
       }),
     );
 

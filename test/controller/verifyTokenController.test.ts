@@ -17,14 +17,29 @@ vi.mock('../../src/services/userVerifyTokenService', () => ({
 
 vi.mock('../../src/utils', () => ({
   ApiResponse: {
-    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
-      res.status(200).json({ status: 'success', code, data }),
+    success: vi.fn(
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+      ) => res.status(status).json({ status: 'success', code, state, data }),
     ),
-    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'failure', message, code }),
+    failure: vi.fn(
+      (res: Response, message: string, code: string, status: number, state?: string) =>
+        res.status(status).json({ status: 'failure', message, code, state }),
     ),
-    error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'error', message, code }),
+    error: vi.fn(
+      (
+        res: Response,
+        message: string,
+        code: string,
+        status: number,
+        _details?: unknown,
+        state?: string,
+      ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
 }));
@@ -131,7 +146,11 @@ describe('VerifyTokenController.list', () => {
 
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'VERIFY_TOKEN_LIST_SUCCESS', data: [verifiedToken] }),
+      expect.objectContaining({
+        code: 'VERIFY_TOKEN_LIST_SUCCESS',
+        state: 'user_verify_token_list',
+        data: [verifiedToken],
+      }),
     );
   });
 
@@ -144,7 +163,11 @@ describe('VerifyTokenController.list', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' }),
+      expect.objectContaining({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'DB unavailable',
+        state: 'user_verify_token_list',
+      }),
     );
   });
 
