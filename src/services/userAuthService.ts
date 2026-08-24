@@ -423,14 +423,20 @@ export class UserAuthService {
 
     await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { userId: user.id });
 
+    // Profile step alone (no vehicle requirement) — a returning user who
+    // hasn't set up a profile yet still gets sent back to 'register', not
+    // 'resume_onboarding'.
+    const profileCompleted = await this.userService.isProfileCompleted(user.id);
     // ensure, not just check: a user who completed onboarding while the record
     // write failed gets backfilled here instead of staying unverified forever.
     const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const loginState: VerifyOtpResult['state'] = isNewUser
       ? 'register'
-      : !profileVerified
-        ? 'resume_onboarding'
-        : 'login';
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
 
     const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
       userAgent: params.userAgent,
@@ -537,14 +543,20 @@ export class UserAuthService {
       );
     }
 
+    // Profile step alone (no vehicle requirement) — a returning user who
+    // hasn't set up a profile yet still gets sent back to 'register', not
+    // 'resume_onboarding'.
+    const profileCompleted = await this.userService.isProfileCompleted(user.id);
     // ensure, not just check: a user who completed onboarding while the record
     // write failed gets backfilled here instead of staying unverified forever.
     const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const state: VerifyOtpResult['state'] = isNewUser
       ? 'register'
-      : !profileVerified
-        ? 'resume_onboarding'
-        : 'login';
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
 
     // End the previous session at Authentik before issueTokens discards the
     // local row — revokes the RT so it stays valid at Authentik for months,

@@ -92,11 +92,26 @@ export class UserService {
     return await this.profileRepository.findOne({ where: { userId } });
   }
 
+  // The profile-setup step alone: a named profile with an image. Independent
+  // of vehicles, so callers can tell "hasn't started the profile step" apart
+  // from "finished the profile step but still owes a vehicle".
+  private meetsProfileBar(profile: UserProfile | null): boolean {
+    return Boolean(profile?.id && profile.username && profile.profileImage);
+  }
+
   // The single definition of "profile complete": a named profile with an image,
   // plus at least one vehicle. Both callers below share it so the read-only
   // check and the record writer can never drift apart.
   private meetsVerificationBar(profile: UserProfile | null, vehicleCount: number): boolean {
-    return Boolean(profile?.id && profile.username && profile.profileImage && vehicleCount > 0);
+    return this.meetsProfileBar(profile) && vehicleCount > 0;
+  }
+
+  // Profile step only (no vehicle requirement) — used to decide whether a
+  // returning user should be sent back to profile setup ('register') or is
+  // past it and just owes a vehicle ('resume_onboarding').
+  async isProfileCompleted(userId: string): Promise<boolean> {
+    const profile = await this.profileRepository.findOne({ where: { userId } });
+    return this.meetsProfileBar(profile);
   }
 
   async isProfileAndVehicleVerified(userId: string): Promise<boolean> {
