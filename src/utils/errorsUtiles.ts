@@ -57,6 +57,11 @@ export const ErrorCodeUtiles = {
     statusCode: 502,
     message: 'Failed to send SMS verification code',
   },
+  TELEGRAM_GATEWAY_ERROR: {
+    code: 'TELEGRAM_GATEWAY_ERROR',
+    statusCode: 502,
+    message: 'Failed to reach the Telegram gateway',
+  },
   INVALID_GARAGE_CODE: {
     code: 'INVALID_GARAGE_CODE',
     statusCode: 404,

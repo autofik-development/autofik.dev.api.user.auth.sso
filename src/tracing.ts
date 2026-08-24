@@ -18,6 +18,11 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic
 
 const isEnabled = process.env.JAEGER_ENABLED !== 'false' && process.env.NODE_ENV !== 'test';
 
+// Endpoints excluded from tracking — health checks and swagger docs (its UI
+// assets live under /api-docs/* too) would otherwise flood every trace
+// backend with noise.
+const UNTRACKED_ENDPOINTS = ['/health', '/api-docs'];
+
 if (isEnabled) {
   const serviceName = process.env.JAEGER_SERVICE_NAME || 'autofik-sso-service';
   // Jaeger (>=1.35) ingests traces natively over OTLP/HTTP on this endpoint.
@@ -34,9 +39,9 @@ if (isEnabled) {
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(sampleRatio) }),
     instrumentations: [
       getNodeAutoInstrumentations({
-        // Health checks would otherwise flood every trace backend with noise.
         '@opentelemetry/instrumentation-http': {
-          ignoreIncomingRequestHook: (req) => req.url === '/health',
+          ignoreIncomingRequestHook: (req) =>
+            UNTRACKED_ENDPOINTS.some((endpoint) => req.url?.startsWith(endpoint)),
         },
         '@opentelemetry/instrumentation-fs': { enabled: false },
       }),
