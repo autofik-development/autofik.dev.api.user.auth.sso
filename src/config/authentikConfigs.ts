@@ -133,6 +133,8 @@ export class AuthentikClient {
     firstName?: string,
     lastName?: string,
   ) {
+    const logTag = `[AuthentikClient.registerUserByEmailProvider username=${username}]`;
+    console.log(`${logTag} start`);
     try {
       const name = `${firstName || ''} ${lastName || ''}`.trim();
 
@@ -161,6 +163,7 @@ export class AuthentikClient {
           { headers: this.getAuthHeader() },
         );
 
+        console.log(`${logTag} created new Authentik user pk=${user.pk}`);
         return { success: true, user, isNew: true };
       } catch (error: any) {
         const parsed = parseAuthentikError(error);
@@ -175,12 +178,14 @@ export class AuthentikClient {
           user = existing.data.results?.[0];
 
           if (!user) {
+            console.error(`${logTag} user exists but could not be fetched`);
             return {
               success: false,
               error: 'User exists but cannot fetch user data',
             };
           }
 
+          console.log(`${logTag} resolved to existing Authentik user pk=${user.pk}`);
           return {
             success: true,
             user,
@@ -191,6 +196,7 @@ export class AuthentikClient {
         throw error;
       }
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -205,9 +211,12 @@ export class AuthentikClient {
     firstName?: string,
     lastName?: string,
   ) {
+    const logTag = `[AuthentikClient.loginUserByPhone username=${username}]`;
+    console.log(`${logTag} start`);
     try {
       // Authentik rejects blank username/name on user creation.
       if (!username) {
+        console.error(`${logTag} rejected: username is required`);
         return { success: false, error: 'username is required to provision an Authentik user' };
       }
       const name = `${firstName || ''} ${lastName || ''}`.trim() || username;
@@ -237,6 +246,7 @@ export class AuthentikClient {
           { headers: this.getAuthHeader() },
         );
 
+        console.log(`${logTag} created new Authentik user pk=${user.pk}`);
         return { success: true, user, isNew: true };
       } catch (error: any) {
         const parsed = parseAuthentikError(error);
@@ -251,12 +261,14 @@ export class AuthentikClient {
           user = existing.data.results?.[0];
 
           if (!user) {
+            console.error(`${logTag} user exists but could not be fetched`);
             return {
               success: false,
               error: 'User exists but cannot fetch user data',
             };
           }
 
+          console.log(`${logTag} resolved to existing Authentik user pk=${user.pk}`);
           return {
             success: true,
             user,
@@ -267,6 +279,7 @@ export class AuthentikClient {
         throw error;
       }
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -275,6 +288,8 @@ export class AuthentikClient {
   }
   // ✅ FIXED OAuth (URL-encoded)
   async getToken(username: string, password: string) {
+    const logTag = `[AuthentikClient.getToken username=${username}]`;
+    console.log(`${logTag} start`);
     try {
       const response = await this.client.post(
         '/application/o/token/',
@@ -292,6 +307,7 @@ export class AuthentikClient {
         },
       );
 
+      console.log(`${logTag} succeeded`);
       return {
         success: true,
         accessToken: response.data.access_token,
@@ -299,6 +315,7 @@ export class AuthentikClient {
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -307,6 +324,8 @@ export class AuthentikClient {
   }
 
   async refreshToken(refreshToken: string) {
+    const logTag = '[AuthentikClient.refreshToken]';
+    console.log(`${logTag} start`);
     try {
       const response = await this.client.post(
         '/application/o/token/',
@@ -323,6 +342,7 @@ export class AuthentikClient {
         },
       );
 
+      console.log(`${logTag} succeeded`);
       return {
         success: true,
         accessToken: response.data.access_token,
@@ -330,6 +350,7 @@ export class AuthentikClient {
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -341,6 +362,8 @@ export class AuthentikClient {
     username: string,
     appPasswordKey: string,
   ): Promise<{ accessToken: string; expiresIn: number }> {
+    const logTag = `[AuthentikClient.mintToken username=${username}]`;
+    console.log(`${logTag} start`);
     try {
       const scope = clientTokenScope({ offline: false });
       const response = await this.client.post(
@@ -358,16 +381,20 @@ export class AuthentikClient {
         },
       );
 
+      console.log(`${logTag} succeeded`);
       return {
         accessToken: response.data.access_token,
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       throw new Error(`Failed to mint token: ${parseAuthentikError(error)}`);
     }
   }
 
   async getUserInfo(accessToken: string) {
+    const logTag = '[AuthentikClient.getUserInfo]';
+    console.log(`${logTag} start`);
     try {
       const res = await this.client.get('/application/o/userinfo/', {
         headers: {
@@ -375,8 +402,10 @@ export class AuthentikClient {
         },
       });
 
+      console.log(`${logTag} succeeded preferred_username=${res.data?.preferred_username}`);
       return { success: true, user: res.data };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -385,6 +414,8 @@ export class AuthentikClient {
   }
 
   async revokeToken(token: string, tokenTypeHint?: 'access_token' | 'refresh_token') {
+    const logTag = `[AuthentikClient.revokeToken tokenTypeHint=${tokenTypeHint ?? '(none)'}]`;
+    console.log(`${logTag} start`);
     try {
       await this.client.post(
         '/application/o/revoke/',
@@ -401,8 +432,10 @@ export class AuthentikClient {
         },
       );
 
+      console.log(`${logTag} succeeded`);
       return { success: true };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -416,7 +449,10 @@ export class AuthentikClient {
   // each session's owner pk before deleting, so a filter regression can
   // never wipe other users' sessions.
   async deleteUserSessions(username: string, expectedUserPk: string) {
+    const logTag = `[AuthentikClient.deleteUserSessions username=${username} userPk=${expectedUserPk}]`;
+    console.log(`${logTag} start`);
     if (!username || !expectedUserPk) {
+      console.error(`${logTag} rejected: username and user pk are required`);
       return {
         success: false,
         error: 'username and user pk are required to delete sessions',
@@ -458,8 +494,10 @@ export class AuthentikClient {
         if (deletedThisPage === 0) break;
       }
 
+      console.log(`${logTag} succeeded deleted=${deleted}/${total}`);
       return { success: true, deleted, total };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -473,7 +511,10 @@ export class AuthentikClient {
   // user are serialized by a Redis lock, so the newest owned session is the
   // one this flow just made.
   async findNewestSessionUuid(username: string, expectedUserPk: string) {
+    const logTag = `[AuthentikClient.findNewestSessionUuid username=${username} userPk=${expectedUserPk}]`;
+    console.log(`${logTag} start`);
     if (!username || !expectedUserPk) {
+      console.error(`${logTag} rejected: username and user pk are required`);
       return {
         success: false as const,
         error: 'username and user pk are required to find a session',
@@ -489,13 +530,16 @@ export class AuthentikClient {
         res.data?.results ?? [];
       const owned = sessions.filter((s) => String(s.user) === String(expectedUserPk));
       if (owned.length === 0) {
+        console.log(`${logTag} succeeded, no owned session found`);
         return { success: true as const, uuid: undefined };
       }
       const newest = owned.reduce((a, b) =>
         new Date(a.last_used ?? 0) >= new Date(b.last_used ?? 0) ? a : b,
       );
+      console.log(`${logTag} succeeded uuid=${newest.uuid}`);
       return { success: true as const, uuid: newest.uuid };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false as const,
         error: parseAuthentikError(error),
@@ -504,16 +548,21 @@ export class AuthentikClient {
   }
 
   async deleteSessionByUuid(sessionUuid: string) {
+    const logTag = `[AuthentikClient.deleteSessionByUuid sessionUuid=${sessionUuid}]`;
+    console.log(`${logTag} start`);
     try {
       await this.client.delete(`/api/v3/core/authenticated_sessions/${sessionUuid}/`, {
         headers: this.getAuthHeader(),
       });
+      console.log(`${logTag} succeeded`);
       return { success: true as const };
     } catch (error: any) {
       // Already gone counts as done — sessions self-expire within ~a day.
       if (error?.response?.status === 404) {
+        console.log(`${logTag} already gone (404), treating as success`);
         return { success: true as const };
       }
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false as const,
         error: parseAuthentikError(error),
@@ -525,6 +574,8 @@ export class AuthentikClient {
   // endpoint — revoke silently returns 200 for token strings it doesn't
   // recognize, so stale stored tokens would otherwise survive.
   async deleteUserOauthTokens(userPk: string) {
+    const logTag = `[AuthentikClient.deleteUserOauthTokens userPk=${userPk}]`;
+    console.log(`${logTag} start`);
     const endpoints = ['/api/v3/oauth2/refresh_tokens/', '/api/v3/oauth2/access_tokens/'];
     try {
       let deleted = 0;
@@ -558,8 +609,10 @@ export class AuthentikClient {
         }
       }
 
+      console.log(`${logTag} succeeded deleted=${deleted}/${total}`);
       return { success: true, deleted, total };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -577,17 +630,24 @@ export class AuthentikClient {
   // version that ignores the param still returns the right answer. page_size is
   // generous because a single user's live tokens are few.
   async getLatestAccessTokenPk(userPk: string) {
+    const logTag = `[AuthentikClient.getLatestAccessTokenPk userPk=${userPk}]`;
+    console.log(`${logTag} start`);
     try {
       const res = await this.client.get(
         `/api/v3/oauth2/access_tokens/?user=${encodeURIComponent(userPk)}&ordering=-pk&page_size=100`,
         { headers: this.getAuthHeader() },
       );
       const tokens: Array<{ pk: number }> = res.data?.results ?? [];
-      if (tokens.length === 0) return { success: true, pk: null as number | null };
+      if (tokens.length === 0) {
+        console.log(`${logTag} succeeded, no tokens found`);
+        return { success: true, pk: null as number | null };
+      }
 
       const pk = tokens.reduce((max, t) => (t.pk > max ? t.pk : max), tokens[0].pk);
+      console.log(`${logTag} succeeded pk=${pk}`);
       return { success: true, pk: pk as number | null };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return { success: false, pk: null as number | null, error: parseAuthentikError(error) };
     }
   }
@@ -596,27 +656,38 @@ export class AuthentikClient {
   // — which returns 200 even for tokens it does not recognise — this actually
   // deletes the row and reports real failures.
   async deleteAccessTokenByPk(pk: number) {
+    const logTag = `[AuthentikClient.deleteAccessTokenByPk pk=${pk}]`;
+    console.log(`${logTag} start`);
     try {
       await this.client.delete(`/api/v3/oauth2/access_tokens/${pk}/`, {
         headers: this.getAuthHeader(),
       });
+      console.log(`${logTag} succeeded`);
       return { success: true };
     } catch (error: any) {
       // Already gone (expired and reaped, or removed by a parallel flow) is a
       // success for our purposes: the row is not there any more.
-      if (error?.response?.status === 404) return { success: true };
+      if (error?.response?.status === 404) {
+        console.log(`${logTag} already gone (404), treating as success`);
+        return { success: true };
+      }
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return { success: false, error: parseAuthentikError(error) };
     }
   }
 
   async setUserPassword(userPk: string, password: string): Promise<void> {
+    const logTag = `[AuthentikClient.setUserPassword userPk=${userPk}]`;
+    console.log(`${logTag} start`);
     try {
       await this.client.post(
         `/api/v3/core/users/${userPk}/set_password/`,
         { password },
         { headers: this.getAuthHeader() },
       );
+      console.log(`${logTag} succeeded`);
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       throw new Error(`setUserPassword(pk=${userPk}): ${parseAuthentikError(error)}`);
     }
   }
@@ -625,6 +696,8 @@ export class AuthentikClient {
     username: string,
     password: string,
   ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    const logTag = `[AuthentikClient.getTokensByPassword username=${username}]`;
+    console.log(`${logTag} start`);
     const scope = clientTokenScope();
 
     try {
@@ -639,12 +712,14 @@ export class AuthentikClient {
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
       );
+      console.log(`${logTag} succeeded`);
       return {
         accessToken: response.data.access_token,
         refreshToken: response.data.refresh_token ?? '',
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       throw new Error(`getTokensByPassword(${username}): ${parseAuthentikError(error)}`);
     }
   }
@@ -667,6 +742,8 @@ export class AuthentikClient {
     codeVerifier?: string,
   ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
     const tokenEndpoint = '/application/o/token/';
+    const logTag = `[AuthentikClient.exchangeAuthCode codeVerifier=${codeVerifier ? 'yes' : 'no'}]`;
+    console.log(`${logTag} start`);
 
     try {
       const body: Record<string, string> = {
@@ -683,6 +760,7 @@ export class AuthentikClient {
             'Basic ' + Buffer.from(`${this.clientId}:${this.clientSecret}`).toString('base64'),
         },
       });
+      console.log(`${logTag} succeeded`);
       return {
         accessToken: response.data.access_token,
         refreshToken: response.data.refresh_token ?? '',
@@ -690,7 +768,7 @@ export class AuthentikClient {
       };
     } catch (error: any) {
       console.error(
-        '[Auth Exchange] failed — endpoint:',
+        `${logTag} failed — endpoint:`,
         tokenEndpoint,
         '| status:',
         error?.response?.status,
@@ -704,6 +782,8 @@ export class AuthentikClient {
   async refreshOAuthToken(
     refreshToken: string,
   ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    const logTag = '[AuthentikClient.refreshOAuthToken]';
+    console.log(`${logTag} start`);
     try {
       const response = await this.client.post(
         '/application/o/token/',
@@ -715,17 +795,21 @@ export class AuthentikClient {
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
       );
+      console.log(`${logTag} succeeded`);
       return {
         accessToken: response.data.access_token,
         refreshToken: response.data.refresh_token ?? refreshToken,
         expiresIn: response.data.expires_in,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       throw new Error(`OAuth token refresh failed: ${parseAuthentikError(error)}`);
     }
   }
 
   async buildOneTimeLoginUrl(userPk: string, state: string): Promise<string> {
+    const logTag = `[AuthentikClient.buildOneTimeLoginUrl userPk=${userPk}]`;
+    console.log(`${logTag} start`);
     const recoveryLink = await this.createRecoveryLink(userPk);
 
     const scope = clientTokenScope();
@@ -740,18 +824,23 @@ export class AuthentikClient {
 
     const nextPath = `/application/o/authorize/?${authorizeParams}`;
     const sep = recoveryLink.includes('?') ? '&' : '?';
+    console.log(`${logTag} succeeded`);
     return `${recoveryLink}${sep}next=${encodeURIComponent(nextPath)}`;
   }
 
   async createRecoveryLink(userPk: string): Promise<string> {
+    const logTag = `[AuthentikClient.createRecoveryLink userPk=${userPk}]`;
+    console.log(`${logTag} start`);
     try {
       const res = await this.client.post(
         `/api/v3/core/users/${userPk}/recovery/`,
         {},
         { headers: this.getAuthHeader() },
       );
+      console.log(`${logTag} succeeded`);
       return res.data.link as string;
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       throw new Error(`createRecoveryLink(pk=${userPk}): ${parseAuthentikError(error)}`);
     }
   }
@@ -762,6 +851,7 @@ export class AuthentikClient {
     username?: string,
     password?: string,
   ): Promise<{ code: string; codeVerifier: string }> {
+    const logTag = `[AuthentikClient.getAuthCodeViaRecovery userPk=${userPk}]`;
     const verifier = crypto.randomBytes(32).toString('base64url');
     const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 
@@ -772,6 +862,7 @@ export class AuthentikClient {
     const flowIdx = pathParts.indexOf('flow');
     const initialFlowSlug =
       flowIdx >= 0 && pathParts[flowIdx + 1] ? pathParts[flowIdx + 1] : 'default-recovery-flow';
+    console.log(`${logTag} recovery link obtained, initialFlowSlug=${initialFlowSlug}`);
 
     const scope = clientTokenScope();
     const authorizeParams = new URLSearchParams({
@@ -841,170 +932,198 @@ export class AuthentikClient {
       return `${base}/api/v3/flows/executor/${slug}/`;
     };
 
-    // Initial GET includes flow_token to establish the flow session.
-    // All subsequent POSTs use the base executor URL — session cookie tracks state.
-    const initialGetUrl = `${base}/api/v3/flows/executor/${initialFlowSlug}/?flow_token=${flowToken}&next=${encodeURIComponent(nextPath)}`;
-    let executorUrl = `${base}/api/v3/flows/executor/${initialFlowSlug}/`;
-    let currentUrl = initialGetUrl;
-    let resp = await doRequest('get', initialGetUrl);
-
-    for (let step = 0; step < 20; step++) {
-      // ── HTTP redirect ──────────────────────────────────────────────────────
-      if (resp.status >= 300 && resp.status < 400) {
-        const location = resp.headers['location'] as string;
-        const resolved = location?.startsWith('http') ? location : `${base}${location}`;
-
-        if (resolved.startsWith(redirectUri)) {
-          const code = new URL(resolved).searchParams.get('code');
-          if (!code) throw new Error('No authorization code in HTTP redirect');
-          return { code, codeVerifier: verifier };
-        }
-
-        // Redirect into an Authentik flow SPA → use executor for that flow
-        const execUrl = executorUrlForHref(resolved);
-        if (execUrl) {
-          executorUrl = execUrl;
-          currentUrl = execUrl;
-          resp = await doRequest('get', execUrl);
-        } else {
-          // Recovery flow completed (e.g. redirected to /if/user/). Session is now
-          // established — navigate directly to the authorize endpoint to get the code.
-          const authorizeUrl = `${base}${nextPath}`;
-          currentUrl = authorizeUrl;
-          resp = await doRequest('get', authorizeUrl, undefined, false);
-        }
-        continue;
+    // Summarizes one HTTP response for the per-step log below — status plus enough
+    // of the payload shape (redirect target / html / json component) to trace which
+    // branch will handle it next, without dumping the full body.
+    const describeResp = (r: any): string => {
+      if (r.status >= 300 && r.status < 400) return `redirect→${r.headers?.['location']}`;
+      if (typeof r.data === 'string') return 'html';
+      if (r.data && typeof r.data === 'object') {
+        return `json component=${r.data.component ?? r.data.type ?? '(none)'}`;
       }
+      return 'unknown';
+    };
 
-      // ── 200 HTML (SPA page) ───────────────────────────────────────────────
-      if (resp.status === 200 && typeof resp.data === 'string') {
-        const execUrl = executorUrlForHref(currentUrl);
-        if (execUrl) {
-          executorUrl = execUrl;
-          currentUrl = execUrl;
-          resp = await doRequest('get', execUrl);
-          continue;
-        }
-        // HTML at a non-flow URL means the session is established but we haven't
-        // hit the authorize endpoint yet. Navigate there now.
-        if (!currentUrl.includes('/application/o/authorize/')) {
-          const authorizeUrl = `${base}${nextPath}`;
-          currentUrl = authorizeUrl;
-          resp = await doRequest('get', authorizeUrl, undefined, false);
-          continue;
-        }
-        throw new Error(
-          `Authentik returned an HTML page at ${currentUrl} — ` +
-            `ensure the application's authorization flow uses implicit consent (no user prompts)`,
-        );
-      }
+    try {
+      // Initial GET includes flow_token to establish the flow session.
+      // All subsequent POSTs use the base executor URL — session cookie tracks state.
+      const initialGetUrl = `${base}/api/v3/flows/executor/${initialFlowSlug}/?flow_token=${flowToken}&next=${encodeURIComponent(nextPath)}`;
+      let executorUrl = `${base}/api/v3/flows/executor/${initialFlowSlug}/`;
+      let currentUrl = initialGetUrl;
+      let resp = await doRequest('get', initialGetUrl);
 
-      // ── JSON from executor ─────────────────────────────────────────────────
-      if (resp.status !== 200 || typeof resp.data !== 'object' || resp.data === null) {
-        throw new Error(`Unexpected Authentik response at ${currentUrl} (HTTP ${resp.status})`);
-      }
+      for (let step = 0; step < 20; step++) {
+        console.log(`${logTag} step=${step} status=${resp.status} ${describeResp(resp)}`);
 
-      const data = resp.data as Record<string, unknown>;
-      const component = data.component as string | undefined;
-      const dataType = data.type as string | undefined;
+        // ── HTTP redirect ──────────────────────────────────────────────────────
+        if (resp.status >= 300 && resp.status < 400) {
+          const location = resp.headers['location'] as string;
+          const resolved = location?.startsWith('http') ? location : `${base}${location}`;
 
-      // Redirect instruction (xak-flow-redirect has no `type` field)
-      if (component === 'xak-flow-redirect' || dataType === 'redirect') {
-        const to = data.to as string;
-        const resolved = to.startsWith('http') ? to : `${base}${to}`;
-
-        if (resolved.startsWith(redirectUri)) {
-          const code = new URL(resolved).searchParams.get('code');
-          if (!code) throw new Error('No authorization code in flow redirect');
-          return { code, codeVerifier: verifier };
-        }
-
-        const execUrl = executorUrlForHref(resolved);
-        if (execUrl) {
-          executorUrl = execUrl;
-          currentUrl = execUrl;
-          resp = await doRequest('get', execUrl);
-        } else {
-          // Flow finished (e.g. to /if/user/). Session established — go to authorize.
-          const authorizeUrl = `${base}${nextPath}`;
-          currentUrl = authorizeUrl;
-          resp = await doRequest('get', authorizeUrl, undefined, false);
-        }
-        continue;
-      }
-
-      // Native stage — advance via POST to the current executor
-      if (component) {
-        if (component === 'ak-stage-flow-error') {
-          const errMsg =
-            (data.error as string) ??
-            (data.message as string) ??
-            JSON.stringify(data).slice(0, 300);
-          throw new Error(`Authentik flow error: ${errMsg}`);
-        }
-
-        let postBody: Record<string, unknown>;
-
-        if (component === 'ak-stage-identification') {
-          postBody = { uid_field: username ?? '' };
-        } else if (component === 'ak-stage-password') {
-          postBody = { password: password ?? '' };
-        } else if (component === 'ak-stage-consent') {
-          const consentToken = (data.token as string) ?? '';
-          const rawPermissions = (data.permissions as Array<{ id?: string; name?: string }>) ?? [];
-          const permissions = rawPermissions.map((p) =>
-            typeof p === 'string' ? p : (p.id ?? p.name ?? ''),
-          );
-          postBody = { token: consentToken, permissions };
-        } else if (component === 'ak-stage-prompt') {
-          const fields = (data.fields ?? []) as Array<{ field_key: string; type: string }>;
-          const sharedPassword = crypto.randomBytes(24).toString('base64url');
-          postBody = Object.fromEntries(
-            fields.map((f) => [
-              f.field_key,
-              f.type === 'password' || f.field_key.includes('password') ? sharedPassword : '',
-            ]),
-          );
-        } else {
-          postBody = {};
-        }
-
-        const postResp = await doRequest('post', executorUrl, postBody);
-
-        // Authentik's executor returns 302 after each stage completes (like the SPA does).
-        // On 302: if it's the final redirect_uri we're done; otherwise GET the executor
-        // for the next stage — do NOT follow the redirect URL itself.
-        if (postResp.status >= 300 && postResp.status < 400) {
-          const location = (postResp.headers['location'] as string) ?? '';
-          const resolved = location.startsWith('http') ? location : `${base}${location}`;
           if (resolved.startsWith(redirectUri)) {
             const code = new URL(resolved).searchParams.get('code');
-            if (!code) throw new Error('No authorization code in POST redirect');
+            if (!code) throw new Error('No authorization code in HTTP redirect');
+            console.log(`${logTag} obtained authorization code at step=${step} (HTTP redirect)`);
             return { code, codeVerifier: verifier };
           }
-          // Stage done → fetch next stage
-          resp = await doRequest('get', executorUrl);
-        } else {
-          resp = postResp;
+
+          // Redirect into an Authentik flow SPA → use executor for that flow
+          const execUrl = executorUrlForHref(resolved);
+          if (execUrl) {
+            executorUrl = execUrl;
+            currentUrl = execUrl;
+            resp = await doRequest('get', execUrl);
+          } else {
+            // Recovery flow completed (e.g. redirected to /if/user/). Session is now
+            // established — navigate directly to the authorize endpoint to get the code.
+            const authorizeUrl = `${base}${nextPath}`;
+            currentUrl = authorizeUrl;
+            resp = await doRequest('get', authorizeUrl, undefined, false);
+          }
+          continue;
         }
-        continue;
+
+        // ── 200 HTML (SPA page) ───────────────────────────────────────────────
+        if (resp.status === 200 && typeof resp.data === 'string') {
+          const execUrl = executorUrlForHref(currentUrl);
+          if (execUrl) {
+            executorUrl = execUrl;
+            currentUrl = execUrl;
+            resp = await doRequest('get', execUrl);
+            continue;
+          }
+          // HTML at a non-flow URL means the session is established but we haven't
+          // hit the authorize endpoint yet. Navigate there now.
+          if (!currentUrl.includes('/application/o/authorize/')) {
+            const authorizeUrl = `${base}${nextPath}`;
+            currentUrl = authorizeUrl;
+            resp = await doRequest('get', authorizeUrl, undefined, false);
+            continue;
+          }
+          throw new Error(
+            `Authentik returned an HTML page at ${currentUrl} — ` +
+              `ensure the application's authorization flow uses implicit consent (no user prompts)`,
+          );
+        }
+
+        // ── JSON from executor ─────────────────────────────────────────────────
+        if (resp.status !== 200 || typeof resp.data !== 'object' || resp.data === null) {
+          throw new Error(`Unexpected Authentik response at ${currentUrl} (HTTP ${resp.status})`);
+        }
+
+        const data = resp.data as Record<string, unknown>;
+        const component = data.component as string | undefined;
+        const dataType = data.type as string | undefined;
+
+        // Redirect instruction (xak-flow-redirect has no `type` field)
+        if (component === 'xak-flow-redirect' || dataType === 'redirect') {
+          const to = data.to as string;
+          const resolved = to.startsWith('http') ? to : `${base}${to}`;
+
+          if (resolved.startsWith(redirectUri)) {
+            const code = new URL(resolved).searchParams.get('code');
+            if (!code) throw new Error('No authorization code in flow redirect');
+            console.log(`${logTag} obtained authorization code at step=${step} (flow redirect)`);
+            return { code, codeVerifier: verifier };
+          }
+
+          const execUrl = executorUrlForHref(resolved);
+          if (execUrl) {
+            executorUrl = execUrl;
+            currentUrl = execUrl;
+            resp = await doRequest('get', execUrl);
+          } else {
+            // Flow finished (e.g. to /if/user/). Session established — go to authorize.
+            const authorizeUrl = `${base}${nextPath}`;
+            currentUrl = authorizeUrl;
+            resp = await doRequest('get', authorizeUrl, undefined, false);
+          }
+          continue;
+        }
+
+        // Native stage — advance via POST to the current executor
+        if (component) {
+          if (component === 'ak-stage-flow-error') {
+            const errMsg =
+              (data.error as string) ??
+              (data.message as string) ??
+              JSON.stringify(data).slice(0, 300);
+            throw new Error(`Authentik flow error: ${errMsg}`);
+          }
+
+          let postBody: Record<string, unknown>;
+
+          if (component === 'ak-stage-identification') {
+            postBody = { uid_field: username ?? '' };
+          } else if (component === 'ak-stage-password') {
+            postBody = { password: password ?? '' };
+          } else if (component === 'ak-stage-consent') {
+            const consentToken = (data.token as string) ?? '';
+            const rawPermissions =
+              (data.permissions as Array<{ id?: string; name?: string }>) ?? [];
+            const permissions = rawPermissions.map((p) =>
+              typeof p === 'string' ? p : (p.id ?? p.name ?? ''),
+            );
+            postBody = { token: consentToken, permissions };
+          } else if (component === 'ak-stage-prompt') {
+            const fields = (data.fields ?? []) as Array<{ field_key: string; type: string }>;
+            const sharedPassword = crypto.randomBytes(24).toString('base64url');
+            postBody = Object.fromEntries(
+              fields.map((f) => [
+                f.field_key,
+                f.type === 'password' || f.field_key.includes('password') ? sharedPassword : '',
+              ]),
+            );
+          } else {
+            postBody = {};
+          }
+
+          console.log(`${logTag} step=${step} advancing stage component=${component}`);
+          const postResp = await doRequest('post', executorUrl, postBody);
+
+          // Authentik's executor returns 302 after each stage completes (like the SPA does).
+          // On 302: if it's the final redirect_uri we're done; otherwise GET the executor
+          // for the next stage — do NOT follow the redirect URL itself.
+          if (postResp.status >= 300 && postResp.status < 400) {
+            const location = (postResp.headers['location'] as string) ?? '';
+            const resolved = location.startsWith('http') ? location : `${base}${location}`;
+            if (resolved.startsWith(redirectUri)) {
+              const code = new URL(resolved).searchParams.get('code');
+              if (!code) throw new Error('No authorization code in POST redirect');
+              console.log(`${logTag} obtained authorization code at step=${step} (POST redirect)`);
+              return { code, codeVerifier: verifier };
+            }
+            // Stage done → fetch next stage
+            resp = await doRequest('get', executorUrl);
+          } else {
+            resp = postResp;
+          }
+          continue;
+        }
+
+        throw new Error(`Unhandled flow executor response: ${JSON.stringify(data).slice(0, 300)}`);
       }
 
-      throw new Error(`Unhandled flow executor response: ${JSON.stringify(data).slice(0, 300)}`);
+      throw new Error('Authorization code not obtained: flow executor step limit exceeded');
+    } catch (err) {
+      console.error(`${logTag} failed:`, err instanceof Error ? err.message : err);
+      throw err;
     }
-
-    throw new Error('Authorization code not obtained: flow executor step limit exceeded');
   }
 
   async findUserByUsername(username: string) {
+    const logTag = `[AuthentikClient.findUserByUsername username=${username}]`;
+    console.log(`${logTag} start`);
     try {
       const res = await this.client.get(
         `/api/v3/core/users/?username=${encodeURIComponent(username)}`,
         { headers: this.getAuthHeader() },
       );
       const user = res.data.results?.[0] ?? null;
+      console.log(`${logTag} succeeded exists=${!!user}`);
       return { success: true, exists: !!user, user };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return { success: false, exists: false, user: null, error: parseAuthentikError(error) };
     }
   }
@@ -1016,6 +1135,8 @@ export class AuthentikClient {
    */
   async createAppPassword(userPk: string, deviceId: string) {
     const identifier = `tg-${userPk}-${deviceId}`;
+    const logTag = `[AuthentikClient.createAppPassword identifier=${identifier}]`;
+    console.log(`${logTag} start`);
     try {
       try {
         await this.client.post(
@@ -1031,21 +1152,25 @@ export class AuthentikClient {
       } catch (createError: any) {
         const msg = parseAuthentikError(createError);
         if (!msg.toLowerCase().includes('already exists')) {
+          console.error(`${logTag} failed:`, msg);
           return { success: false, error: msg };
         }
         // Token already exists — fall through to view_key retrieval below
+        console.log(`${logTag} token already exists, fetching view_key`);
       }
 
       const keyRes = await this.client.get(`/api/v3/core/tokens/${identifier}/view_key/`, {
         headers: this.getAuthHeader(),
       });
 
+      console.log(`${logTag} succeeded`);
       return {
         success: true,
         identifier,
         key: keyRes.data.key as string,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -1057,16 +1182,20 @@ export class AuthentikClient {
    * Read the key back (needed on refresh)
    */
   async getAppPasswordKey(identifier: string) {
+    const logTag = `[AuthentikClient.getAppPasswordKey identifier=${identifier}]`;
+    console.log(`${logTag} start`);
     try {
       const res = await this.client.get(`/api/v3/core/tokens/${identifier}/view_key/`, {
         headers: this.getAuthHeader(),
       });
 
+      console.log(`${logTag} succeeded`);
       return {
         success: true,
         key: res.data.key as string,
       };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -1078,13 +1207,17 @@ export class AuthentikClient {
    * Delete the app password on logout
    */
   async deleteAppPassword(identifier: string) {
+    const logTag = `[AuthentikClient.deleteAppPassword identifier=${identifier}]`;
+    console.log(`${logTag} start`);
     try {
       await this.client.delete(`/api/v3/core/tokens/${identifier}/`, {
         headers: this.getAuthHeader(),
       });
 
+      console.log(`${logTag} succeeded`);
       return { success: true };
     } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
       return {
         success: false,
         error: parseAuthentikError(error),
@@ -1096,14 +1229,18 @@ export class AuthentikClient {
    * Update custom attributes for a specific user in Authentik.
    */
   async setUserAttributes(userPk: string | number, attributes: Record<string, unknown>) {
+    const logTag = `[AuthentikClient.setUserAttributes userPk=${userPk}]`;
+    console.log(`${logTag} start attributes=${Object.keys(attributes).join(',')}`);
     try {
       const response = await this.client.patch(
         `/api/v3/core/users/${userPk}/`,
         { attributes },
         { headers: this.getAuthHeader() },
       );
+      console.log(`${logTag} succeeded`);
       return { success: true, user: response.data };
     } catch (error: unknown) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error as AuthentikError));
       return { success: false, error: parseAuthentikError(error as AuthentikError) };
     }
   }
@@ -1111,6 +1248,8 @@ export class AuthentikClient {
    * Find a group by name and add a user to it.
    */
   async addUserToGroup(userPk: string | number, groupName: string) {
+    const logTag = `[AuthentikClient.addUserToGroup userPk=${userPk} groupName=${groupName}]`;
+    console.log(`${logTag} start`);
     try {
       // 1. Find group by name
       const groups = await this.client.get(
@@ -1120,6 +1259,7 @@ export class AuthentikClient {
 
       const group = groups.data.results?.[0];
       if (!group) {
+        console.error(`${logTag} failed: group not found`);
         return { success: false, error: `Group '${groupName}' not found in Authentik` };
       }
 
@@ -1130,8 +1270,10 @@ export class AuthentikClient {
         { headers: this.getAuthHeader() },
       );
 
+      console.log(`${logTag} succeeded`);
       return { success: true };
     } catch (error: unknown) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error as AuthentikError));
       return { success: false, error: parseAuthentikError(error as AuthentikError) };
     }
   }

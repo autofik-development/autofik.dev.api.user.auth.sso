@@ -48,14 +48,29 @@ vi.mock('../../src/utils', () => ({
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
   },
   ApiResponse: {
-    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
-      res.status(200).json({ status: 'success', code, data }),
+    success: vi.fn(
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+      ) => res.status(status).json({ status: 'success', code, state, data }),
     ),
-    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'failure', message, code }),
+    failure: vi.fn(
+      (res: Response, message: string, code: string, status: number, state?: string) =>
+        res.status(status).json({ status: 'failure', message, code, state }),
     ),
-    error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'error', message, code }),
+    error: vi.fn(
+      (
+        res: Response,
+        message: string,
+        code: string,
+        status: number,
+        _details?: unknown,
+        state?: string,
+      ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
   AuthentikServiceUtiles: vi.fn().mockImplementation(function () {
@@ -130,7 +145,9 @@ describe('UserProfileController.getProfile', () => {
     await controller.getProfile(req, res);
 
     expect(status).toHaveBeenCalledWith(404);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'USER_NOT_FOUND' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'USER_NOT_FOUND', state: 'user_profile_get' }),
+    );
   });
 
   it('returns 200 with the formatted profile on success', async () => {
@@ -149,6 +166,7 @@ describe('UserProfileController.getProfile', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'PROFILE_GET_SUCCESS',
+        state: 'user_profile_get',
         data: expect.objectContaining({
           user: expect.objectContaining({
             id: 'user-1',
@@ -206,7 +224,11 @@ describe('UserProfileController.getProfile', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB down' }),
+      expect.objectContaining({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'DB down',
+        state: 'user_profile_get',
+      }),
     );
     errSpy.mockRestore();
   });
@@ -220,7 +242,7 @@ describe('UserProfileController.getProfile', () => {
 
     expect(status).toHaveBeenCalledWith(403);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'CUSTOM_CODE', message: 'nope' }),
+      expect.objectContaining({ code: 'CUSTOM_CODE', message: 'nope', state: 'user_profile_get' }),
     );
   });
 
@@ -269,7 +291,7 @@ describe('UserProfileController.updateProfile', () => {
     expect(hoisted.mockUpdateProfile).toHaveBeenCalledWith('user-1', {});
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'PROFILE_UPDATE_SUCCESS' }),
+      expect.objectContaining({ code: 'PROFILE_UPDATE_SUCCESS', state: 'user_profile_update' }),
     );
   });
 
@@ -353,7 +375,11 @@ describe('UserProfileController.updateProfile', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'UPLOAD_ERROR', message: 'minio unreachable' }),
+      expect.objectContaining({
+        code: 'UPLOAD_ERROR',
+        message: 'minio unreachable',
+        state: 'user_profile_update',
+      }),
     );
     expect(hoisted.mockUpdateProfile).not.toHaveBeenCalled();
     errSpy.mockRestore();
@@ -542,7 +568,9 @@ describe('UserProfileController.updateProfileImage', () => {
     await controller.updateProfileImage(req, res);
 
     expect(status).toHaveBeenCalledWith(400);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VALIDATION_ERROR', state: 'user_profile_image_update' }),
+    );
     expect(hoisted.mockUploadProfileImage).not.toHaveBeenCalled();
   });
 
@@ -564,7 +592,10 @@ describe('UserProfileController.updateProfileImage', () => {
     });
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'PROFILE_IMAGE_UPDATE_SUCCESS' }),
+      expect.objectContaining({
+        code: 'PROFILE_IMAGE_UPDATE_SUCCESS',
+        state: 'user_profile_image_update',
+      }),
     );
   });
 

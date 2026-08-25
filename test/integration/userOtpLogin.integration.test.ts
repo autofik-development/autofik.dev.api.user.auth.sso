@@ -88,7 +88,7 @@ describe('Telegram OTP register/login (integration)', () => {
     expect(authentikMocks.provisionUser).not.toHaveBeenCalled();
   });
 
-  it('resumes onboarding (not "register") on a second login for the same device before profile+vehicle are set', async () => {
+  it('still reports "register" on a second login for the same device before the profile step is done', async () => {
     const phone = randomPhone();
 
     const firstRequest = await request(app).post('/api/user/otp/request').send({ phone });
@@ -96,6 +96,38 @@ describe('Telegram OTP register/login (integration)', () => {
       .post('/api/user/otp/verify')
       .send({ requestId: firstRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
     expect(firstVerify.body.data.state).toBe('register');
+
+    const secondRequest = await request(app).post('/api/user/otp/request').send({ phone });
+    const secondVerify = await request(app)
+      .post('/api/user/otp/verify')
+      .send({ requestId: secondRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
+
+    expect(secondVerify.status).toBe(200);
+    expect(secondVerify.body.data.state).toBe('register');
+    expect(secondVerify.body.data.isNewUser).toBe(false);
+  });
+
+  it('reports "resume_onboarding" once the profile step is done but no vehicle is set yet', async () => {
+    const phone = randomPhone();
+    const requestRes = await request(app).post('/api/user/otp/request').send({ phone });
+    const verifyRes = await request(app)
+      .post('/api/user/otp/verify')
+      .send({ requestId: requestRes.body.data.requestId, code: '12345', deviceId: 'device-a' });
+
+    const userId = (await AppDataSource.getRepository(User).findOne({
+      where: { phoneNumber: phone },
+    }))!.id;
+
+    // Finish the profile step only (username + image), no vehicle — profileImage
+    // is seeded directly since a real upload is out of scope for this test.
+    await request(app)
+      .put('/api/user/profile')
+      .set('Authorization', `Bearer ${verifyRes.body.data.refreshToken}`)
+      .send({ username: 'Returning User' });
+    await AppDataSource.getRepository(UserProfile).update(
+      { userId },
+      { profileImage: 'seeded.jpg' },
+    );
 
     const secondRequest = await request(app).post('/api/user/otp/request').send({ phone });
     const secondVerify = await request(app)

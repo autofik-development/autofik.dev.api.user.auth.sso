@@ -40,6 +40,29 @@ describe('ApiResponse', () => {
         data: { id: 2 },
       });
     });
+
+    it('omits state when not given', () => {
+      const { res, json } = makeRes();
+
+      ApiResponse.success(res, { id: 2 }, 'Created', 'USER_CREATED', 201);
+
+      const payload = json.mock.calls[0][0];
+      expect(Object.prototype.hasOwnProperty.call(payload, 'state')).toBe(false);
+    });
+
+    it('includes the per-endpoint state slug when given', () => {
+      const { res, json } = makeRes();
+
+      ApiResponse.success(res, { id: 2 }, 'Created', 'USER_CREATED', 201, 'user_vehicle_create');
+
+      expect(json).toHaveBeenCalledWith({
+        status: 'success',
+        message: 'Created',
+        code: 'USER_CREATED',
+        state: 'user_vehicle_create',
+        data: { id: 2 },
+      });
+    });
   });
 
   describe('failure', () => {
@@ -66,6 +89,19 @@ describe('ApiResponse', () => {
         status: 'failure',
         message: 'Not found',
         code: 'NOT_FOUND',
+      });
+    });
+
+    it('includes the per-endpoint state slug when given', () => {
+      const { res, json } = makeRes();
+
+      ApiResponse.failure(res, 'Not found', 'NOT_FOUND', 404, 'user_vehicle_get');
+
+      expect(json).toHaveBeenCalledWith({
+        status: 'failure',
+        message: 'Not found',
+        code: 'NOT_FOUND',
+        state: 'user_vehicle_get',
       });
     });
   });
@@ -97,6 +133,33 @@ describe('ApiResponse', () => {
         code: 'GATEWAY_TIMEOUT',
         details: { host: 'authentik' },
       });
+    });
+
+    it('includes the per-endpoint state slug when given, alongside details', () => {
+      const { res, json } = makeRes();
+
+      ApiResponse.error(res, 'Downstream timeout', 'GATEWAY_TIMEOUT', 504, undefined, 'user_otp_resend');
+
+      expect(json).toHaveBeenCalledWith({
+        status: 'error',
+        message: 'Downstream timeout',
+        code: 'GATEWAY_TIMEOUT',
+        state: 'user_otp_resend',
+        details: undefined,
+      });
+    });
+
+    it('carries the same state slug across a success/error pair for the same endpoint', () => {
+      const success = makeRes();
+      const failure = makeRes();
+
+      ApiResponse.success(success.res, { ok: true }, 'ok', 'OK', 200, 'user_otp_resend');
+      ApiResponse.error(failure.res, 'boom', 'INTERNAL_SERVER_ERROR', 500, undefined, 'user_otp_resend');
+
+      const successPayload = success.json.mock.calls[0][0];
+      const failurePayload = failure.json.mock.calls[0][0];
+      expect(successPayload.state).toBe('user_otp_resend');
+      expect(failurePayload.state).toBe('user_otp_resend');
     });
   });
 

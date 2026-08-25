@@ -20,14 +20,29 @@ vi.mock('../../src/utils', () => ({
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
   },
   ApiResponse: {
-    success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
-      res.status(200).json({ status: 'success', code, data }),
+    success: vi.fn(
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+      ) => res.status(status).json({ status: 'success', code, state, data }),
     ),
-    failure: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'failure', message, code }),
+    failure: vi.fn(
+      (res: Response, message: string, code: string, status: number, state?: string) =>
+        res.status(status).json({ status: 'failure', message, code, state }),
     ),
-    error: vi.fn((res: Response, message: string, code: string, status: number) =>
-      res.status(status).json({ status: 'error', message, code }),
+    error: vi.fn(
+      (
+        res: Response,
+        message: string,
+        code: string,
+        status: number,
+        _details?: unknown,
+        state?: string,
+      ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
 }));
@@ -75,7 +90,9 @@ describe('UserInfoController.info', () => {
     await controller.info(req, res);
 
     expect(status).toHaveBeenCalledWith(401);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INVALID_TOKEN', state: 'user_info_get' }),
+    );
     expect(hoisted.mockFindById).not.toHaveBeenCalled();
   });
 
@@ -88,7 +105,9 @@ describe('UserInfoController.info', () => {
     await controller.info(req, res);
 
     expect(status).toHaveBeenCalledWith(404);
-    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'USER_NOT_FOUND' }));
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'USER_NOT_FOUND', state: 'user_info_get' }),
+    );
   });
 
   it('looks up both user and profile by auth.sub, in parallel', async () => {
@@ -115,6 +134,7 @@ describe('UserInfoController.info', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'PROFILE_VERIFY_SUCCESS',
+        state: 'user_info_get',
         data: {
           user: {
             id: 'user-1',
@@ -200,7 +220,11 @@ describe('UserInfoController.info', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB down' }),
+      expect.objectContaining({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'DB down',
+        state: 'user_info_get',
+      }),
     );
     errSpy.mockRestore();
   });

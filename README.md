@@ -289,7 +289,7 @@ Verifies the OTP. Creates the user on first login, issues a session token pair.
 
 | Field | Notes |
 |---|---|
-| `state` | `register` (new user), `resume_onboarding` (profile incomplete), `login` (returning user) |
+| `state` | `register` (new user, or an existing user who hasn't finished profile setup — send to profile setup), `resume_onboarding` (profile setup is done but no vehicle yet — send to vehicle setup), `login` (profile and vehicle both done) |
 | `accessToken` | Send as `Authorization: Bearer <accessToken>` on all protected endpoints |
 | `refreshToken` | Session UUID — store securely, use only to call `POST /token/refresh` |
 
