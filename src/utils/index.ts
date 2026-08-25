@@ -4,3 +4,4 @@ export * from './sessionUtiles';
 export * from './errorsUtiles';
 export * from './responseUtiles';
 export * from './translate.helper';
+export * from './telemetryUtiles';

@@ -6,12 +6,16 @@ const hoisted = vi.hoisted(() => {
   const mockDelete = vi.fn();
   const mockPatch = vi.fn();
   const mockInterceptorUse = vi.fn();
+  const mockRequestInterceptorUse = vi.fn();
   const mockCreate = vi.fn(() => ({
     post: mockPost,
     get: mockGet,
     delete: mockDelete,
     patch: mockPatch,
-    interceptors: { response: { use: mockInterceptorUse } },
+    interceptors: {
+      request: { use: mockRequestInterceptorUse },
+      response: { use: mockInterceptorUse },
+    },
   }));
   // axios is used both as `axios.create(...)` (for the internal client) and
   // as a directly-callable function `axios({...})` inside getAuthCodeViaRecovery.
@@ -22,6 +26,7 @@ const hoisted = vi.hoisted(() => {
     mockDelete,
     mockPatch,
     mockInterceptorUse,
+    mockRequestInterceptorUse,
     mockCreate,
     mockAxiosCallable,
   };
@@ -49,6 +54,7 @@ function resetMocks() {
   hoisted.mockDelete.mockReset();
   hoisted.mockPatch.mockReset();
   hoisted.mockInterceptorUse.mockClear();
+  hoisted.mockRequestInterceptorUse.mockClear();
   hoisted.mockCreate.mockClear();
   hoisted.mockAxiosCallable.mockReset();
 }

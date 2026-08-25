@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource } from '../config';
 import { OtpVerification } from '../entities';
-import { AuthError } from '../utils/';
+import { AuthError, ErrorCodeUtiles } from '../utils/';
 import { Channel, Language } from '../enum';
 import { OtpRequestResult, OtpVerifyResult } from './types';
 
@@ -202,7 +202,11 @@ export class UserOtpService {
     // Production: verify via Telegram gateway
     const status = await this.getGatewayClient().checkVerificationStatus(requestId, code);
     if (!status.success) {
-      throw new AuthError('TELEGRAM_GATEWAY_ERROR', 502, status.error || 'Failed to verify code');
+      throw new AuthError(
+        ErrorCodeUtiles.TELEGRAM_GATEWAY_ERROR.code,
+        ErrorCodeUtiles.TELEGRAM_GATEWAY_ERROR.statusCode,
+        status.error || 'Failed to verify code',
+      );
     }
     const verificationStatus = status.result.verification_status?.status;
     if (verificationStatus !== 'code_valid') {
@@ -253,8 +257,8 @@ export class UserOtpService {
 
     if (!sent.success) {
       throw new AuthError(
-        'TELEGRAM_GATEWAY_ERROR',
-        502,
+        ErrorCodeUtiles.TELEGRAM_GATEWAY_ERROR.code,
+        ErrorCodeUtiles.TELEGRAM_GATEWAY_ERROR.statusCode,
         sent.error || 'Failed to send verification code',
       );
     }

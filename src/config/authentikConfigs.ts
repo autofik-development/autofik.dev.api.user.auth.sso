@@ -1,6 +1,9 @@
 import crypto from 'crypto';
 import axios, { AxiosInstance } from 'axios';
 import qs from 'qs';
+import { Span, SpanStatusCode, trace } from '@opentelemetry/api';
+
+const authentikTracer = trace.getTracer('autofik-sso-external-calls');
 
 interface AuthentikError {
   response?: {
@@ -67,11 +70,35 @@ export class AuthentikClient {
       },
     });
 
+    this.client.interceptors.request.use((config) => {
+      const span = authentikTracer.startSpan(
+        `authentik.${(config.method || 'request').toUpperCase()} ${config.url}`,
+        { attributes: { 'peer.service': 'authentik', 'authentik.endpoint': config.url || '' } },
+      );
+      (config as { otelSpan?: Span }).otelSpan = span;
+      return config;
+    });
+
     this.client.interceptors.response.use(
-      (res) => res,
+      (res) => {
+        const span = (res.config as { otelSpan?: Span } | undefined)?.otelSpan;
+        if (span) {
+          span.setStatus({ code: SpanStatusCode.OK });
+          span.end();
+        }
+        return res;
+      },
       (err) => {
+        const message = parseAuthentikError(err);
+        const span = (err.config as { otelSpan?: Span } | undefined)?.otelSpan;
+        if (span) {
+          span.recordException(err);
+          span.setAttribute('error.message', message);
+          span.setStatus({ code: SpanStatusCode.ERROR, message });
+          span.end();
+        }
         if (err.response?.status !== 404) {
-          console.error('Authentik API Error:', parseAuthentikError(err));
+          console.error('Authentik API Error:', message);
         }
         return Promise.reject(err);
       },

@@ -1,4 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
+import { traceExternalCall } from '../utils/telemetryUtiles';
 
 export interface TelegramGatewayConfig {
   apiToken: string;
@@ -88,17 +89,24 @@ export class TelegramGatewayClient {
     method: string,
     params: Record<string, unknown>,
   ): Promise<TelegramGatewayResult<T>> {
-    try {
-      const body = this.test ? { ...params, test: true } : params;
-      const res = await this.client.post<TelegramGatewayResponse<T>>(`/${method}`, body);
-      if (!res.data.ok || res.data.result === undefined) {
-        return { success: false, error: res.data.error || 'Unknown Telegram Gateway error' };
-      }
-      return { success: true, result: res.data.result };
-    } catch (error: any) {
-      const message =
-        error?.response?.data?.error || error?.message || 'Unknown Telegram Gateway error';
-      return { success: false, error: message };
-    }
+    return traceExternalCall(
+      `telegram.${method}`,
+      { 'peer.service': 'telegram-gateway', 'telegram.method': method },
+      async () => {
+        try {
+          const body = this.test ? { ...params, test: true } : params;
+          const res = await this.client.post<TelegramGatewayResponse<T>>(`/${method}`, body);
+          if (!res.data.ok || res.data.result === undefined) {
+            return { success: false, error: res.data.error || 'Unknown Telegram Gateway error' };
+          }
+          return { success: true, result: res.data.result };
+        } catch (error: any) {
+          const message =
+            error?.response?.data?.error || error?.message || 'Unknown Telegram Gateway error';
+          return { success: false, error: message };
+        }
+      },
+      (result) => (result.success ? undefined : result.error),
+    );
   }
 }
