@@ -14,6 +14,11 @@ export interface ApiSuccessResponse<T = unknown> {
   status: 'success';
   message: string;
   code: string;
+  // Fixed per-endpoint slug (e.g. 'user_otp_verify_sms'), the same across
+  // success/failure/error for that endpoint — lets a log line or an error
+  // payload alone identify which endpoint produced it, for correlating with
+  // a trace later (Jaeger etc.) without re-deriving it from the URL/route.
+  state?: string;
   data: T;
 }
 
@@ -21,12 +26,14 @@ export interface ApiFailureResponse {
   status: 'failure';
   message: string;
   code: string;
+  state?: string;
 }
 
 export interface ApiErrorResponse {
   status: 'error';
   message: string;
   code: string;
+  state?: string;
 }
 
 export type ApiResponseEnvelope<T = unknown> =
@@ -43,20 +50,29 @@ export class ApiResponse {
     message = 'Operation completed successfully',
     code = 'SUCCESS',
     statusCode = 200,
+    state?: string,
   ): void {
     res.status(statusCode).json({
       status: 'success',
       message: translateMessage(message, resolveLang(res)),
       code,
+      ...(state ? { state } : {}),
       data,
     });
   }
 
-  static failure(res: Response, message: string, code: string, statusCode = 400): void {
+  static failure(
+    res: Response,
+    message: string,
+    code: string,
+    statusCode = 400,
+    state?: string,
+  ): void {
     res.status(statusCode).json({
       status: 'failure',
       message: translateMessage(message, resolveLang(res)),
       code,
+      ...(state ? { state } : {}),
     });
   }
 
@@ -66,11 +82,13 @@ export class ApiResponse {
     code: string,
     statusCode = 500,
     details?: Record<string, unknown>,
+    state?: string,
   ): void {
     res.status(statusCode).json({
       status: 'error',
       message: translateMessage(message, resolveLang(res)),
       code,
+      ...(state ? { state } : {}),
       details,
     });
   }

@@ -206,7 +206,12 @@ components:
         state:
           type: string
           enum: [register, resume_onboarding, login]
-          description: Current authentication state.
+          description: >
+            Current authentication state: `register` (new user, or an
+            existing user who hasn't finished profile setup — send to
+            profile setup), `resume_onboarding` (profile setup is done but
+            no vehicle yet — send to vehicle setup), `login` (profile and
+            vehicle both done).
           example: login
         isNewUser:
           type: boolean

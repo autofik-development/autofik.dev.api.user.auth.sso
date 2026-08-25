@@ -15,9 +15,9 @@ export class UserVehicleController {
     this.deleteVehicle = this.deleteVehicle.bind(this);
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -25,6 +25,8 @@ export class UserVehicleController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
@@ -49,6 +51,7 @@ export class UserVehicleController {
   }
 
   async listVehicles(req: Request, res: Response) {
+    const state = 'user_vehicle_list';
     try {
       const auth = req.auth;
       if (!auth)
@@ -57,6 +60,7 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
       return ApiResponse.success(
@@ -64,13 +68,16 @@ export class UserVehicleController {
         { vehicles: vehicles.map((v) => this.formatVehicle(v)) },
         'Vehicles retrieved successfully',
         'VEHICLE_LIST_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async getVehicle(req: Request, res: Response) {
+    const state = 'user_vehicle_get';
     try {
       const auth = req.auth;
       if (!auth)
@@ -79,6 +86,7 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       const vehicle = await this.vehicleService.getVehicle(String(req.params.id), auth.sub);
       return ApiResponse.success(
@@ -86,13 +94,16 @@ export class UserVehicleController {
         { vehicle: this.formatVehicle(vehicle) },
         'Vehicle retrieved successfully',
         'VEHICLE_GET_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async createVehicle(req: Request, res: Response) {
+    const state = 'user_vehicle_create';
     try {
       const auth = req.auth;
       if (!auth)
@@ -101,6 +112,7 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
       const vehicle = await this.vehicleService.createVehicle(auth.sub, {
@@ -124,13 +136,15 @@ export class UserVehicleController {
         'Vehicle created successfully',
         'VEHICLE_CREATE_SUCCESS',
         201,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async updateVehicle(req: Request, res: Response) {
+    const state = 'user_vehicle_update';
     try {
       const auth = req.auth;
       if (!auth)
@@ -139,6 +153,7 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
       const vehicle = await this.vehicleService.updateVehicle(String(req.params.id), auth.sub, {
@@ -153,13 +168,16 @@ export class UserVehicleController {
         { vehicle: this.formatVehicle(vehicle) },
         'Vehicle updated successfully',
         'VEHICLE_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async deleteVehicle(req: Request, res: Response) {
+    const state = 'user_vehicle_delete';
     try {
       const auth = req.auth;
       if (!auth)
@@ -168,6 +186,7 @@ export class UserVehicleController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       await this.vehicleService.deleteVehicle(String(req.params.id), auth.sub);
 
@@ -177,7 +196,7 @@ export class UserVehicleController {
       res.status(204).end();
       return;
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }

@@ -218,6 +218,45 @@ describe('UserService', () => {
     });
   });
 
+  describe('isProfileCompleted', () => {
+    it('returns true when the profile has a username and an image, regardless of vehicles', async () => {
+      hoisted.mockProfileRepo.findOne.mockResolvedValue({
+        id: 'profile-1',
+        username: 'john',
+        profileImage: 'img.jpg',
+      });
+
+      expect(await service.isProfileCompleted(USER_ID)).toBe(true);
+      expect(hoisted.mockVehicleRepo.count).not.toHaveBeenCalled();
+    });
+
+    it('returns false when there is no profile at all', async () => {
+      hoisted.mockProfileRepo.findOne.mockResolvedValue(null);
+
+      expect(await service.isProfileCompleted(USER_ID)).toBe(false);
+    });
+
+    it('returns false when the profile has no username', async () => {
+      hoisted.mockProfileRepo.findOne.mockResolvedValue({
+        id: 'profile-1',
+        username: undefined,
+        profileImage: 'img.jpg',
+      });
+
+      expect(await service.isProfileCompleted(USER_ID)).toBe(false);
+    });
+
+    it('returns false when the profile has no image', async () => {
+      hoisted.mockProfileRepo.findOne.mockResolvedValue({
+        id: 'profile-1',
+        username: 'john',
+        profileImage: undefined,
+      });
+
+      expect(await service.isProfileCompleted(USER_ID)).toBe(false);
+    });
+  });
+
   describe('isProfileAndVehicleVerified', () => {
     it('returns true when the profile is complete and at least one vehicle exists', async () => {
       hoisted.mockProfileRepo.findOne.mockResolvedValue({

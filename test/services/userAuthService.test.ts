@@ -14,6 +14,7 @@ const hoisted = vi.hoisted(() => ({
   mockUpdateAuthentikId: vi.fn(async () => undefined),
   mockUpdateLastLogin: vi.fn(async () => undefined),
   mockIsProfileAndVehicleVerified: vi.fn(async () => true),
+  mockIsProfileCompleted: vi.fn(async () => true),
   mockFindByAuthentikSub: vi.fn(async (): Promise<any> => null),
 
   // UserOtpService
@@ -104,6 +105,7 @@ vi.mock('../../src/services/userService', () => ({
       updateLastLogin: hoisted.mockUpdateLastLogin,
       isProfileAndVehicleVerified: hoisted.mockIsProfileAndVehicleVerified,
       ensureVerificationRecord: hoisted.mockIsProfileAndVehicleVerified,
+      isProfileCompleted: hoisted.mockIsProfileCompleted,
       findByAuthentikSub: hoisted.mockFindByAuthentikSub,
     };
   }),
@@ -223,6 +225,7 @@ describe('UserAuthService', () => {
     });
     hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-id' });
     hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
+    hoisted.mockIsProfileCompleted.mockResolvedValue(true);
     hoisted.mockIssueTokens.mockResolvedValue({
       accessToken: 'jwt-from-authentik',
       accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
@@ -545,7 +548,8 @@ describe('UserAuthService', () => {
       expect(hoisted.mockGetTokensForUser).toHaveBeenCalledWith('authentik-1', '+15551234567');
     });
 
-    it('returns state=resume_onboarding for an existing user without a verified profile', async () => {
+    it('returns state=register for an existing user who has not finished the profile step', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(false);
       hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
       hoisted.mockFindByPhone.mockResolvedValue({
         id: 'user-existing',
@@ -555,6 +559,30 @@ describe('UserAuthService', () => {
         userStatus: 'active',
         authentikUserId: 'authentik-1',
         profile: null,
+      });
+
+      const service = new UserAuthService();
+      const result = await service.verifyOtp({
+        phone: '+15551234567',
+        code: '123456',
+        requestId: 'req_1',
+      });
+
+      expect(result.state).toBe('register');
+      expect(result.isNewUser).toBe(false);
+    });
+
+    it('returns state=resume_onboarding for an existing user with a finished profile but no vehicle yet', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(true);
+      hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'user-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'telegram',
+        role: 'user',
+        userStatus: 'active',
+        authentikUserId: 'authentik-1',
+        profile: { username: 'john', profileImage: 'img.jpg' },
       });
 
       const service = new UserAuthService();
@@ -1379,7 +1407,27 @@ describe('UserAuthService', () => {
       expect(result.state).toBe('login');
     });
 
-    it('returns state=resume_onboarding for an existing user without a verified profile', async () => {
+    it('returns state=register for an existing user who has not finished the profile step', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(false);
+      hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'user-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'phone',
+        role: 'user',
+        userStatus: 'active',
+        authentikUserId: 'already-set',
+      });
+
+      const service = new UserAuthService();
+      const result = await service.handleOAuthCallback('code-1', 'irrelevant-state', {});
+
+      expect(result.state).toBe('register');
+      expect(result.isNewUser).toBe(false);
+    });
+
+    it('returns state=resume_onboarding for an existing user with a finished profile but no vehicle yet', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(true);
       hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
       hoisted.mockFindByPhone.mockResolvedValue({
         id: 'user-existing',

@@ -423,14 +423,20 @@ export class UserAuthService {
 
     await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { userId: user.id });
 
+    // Profile step alone (no vehicle requirement) — a returning user who
+    // hasn't set up a profile yet still gets sent back to 'register', not
+    // 'resume_onboarding'.
+    const profileCompleted = await this.userService.isProfileCompleted(user.id);
     // ensure, not just check: a user who completed onboarding while the record
     // write failed gets backfilled here instead of staying unverified forever.
     const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const loginState: VerifyOtpResult['state'] = isNewUser
       ? 'register'
-      : !profileVerified
-        ? 'resume_onboarding'
-        : 'login';
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
 
     const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
       userAgent: params.userAgent,
@@ -488,6 +494,7 @@ export class UserAuthService {
     otpToken: string,
     params: { clientDeviceId?: string; ipAddress?: string; userAgent?: string },
   ): Promise<VerifyOtpResult> {
+    const logTag = `[UserAuthService.finalizeLogin loginType=${loginType} phone=***${phone.slice(-4)}]`;
     let user = await this.userService.findByPhone(phone);
     let isNewUser = false;
 
@@ -502,6 +509,7 @@ export class UserAuthService {
       await this.userService.updateLoginType(user.id, loginType);
       user.loginType = loginType;
     }
+    console.log(`${logTag} userId=${user.id} isNewUser=${isNewUser}`);
 
     await this.userAuthRepository.createOrUpdate(authProvider, phone, { userId: user.id });
     await this.otpService.linkToUser(otpToken, user.id);
@@ -514,10 +522,17 @@ export class UserAuthService {
 
     let authentikSub = user.authentikUserId || '';
     if (!user.authentikUserId) {
+      console.log(
+        `${logTag} userId=${user.id} calling authentik.provisionUser (create Authentik account)`,
+      );
       const provisioned = await this.authentikService.provisionUser(phone, user.id);
       authentikSub = provisioned.authentikSub;
+      console.log(
+        `${logTag} userId=${user.id} authentik.provisionUser result authentikSub=${authentikSub || '(failed)'}`,
+      );
     }
     if (!authentikSub) {
+      console.error(`${logTag} userId=${user.id} state=error:provisioning_failed`);
       throw new AuthError('PROVISIONING_FAILED', 503, 'Failed to set up user in identity provider');
     }
 
@@ -527,9 +542,16 @@ export class UserAuthService {
       expiresIn: number;
       sessionUuid?: string;
     };
+    console.log(
+      `${logTag} userId=${user.id} calling authentik.getTokensForUser (mint OAuth tokens via recovery flow)`,
+    );
     try {
       oauthTokens = await this.authentikService.getTokensForUser(authentikSub, phone);
     } catch (err) {
+      console.error(
+        `${logTag} userId=${user.id} state=error:authentik_error authentik.getTokensForUser failed:`,
+        err instanceof Error ? err.message : err,
+      );
       throw new AuthError(
         'AUTHENTIK_ERROR',
         503,
@@ -537,20 +559,29 @@ export class UserAuthService {
       );
     }
 
+    // Profile step alone (no vehicle requirement) — a returning user who
+    // hasn't set up a profile yet still gets sent back to 'register', not
+    // 'resume_onboarding'.
+    const profileCompleted = await this.userService.isProfileCompleted(user.id);
     // ensure, not just check: a user who completed onboarding while the record
     // write failed gets backfilled here instead of staying unverified forever.
     const profileVerified = await this.userService.ensureVerificationRecord(user.id);
     const state: VerifyOtpResult['state'] = isNewUser
       ? 'register'
-      : !profileVerified
-        ? 'resume_onboarding'
-        : 'login';
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
 
     // End the previous session at Authentik before issueTokens discards the
     // local row — revokes the RT so it stays valid at Authentik for months,
     // and terminates the Authentik session so it doesn't accumulate.
     const previousSession = await this.sessionService.findByUserAndDevice(user.id, device.id);
     if (previousSession) {
+      console.log(
+        `${logTag} userId=${user.id} calling authentik.endSession (revoke previous device session)`,
+      );
       await this.authentikService.endSession({
         refreshToken: previousSession.refreshToken ?? undefined,
         sessionUuid: previousSession.authentikSessionUuid ?? undefined,
@@ -577,6 +608,8 @@ export class UserAuthService {
     );
 
     await this.userService.updateLastLogin(user.id);
+
+    console.log(`${logTag} userId=${user.id} completed state=${state}`);
 
     return {
       state,
