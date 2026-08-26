@@ -2717,7 +2717,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
 
-  /api/mechanic/status:
+  /api/mechanic/update-status:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     put:
