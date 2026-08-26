@@ -839,6 +839,24 @@ components:
           format: binary
           description: Profile image file (JPEG/PNG, max 5MB).
 
+    WebhookSmsRequest:
+      type: object
+      description: SMS delivery payload posted by Authentik's generic SMS provider webhook.
+      required: [To, Body]
+      properties:
+        From:
+          type: string
+          description: Sender phone number or identifier (E.164 format).
+          example: "+855123456789"
+        To:
+          type: string
+          description: Recipient phone number in E.164 format.
+          example: "+855987654321"
+        Body:
+          type: string
+          description: SMS message body, including the OTP code.
+          example: "Your OTP code is 123456"
+
   # ========== Reusable Response Definitions ==========
   responses:
     Success200:
@@ -1841,8 +1859,8 @@ paths:
                     otpVerify: true
                     profileVerify: true
                     TokenStatus: success
-                     isLogout: false
-                     role: user
+                    isLogout: false
+                    role: user
         '401':
           description: >
             Missing or invalid bearer token, or the user's verify token status is
@@ -2695,6 +2713,54 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid input data
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+
+  /api/mechanic/status:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    put:
+      tags: [Mechanic Profile]
+      summary: Update mechanic online status
+      description: >
+        Sets the authenticated mechanic's online/offline presence status.
+        Tokens are not affected — the client keeps using its current
+        `accessToken` and `refreshToken`.
+      operationId: updateMechanicOnlineStatus
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [onlineStatus]
+              properties:
+                onlineStatus:
+                  type: string
+                  enum: [online, offline]
+                  description: The desired online presence status for the mechanic.
+                  example: online
+              example:
+                onlineStatus: online
+      responses:
+        '200':
+          description: Online status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Online status updated successfully"
+                code: ONLINE_STATUS_UPDATE_SUCCESS
+                data:
+                  onlineStatus: online
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: Invalid onlineStatus value (must be 'online' or 'offline')
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token

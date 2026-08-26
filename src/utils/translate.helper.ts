@@ -117,6 +117,8 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Location updated successfully': 'ទីតាំងត្រូវបានកែប្រែដោយជោគជ័យ',
   'Skill service updated successfully': 'សេវាកម្មជំនាញត្រូវបានកែប្រែដោយជោគជ័យ',
   'Verify documents updated successfully': 'ឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
+  'Online status updated successfully': 'ស្ថានភាពអនឡាញត្រូវបានកែប្រែដោយជោគជ័យ',
+  "onlineStatus must be 'online' or 'offline'": "onlineStatus ត្រូវតែជា 'online' ឬ 'offline'",
 
   // Upload
   'Only one image file is allowed.': 'អនុញ្ញាតឲ្យប្រើប្រាស់ឯកសាររូបភាពតែមួយប៉ុណ្ណោះ។',

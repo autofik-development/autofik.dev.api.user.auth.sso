@@ -42,6 +42,14 @@ export class MechanicProfileService {
     return await this.profileRepository.findOne({ where: { mechanicId } });
   }
 
+  async setOnlineStatus(
+    mechanicId: string,
+    onlineStatus: 'online' | 'offline',
+  ): Promise<'online' | 'offline'> {
+    await this.mechanicRepository.update({ id: mechanicId }, { onlineStatus });
+    return onlineStatus;
+  }
+
   async updateProfile(
     mechanicId: string,
     updates: MechanicProfileUpdate,

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const hoisted = vi.hoisted(() => ({
   mechanicRepo: {
     findOne: vi.fn(async (): Promise<any> => null),
+    update: vi.fn(async () => undefined),
   },
   profileRepo: {
     findOne: vi.fn(async (): Promise<any> => null),
@@ -82,6 +83,7 @@ describe('MechanicProfileService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     hoisted.mechanicRepo.findOne.mockResolvedValue(null);
+    hoisted.mechanicRepo.update.mockResolvedValue(undefined);
     hoisted.profileRepo.findOne.mockResolvedValue(null);
     hoisted.profileRepo.create.mockImplementation((x: unknown) => x);
     hoisted.profileRepo.save.mockImplementation(async (x: Record<string, unknown>) => ({
@@ -209,7 +211,12 @@ describe('MechanicProfileService', () => {
     it('deletes the old profile image before uploading the new one', async () => {
       hoisted.profileRepo.findOne.mockResolvedValue({ ...fullProfile });
 
-      await service.uploadProfileImage('mechanic-1', Buffer.from('data'), 'image/jpeg', 'photo.jpg');
+      await service.uploadProfileImage(
+        'mechanic-1',
+        Buffer.from('data'),
+        'image/jpeg',
+        'photo.jpg',
+      );
 
       expect(hoisted.minioClient.deleteProfileImage).toHaveBeenCalledWith(
         'profiles/mechanic-1/old.jpg',
@@ -237,7 +244,12 @@ describe('MechanicProfileService', () => {
       });
       hoisted.minioClient.parseObjectKey.mockReturnValue(null);
 
-      await service.uploadProfileImage('mechanic-1', Buffer.from('data'), 'image/jpeg', 'photo.jpg');
+      await service.uploadProfileImage(
+        'mechanic-1',
+        Buffer.from('data'),
+        'image/jpeg',
+        'photo.jpg',
+      );
 
       expect(hoisted.minioClient.deleteProfileImage).not.toHaveBeenCalled();
     });
@@ -322,7 +334,10 @@ describe('MechanicProfileService', () => {
 
     it('demotes an existing verified record to unverified when the bar is no longer met', async () => {
       hoisted.profileRepo.findOne.mockResolvedValue({ ...fullProfile, fullName: undefined });
-      hoisted.verifyProfileRepo.findOne.mockResolvedValue({ id: 'verify-profile-1', verified: true });
+      hoisted.verifyProfileRepo.findOne.mockResolvedValue({
+        id: 'verify-profile-1',
+        verified: true,
+      });
 
       const result = await service.ensureVerificationRecord('mechanic-1');
 
@@ -374,7 +389,10 @@ describe('MechanicProfileService', () => {
         selfiePath: 'path',
         status: KycStatus.PENDING,
       });
-      hoisted.verifyProfileRepo.findOne.mockResolvedValue({ id: 'verify-profile-1', verified: false });
+      hoisted.verifyProfileRepo.findOne.mockResolvedValue({
+        id: 'verify-profile-1',
+        verified: false,
+      });
 
       const result = await service.ensureVerificationRecord('mechanic-1');
 
@@ -393,7 +411,10 @@ describe('MechanicProfileService', () => {
         workVideoPath: 'path',
         status: KycStatus.APPROVED,
       });
-      hoisted.verifyProfileRepo.findOne.mockResolvedValue({ id: 'verify-profile-1', verified: false });
+      hoisted.verifyProfileRepo.findOne.mockResolvedValue({
+        id: 'verify-profile-1',
+        verified: false,
+      });
 
       const result = await service.ensureVerificationRecord('mechanic-1');
 
@@ -416,6 +437,34 @@ describe('MechanicProfileService', () => {
       const result = await service.ensureVerificationRecord('mechanic-1');
 
       expect(result).toBe(true);
+    });
+  });
+
+  describe('setOnlineStatus', () => {
+    it('updates the mechanic row and returns the new status', async () => {
+      const result = await service.setOnlineStatus('mechanic-1', 'online');
+
+      expect(hoisted.mechanicRepo.update).toHaveBeenCalledWith(
+        { id: 'mechanic-1' },
+        { onlineStatus: 'online' },
+      );
+      expect(result).toBe('online');
+    });
+
+    it('sets the mechanic back to offline', async () => {
+      const result = await service.setOnlineStatus('mechanic-1', 'offline');
+
+      expect(hoisted.mechanicRepo.update).toHaveBeenCalledWith(
+        { id: 'mechanic-1' },
+        { onlineStatus: 'offline' },
+      );
+      expect(result).toBe('offline');
+    });
+
+    it('propagates a rejection from the repository update call', async () => {
+      hoisted.mechanicRepo.update.mockRejectedValueOnce(new Error('db down'));
+
+      await expect(service.setOnlineStatus('mechanic-1', 'online')).rejects.toThrow('db down');
     });
   });
 });
