@@ -24,7 +24,12 @@ vi.mock('../../src/controller', () => ({
     'logoutAll',
     'backchannelLogout',
   ]),
-  MechanicProfileController: makeController(['getProfile', 'updateProfile', 'updateProfileImage']),
+  MechanicProfileController: makeController([
+    'getProfile',
+    'updateProfile',
+    'updateProfileImage',
+    'updateOnlineStatus',
+  ]),
   MechanicInfoController: makeController(['info']),
   MechanicSkillServiceController: makeController(['updateSkillService']),
   MechanicVerifyDocumentController: makeController(['updateVerifyDocument']),
@@ -76,6 +81,7 @@ describe('mechanic router', () => {
       { path: '/info', methods: ['get'] },
       { path: '/profile', methods: ['put'] },
       { path: '/profile/image', methods: ['put'] },
+      { path: '/update-status', methods: ['put'] },
       { path: '/skill-service', methods: ['put'] },
       { path: '/location', methods: ['put'] },
       { path: '/verify-document', methods: ['put'] },
@@ -99,5 +105,12 @@ describe('mechanic router', () => {
   it('protects the location route behind requireAuth', () => {
     const registered = routes();
     expect(registered.some((r) => r.path === '/location' && r.methods.includes('put'))).toBe(true);
+  });
+
+  it('protects the update-status route behind requireAuth', () => {
+    const registered = routes();
+    expect(registered.some((r) => r.path === '/update-status' && r.methods.includes('put'))).toBe(
+      true,
+    );
   });
 });

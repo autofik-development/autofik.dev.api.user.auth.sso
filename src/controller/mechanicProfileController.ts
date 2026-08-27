@@ -10,6 +10,7 @@ export class MechanicProfileController {
     this.getProfile = this.getProfile.bind(this);
     this.updateProfile = this.updateProfile.bind(this);
     this.updateProfileImage = this.updateProfileImage.bind(this);
+    this.updateOnlineStatus = this.updateOnlineStatus.bind(this);
   }
 
   private formatProfile(profile: Record<string, any> | null) {
@@ -191,6 +192,43 @@ export class MechanicProfileController {
           500,
         );
       }
+    } catch (err) {
+      return this.handleError(res, err);
+    }
+  }
+
+  async updateOnlineStatus(req: Request, res: Response) {
+    try {
+      const auth = req.auth;
+
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+        );
+      }
+
+      const { onlineStatus } = req.body || {};
+
+      if (onlineStatus !== 'online' && onlineStatus !== 'offline') {
+        return ApiResponse.failure(
+          res,
+          "onlineStatus must be 'online' or 'offline'",
+          'VALIDATION_ERROR',
+          400,
+        );
+      }
+
+      await this.profileService.setOnlineStatus(auth.sub, onlineStatus);
+
+      return ApiResponse.success(
+        res,
+        { onlineStatus },
+        'Online status updated successfully',
+        'ONLINE_STATUS_UPDATE_SUCCESS',
+      );
     } catch (err) {
       return this.handleError(res, err);
     }

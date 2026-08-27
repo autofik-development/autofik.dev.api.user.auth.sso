@@ -27,17 +27,23 @@ const mockUpdateProfile = vi.fn(async () => ({
   profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
 }));
 
-const mockUploadProfileImage = vi.fn(async () =>
-  'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
+const mockUploadProfileImage = vi.fn(
+  async () => 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
 );
 
 const mockEnsureVerificationRecord = vi.fn(async () => true);
 
 const mockUpdateProfileVerify = vi.fn(async () => undefined);
 
+const mockSetOnlineStatus = vi.fn(async (_id: string, onlineStatus: string) => onlineStatus);
+
 vi.mock('../../src/utils', () => ({
   AuthError: class AuthError extends Error {
-    constructor(public code: string, public statusCode: number, message: string) {
+    constructor(
+      public code: string,
+      public statusCode: number,
+      message: string,
+    ) {
       super(message);
     }
   },
@@ -73,6 +79,7 @@ vi.mock('../../src/services/mechanicProfileService', () => ({
       updateProfile: mockUpdateProfile,
       uploadProfileImage: mockUploadProfileImage,
       ensureVerificationRecord: mockEnsureVerificationRecord,
+      setOnlineStatus: mockSetOnlineStatus,
     };
   }),
 }));
@@ -285,7 +292,11 @@ describe('MechanicProfileController', () => {
 
       expect(status).toHaveBeenCalledWith(419);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Session expired', code: 'SESSION_EXPIRED' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Session expired',
+          code: 'SESSION_EXPIRED',
+        }),
       );
     });
   });
@@ -485,7 +496,11 @@ describe('MechanicProfileController', () => {
 
       expect(status).toHaveBeenCalledWith(419);
       expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'failure', message: 'Session expired', code: 'SESSION_EXPIRED' }),
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Session expired',
+          code: 'SESSION_EXPIRED',
+        }),
       );
     });
   });
@@ -626,10 +641,143 @@ describe('MechanicProfileController', () => {
       await controller.updateProfileImage(req, res);
 
       expect(status).toHaveBeenCalledWith(500);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'DB unavailable' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ message: 'DB unavailable' }));
       expect(mockEnsureVerificationRecord).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateOnlineStatus', () => {
+    it('returns 401 when req.auth is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = { body: { onlineStatus: 'online' } } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(mockSetOnlineStatus).not.toHaveBeenCalled();
+    });
+
+    it('sets the mechanic online and returns success', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: { onlineStatus: 'online' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(mockSetOnlineStatus).toHaveBeenCalledWith('mechanic-123', 'online');
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'ONLINE_STATUS_UPDATE_SUCCESS',
+          data: { onlineStatus: 'online' },
+        }),
+      );
+    });
+
+    it('sets the mechanic offline and returns success', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: { onlineStatus: 'offline' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(mockSetOnlineStatus).toHaveBeenCalledWith('mechanic-123', 'offline');
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { onlineStatus: 'offline' } }),
+      );
+    });
+
+    it('returns 400 when onlineStatus is missing', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(mockSetOnlineStatus).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when onlineStatus is an invalid value', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: { onlineStatus: 'away' },
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(mockSetOnlineStatus).not.toHaveBeenCalled();
+    });
+
+    it('defaults to an empty body when req.body is undefined', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: undefined,
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(mockSetOnlineStatus).not.toHaveBeenCalled();
+    });
+
+    it('returns 500 with the thrown error message when setOnlineStatus rejects with an Error', async () => {
+      mockSetOnlineStatus.mockRejectedValueOnce(new Error('DB unavailable'));
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: { onlineStatus: 'online' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' }),
+      );
+    });
+
+    it('returns the AuthError status/code/message when setOnlineStatus throws an AuthError', async () => {
+      mockSetOnlineStatus.mockRejectedValueOnce(
+        new AuthError('SESSION_EXPIRED', 419, 'Session expired'),
+      );
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        body: { onlineStatus: 'online' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateOnlineStatus(req, res);
+
+      expect(status).toHaveBeenCalledWith(419);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'failure',
+          message: 'Session expired',
+          code: 'SESSION_EXPIRED',
+        }),
+      );
     });
   });
 });

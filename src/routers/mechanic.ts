@@ -53,6 +53,8 @@ router.put(
   profileController.updateProfileImage,
 );
 
+router.put('/update-status', requireAuth, profileController.updateOnlineStatus);
+
 router.put('/skill-service', requireAuthForSetup, skillServiceController.updateSkillService);
 
 router.put('/location', requireAuthForSetup, locationController.updateLocation);

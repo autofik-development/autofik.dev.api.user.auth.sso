@@ -30,6 +30,9 @@ export class Mechanic {
   @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, nullable: true, unique: true })
   authentikUserId?: string;
 
+  @Column({ type: 'uuid', name: 'garage_id', nullable: true })
+  garageId?: string;
+
   @Column({ type: 'varchar', name: 'phone_number', length: 20, unique: true })
   phoneNumber!: string;
 
@@ -68,6 +71,9 @@ export class Mechanic {
   })
   status!: UserStatus;
 
+  @Column({ type: 'varchar', name: 'online_status', length: 10, default: 'offline' })
+  onlineStatus!: 'online' | 'offline';
+
   @Column({ type: 'timestamptz', name: 'last_login_at', nullable: true })
   lastLoginAt?: Date;
 
@@ -76,9 +82,6 @@ export class Mechanic {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
-
-  @Column({ type: 'uuid', name: 'garage_id', nullable: true })
-  garageId?: string;
 
   @ManyToOne(() => GarageProfile, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'garage_id' })
