@@ -23,9 +23,6 @@ export class MechanicProfile {
   @Column({ type: 'varchar', name: 'email', length: 255, nullable: true })
   email?: string;
 
-  @Column({ type: 'date', name: 'dob', nullable: true })
-  dob?: Date;
-
   @Column({ type: 'varchar', name: 'profile_image', length: 255, nullable: true })
   profileImage?: string;
 

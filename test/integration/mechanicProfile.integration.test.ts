@@ -13,7 +13,7 @@ import {
   MechanicProfile,
   MechanicSkillService,
 } from '../../src/entities';
-import { LoginType, Role, TokenStatus, UserStatus } from '../../src/enum';
+import { LoginType, Role, TokenStatus } from '../../src/enum';
 
 const app = createApp();
 
@@ -27,7 +27,6 @@ async function createAuthenticatedMechanicSession() {
       phoneNumber: `+855${Math.floor(1e8 + Math.random() * 8e8)}`,
       loginType: LoginType.PHONE,
       role: Role.MECHANIC,
-      status: UserStatus.ACTIVE,
     }),
   );
   const device = await deviceRepo.save(

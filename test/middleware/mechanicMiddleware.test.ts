@@ -44,7 +44,7 @@ vi.mock('jwks-rsa', () => ({
 }));
 
 import { requireAuth, requireAuthForSetup } from '../../src/middleware/mechanicMiddleware';
-import { TokenStatus, UserStatus } from '../../src/enum';
+import { TokenStatus } from '../../src/enum';
 
 // The JWKS mock will return this string as the "public key".
 // We sign our test JWTs with the same string so jwt.verify passes natively —
@@ -135,23 +135,11 @@ describe('requireAuthForSetup', () => {
       expect(where.status).toBeUndefined();
     });
 
-    it('returns 401 for a suspended mechanic', async () => {
-      hoisted.mockTokenRepoFindOne.mockResolvedValue({
-        id: UUID_SESSION,
-        deviceId: 'device-1',
-        mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.SUSPENDED },
-      });
-      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
-      await requireAuthForSetup(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
-      expect(next).not.toHaveBeenCalled();
-    });
-
     it('calls next() and attaches auth for a valid active mechanic session', async () => {
       hoisted.mockTokenRepoFindOne.mockResolvedValue({
         id: UUID_SESSION,
         deviceId: 'device-1',
-        mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.ACTIVE },
+        mechanic: { id: 'mech-1', role: 'mechanic' },
       });
       const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
       await requireAuthForSetup(req, res, next);
@@ -240,25 +228,12 @@ describe('requireAuthForSetup', () => {
         expect(hoisted.mockMechanicRepoFindOne).not.toHaveBeenCalled();
       });
 
-      it('returns 401 for a bound session whose mechanic is suspended', async () => {
-        hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
-        hoisted.mockTokenRepoFindOne.mockResolvedValue({
-          id: 'bound-session-1',
-          deviceId: 'device-9',
-          mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.SUSPENDED },
-        });
-        const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
-        await requireAuthForSetup(req, res, next);
-        expect(status).toHaveBeenCalledWith(401);
-        expect(next).not.toHaveBeenCalled();
-      });
-
       it('authenticates a bound JWT against exactly its own session', async () => {
         hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
         hoisted.mockTokenRepoFindOne.mockResolvedValue({
           id: 'bound-session-1',
           deviceId: 'device-9',
-          mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.ACTIVE },
+          mechanic: { id: 'mech-1', role: 'mechanic' },
         });
         const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
         await requireAuthForSetup(req, res, next);
@@ -372,23 +347,11 @@ describe('requireAuth', () => {
       expect(where.expiresAt).toBeDefined();
     });
 
-    it('returns 401 for a suspended mechanic', async () => {
-      hoisted.mockTokenRepoFindOne.mockResolvedValue({
-        id: UUID_SESSION,
-        deviceId: 'device-1',
-        mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.SUSPENDED },
-      });
-      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
-      await requireAuth(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
-      expect(next).not.toHaveBeenCalled();
-    });
-
     it('calls next() and attaches auth for a valid active mechanic session', async () => {
       hoisted.mockTokenRepoFindOne.mockResolvedValue({
         id: UUID_SESSION,
         deviceId: 'device-1',
-        mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.ACTIVE },
+        mechanic: { id: 'mech-1', role: 'mechanic' },
       });
       const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
       await requireAuth(req, res, next);
@@ -466,25 +429,12 @@ describe('requireAuth', () => {
         expect(hoisted.mockMechanicRepoFindOne).not.toHaveBeenCalled();
       });
 
-      it('returns 401 for a bound session whose mechanic is suspended', async () => {
-        hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
-        hoisted.mockTokenRepoFindOne.mockResolvedValue({
-          id: 'bound-session-1',
-          deviceId: 'device-9',
-          mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.SUSPENDED },
-        });
-        const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
-        await requireAuth(req, res, next);
-        expect(status).toHaveBeenCalledWith(401);
-        expect(next).not.toHaveBeenCalled();
-      });
-
       it('authenticates a bound JWT against exactly its own session', async () => {
         hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
         hoisted.mockTokenRepoFindOne.mockResolvedValue({
           id: 'bound-session-1',
           deviceId: 'device-9',
-          mechanic: { id: 'mech-1', role: 'mechanic', status: UserStatus.ACTIVE },
+          mechanic: { id: 'mech-1', role: 'mechanic' },
         });
         const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
         await requireAuth(req, res, next);

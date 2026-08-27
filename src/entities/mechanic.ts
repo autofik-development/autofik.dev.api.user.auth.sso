@@ -20,7 +20,7 @@ import { MechanicVerifyOtp } from './mechanicVerifyOtp';
 import { MechanicVerifyProfile } from './mechanicVerifyProfile';
 import { MechanicVerifyToken } from './mechanicVerifyToken';
 import { GarageProfile } from './userGarageProfile';
-import { Role, LoginType, UserStatus, MechanicType } from '../enum';
+import { Role, LoginType, MechanicType } from '../enum';
 
 @Entity('mechanics')
 export class Mechanic {
@@ -63,16 +63,8 @@ export class Mechanic {
   @Column({ type: 'varchar', name: 'referral_code', length: 30, nullable: true, unique: true })
   referralCode?: string;
 
-  @Column({
-    type: 'enum',
-    enum: UserStatus,
-    name: 'mechanic_status',
-    default: UserStatus.PENDING,
-  })
-  status!: UserStatus;
-
-  @Column({ type: 'varchar', name: 'online_status', length: 10, default: 'offline' })
-  onlineStatus!: 'online' | 'offline';
+  @Column({ type: 'varchar', name: 'status', length: 10, default: 'offline' })
+  status!: 'online' | 'offline';
 
   @Column({ type: 'timestamptz', name: 'last_login_at', nullable: true })
   lastLoginAt?: Date;

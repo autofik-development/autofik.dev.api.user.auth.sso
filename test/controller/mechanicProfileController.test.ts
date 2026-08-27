@@ -14,7 +14,6 @@ const mockGetProfile = vi.fn(async () => ({
   mechanicId: 'mechanic-123',
   fullName: 'John Doe',
   email: 'john@example.com',
-  dob: '1990-05-20',
   profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
 }));
 
@@ -23,7 +22,6 @@ const mockUpdateProfile = vi.fn(async () => ({
   mechanicId: 'mechanic-123',
   fullName: 'John Doe',
   email: 'john@example.com',
-  dob: '1990-05-20',
   profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
 }));
 
@@ -153,7 +151,6 @@ describe('MechanicProfileController', () => {
               profile: expect.objectContaining({
                 fullName: 'John Doe',
                 email: 'john@example.com',
-                dob: '1990-05-20',
               }),
             }),
           }),
@@ -174,78 +171,6 @@ describe('MechanicProfileController', () => {
         expect.objectContaining({
           data: expect.objectContaining({
             mechanic: expect.objectContaining({ profile: null }),
-          }),
-        }),
-      );
-    });
-
-    it('formats an invalid dob as null', async () => {
-      mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        fullName: 'John Doe',
-        dob: 'not-a-real-date',
-      });
-
-      const controller = new MechanicProfileController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.getProfile(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: null }),
-            }),
-          }),
-        }),
-      );
-    });
-
-    it('formats a missing dob as null', async () => {
-      mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        fullName: 'John Doe',
-        dob: null,
-      });
-
-      const controller = new MechanicProfileController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.getProfile(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: null }),
-            }),
-          }),
-        }),
-      );
-    });
-
-    it('formats a dob that is already a Date instance', async () => {
-      mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        fullName: 'John Doe',
-        dob: new Date('1990-05-20T00:00:00.000Z'),
-      });
-
-      const controller = new MechanicProfileController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.getProfile(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: '1990-05-20' }),
-            }),
           }),
         }),
       );
@@ -319,13 +244,12 @@ describe('MechanicProfileController', () => {
         mechanicId: 'mechanic-123',
         fullName: 'Jane Doe',
         email: 'jane@example.com',
-        dob: '1992-03-15',
       });
 
       const controller = new MechanicProfileController();
       const req = {
         auth: { sub: 'mechanic-123', sessionId: 'session-123' },
-        body: { fullName: 'Jane Doe', email: 'jane@example.com', dob: '1992-03-15' },
+        body: { fullName: 'Jane Doe', email: 'jane@example.com' },
         file: undefined,
       } as unknown as Request;
       const { res, status, json } = makeRes();
@@ -335,7 +259,6 @@ describe('MechanicProfileController', () => {
       expect(mockUpdateProfile).toHaveBeenCalledWith('mechanic-123', {
         fullName: 'Jane Doe',
         email: 'jane@example.com',
-        dob: expect.any(Date),
       });
       expect(mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-123');
       expect(mockUpdateProfileVerify).toHaveBeenCalledWith('session-123', true);

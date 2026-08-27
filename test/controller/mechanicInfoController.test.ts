@@ -16,7 +16,6 @@ const hoisted = vi.hoisted(() => ({
     updatedAt: new Date('2024-01-02T00:00:00.000Z'),
     fullName: 'John Doe',
     email: 'john@example.com',
-    dob: '1990-05-20T00:00:00.000Z',
     profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
   })),
   mockGetSkillService: vi.fn(async (): Promise<any> => ({
@@ -145,7 +144,6 @@ describe('MechanicInfoController', () => {
               profile: expect.objectContaining({
                 fullName: 'John Doe',
                 email: 'john@example.com',
-                dob: '1990-05-20',
               }),
               skillService: expect.objectContaining({
                 skillTag: ['engine_repair'],
@@ -190,83 +188,6 @@ describe('MechanicInfoController', () => {
       );
     });
 
-    it('formats an invalid dob as null', async () => {
-      hoisted.mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        fullName: 'John Doe',
-        dob: 'not-a-real-date',
-      });
-
-      const controller = new MechanicInfoController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.info(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: null }),
-            }),
-          }),
-        }),
-      );
-    });
-
-    it('formats a missing dob as null', async () => {
-      hoisted.mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        fullName: 'John Doe',
-        dob: null,
-      });
-
-      const controller = new MechanicInfoController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.info(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: null }),
-            }),
-          }),
-        }),
-      );
-    });
-
-    it('formats a dob that is already a Date instance', async () => {
-      hoisted.mockGetProfile.mockResolvedValueOnce({
-        mechanicId: 'mechanic-123',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        fullName: 'John Doe',
-        dob: new Date('1990-05-20T00:00:00.000Z'),
-      });
-
-      const controller = new MechanicInfoController();
-      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
-      const { res, json } = makeRes();
-
-      await controller.info(req, res);
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            mechanic: expect.objectContaining({
-              profile: expect.objectContaining({ dob: '1990-05-20' }),
-            }),
-          }),
-        }),
-      );
-    });
 
     it('returns 500 with the thrown error message when a service call rejects with an Error', async () => {
       hoisted.mockFindById.mockRejectedValueOnce(new Error('DB unavailable'));
