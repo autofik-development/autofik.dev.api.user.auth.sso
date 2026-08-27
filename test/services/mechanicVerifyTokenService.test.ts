@@ -76,17 +76,6 @@ describe('MechanicVerifyTokenService', () => {
     });
   });
 
-  describe('findAll', () => {
-    it('returns all tokens with the mechanic relation', async () => {
-      hoisted.mockRepo.find.mockResolvedValue([mockToken]);
-
-      const result = await service.findAll();
-
-      expect(result).toEqual([mockToken]);
-      expect(hoisted.mockRepo.find).toHaveBeenCalledWith({ relations: { mechanic: true } });
-    });
-  });
-
   describe('toResponse', () => {
     it('returns null when given null', () => {
       expect(service.toResponse(null)).toBeNull();

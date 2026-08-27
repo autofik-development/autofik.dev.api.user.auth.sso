@@ -452,7 +452,7 @@ describe('MechanicOtpService', () => {
     });
   });
 
-  describe('resendOtpViaTelegram', () => {
+  describe('resendOtp', () => {
     it('invalidates the previous OTP and sends a new Telegram OTP', async () => {
       hoisted.mockRedis.get.mockResolvedValue('old-req-id');
       hoisted.mockSendVerificationMessage.mockResolvedValue({
@@ -461,7 +461,7 @@ describe('MechanicOtpService', () => {
       });
 
       const service = new MechanicOtpService();
-      const result = await service.resendOtpViaTelegram('+15551234567', 'mech-1');
+      const result = await service.resendOtp('+15551234567', 'mech-1');
 
       expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp:old-req-id');
       expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp_active:+15551234567');
@@ -469,37 +469,45 @@ describe('MechanicOtpService', () => {
       expect(result.channel).toBe('telegram');
     });
 
-    it('falls back to a generic message when the gateway send fails without an error string', async () => {
-      hoisted.mockSendVerificationMessage.mockResolvedValue({ success: false });
-
-      const service = new MechanicOtpService();
-      await expect(service.resendOtpViaTelegram('+15551234567', 'mech-1')).rejects.toMatchObject({
-        code: 'TELEGRAM_GATEWAY_ERROR',
-        statusCode: 502,
-        message: 'Failed to send verification code',
-      });
-    });
-  });
-
-  describe('resendOtpViaSms', () => {
-    it('invalidates the previous OTP and sends a new SMS OTP', async () => {
+    it('falls back to SMS when the phone has no Telegram account', async () => {
       hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
       hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
 
       const service = new MechanicOtpService();
-      const result = await service.resendOtpViaSms('+15551234567', 'mech-1');
+      const result = await service.resendOtp('+15551234567', 'mech-1');
 
-      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp:old-req-id');
-      expect(hoisted.mockRedis.del).toHaveBeenCalledWith('otp_active:+15551234567');
+      expect(hoisted.mockSendOtp).toHaveBeenCalled();
       expect(result.channel).toBe('sms');
-      expect(result.requestId).toBeDefined();
+    });
+
+    it('falls back to SMS when the Telegram gateway send fails for another reason', async () => {
+      hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_INVALID',
+      });
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      const result = await service.resendOtp('+15551234567', 'mech-1');
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalled();
+      expect(result.channel).toBe('sms');
     });
 
     it('falls back to a generic message when the SMS gateway send fails without an error string', async () => {
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
       hoisted.mockSendOtp.mockResolvedValue({ success: false });
 
       const service = new MechanicOtpService();
-      await expect(service.resendOtpViaSms('+15551234567', 'mech-1')).rejects.toMatchObject({
+      await expect(service.resendOtp('+15551234567', 'mech-1')).rejects.toMatchObject({
         code: 'SMS_GATEWAY_ERROR',
         statusCode: 502,
         message: 'Failed to send SMS verification code',
@@ -860,51 +868,29 @@ describe('MechanicOtpService', () => {
   });
 
   describe('missing gateway configuration', () => {
-    it('throws when TELEGRAM_GATEWAY_TOKEN is not configured (resendOtpViaTelegram has no fallback)', async () => {
+    it('falls back to SMS successfully when TELEGRAM_GATEWAY_TOKEN is not configured', async () => {
       delete process.env.TELEGRAM_GATEWAY_TOKEN;
-
-      const service = new MechanicOtpService();
-      await expect(service.resendOtpViaTelegram('+15551234567', 'mech-1')).rejects.toThrow(
-        'Missing required environment variable: TELEGRAM_GATEWAY_TOKEN',
-      );
-    });
-
-    it('throws when PLASGATE_PRIVATE_KEY/PLASGATE_SECRET_KEY are not configured (resendOtpViaSms has no fallback)', async () => {
-      delete process.env.PLASGATE_PRIVATE_KEY;
-      delete process.env.PLASGATE_SECRET_KEY;
-
-      const service = new MechanicOtpService();
-      await expect(service.resendOtpViaSms('+15551234567', 'mech-1')).rejects.toThrow(
-        'Missing required environment variables: PLASGATE_PRIVATE_KEY, PLASGATE_SECRET_KEY',
-      );
-    });
-
-    it('reuses an already-constructed gateway client on subsequent calls (does not recheck env)', async () => {
-      hoisted.mockSendVerificationMessage.mockResolvedValue({
-        success: true,
-        result: { request_id: 'req_reuse', phone_number: '+15551234567' },
-      });
-
-      const service = new MechanicOtpService();
-      await service.resendOtpViaTelegram('+15551234567', 'mech-1');
-      delete process.env.TELEGRAM_GATEWAY_TOKEN;
-      // Should not throw because the gateway client is cached on the instance
-      await expect(service.resendOtpViaTelegram('+15551234567', 'mech-1')).resolves.toMatchObject({
-        channel: 'telegram',
-      });
-    });
-
-    it('reuses an already-constructed sms client on subsequent calls (does not recheck env)', async () => {
       hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
 
       const service = new MechanicOtpService();
-      await service.resendOtpViaSms('+15551234567', 'mech-1');
+      const result = await service.resendOtp('+15551234567', 'mech-1');
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalled();
+      expect(result.channel).toBe('sms');
+    });
+
+    it('throws when Telegram fails and PLASGATE_PRIVATE_KEY/PLASGATE_SECRET_KEY are not configured', async () => {
       delete process.env.PLASGATE_PRIVATE_KEY;
       delete process.env.PLASGATE_SECRET_KEY;
-      // Should not throw because the sms client is cached on the instance
-      await expect(service.resendOtpViaSms('+15551234567', 'mech-1')).resolves.toMatchObject({
-        channel: 'sms',
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
       });
+
+      const service = new MechanicOtpService();
+      await expect(service.resendOtp('+15551234567', 'mech-1')).rejects.toThrow(
+        'Missing required environment variables: PLASGATE_PRIVATE_KEY, PLASGATE_SECRET_KEY',
+      );
     });
   });
 

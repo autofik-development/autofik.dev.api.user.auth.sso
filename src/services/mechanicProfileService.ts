@@ -97,14 +97,18 @@ export class MechanicProfileService {
     return uploadResult.url;
   }
 
+  private meetsProfileBar(profile: MechanicProfile | null): boolean {
+    return Boolean(profile?.id && profile.fullName && profile.profileImage);
+  }
+
   private async meetsVerificationBar(profile: MechanicProfile | null): Promise<boolean> {
-    if (!profile?.id || !profile.fullName || !profile.profileImage) {
+    if (!this.meetsProfileBar(profile)) {
       return false;
     }
 
     const [skillService, kyc] = await Promise.all([
-      this.skillServiceRepository.findOne({ where: { mechanicId: profile.mechanicId } }),
-      this.kycRepository.findOne({ where: { mechanicId: profile.mechanicId } }),
+      this.skillServiceRepository.findOne({ where: { mechanicId: profile!.mechanicId } }),
+      this.kycRepository.findOne({ where: { mechanicId: profile!.mechanicId } }),
     ]);
 
     const hasSkillService = Boolean(
@@ -114,6 +118,15 @@ export class MechanicProfileService {
     const hasKyc = Boolean(kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath));
 
     return hasSkillService && hasKyc;
+  }
+
+  // Profile step only (no skill-service/verify-document requirement) — used
+  // to decide whether a returning mechanic should be sent back to profile
+  // setup ('register') or is past it and just owes skill-service and
+  // verify-document ('resume_onboarding').
+  async isProfileCompleted(mechanicId: string): Promise<boolean> {
+    const profile = await this.profileRepository.findOne({ where: { mechanicId } });
+    return this.meetsProfileBar(profile);
   }
 
   async ensureVerificationRecord(mechanicId: string): Promise<boolean> {

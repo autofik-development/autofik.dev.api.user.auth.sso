@@ -9,57 +9,38 @@ export class MechanicVerifyTokenController {
   private verifyTokenService = new MechanicVerifyTokenService();
 
   constructor() {
-    this.getById = this.getById.bind(this);
     this.list = this.list.bind(this);
   }
 
-  async getById(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      if (!id) {
-        return ApiResponse.failure(res, 'Missing id parameter', 'VALIDATION_ERROR', 400);
-      }
-      const tokens = await this.verifyTokenService.findByMechanicId(String(id));
-      const data = this.verifyTokenService.toResponseList(tokens);
-      if (!data.length) {
-        return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404);
-      }
-      const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
-      if (incomplete) {
-        return ApiResponse.failure(res, 'mechanic not complete profile', 'unauthorized', 401);
-      }
-      return ApiResponse.success<MechanicVerifyTokenResponse[]>(
-        res,
-        data,
-        'Verify tokens retrieved successfully',
-        'VERIFY_TOKEN_GET_SUCCESS',
-      );
-    } catch (err) {
-      return ApiResponse.error(
-        res,
-        err instanceof Error ? err.message : 'Internal server error',
-        'INTERNAL_SERVER_ERROR',
-        500,
-      );
-    }
-  }
-
   async list(req: Request, res: Response) {
+    const state = 'mechanic_verify_token_list';
     try {
-      const tokens = await this.verifyTokenService.findAll();
+      const mechanicId = req.auth?.sub;
+      if (!mechanicId) {
+        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+      const tokens = await this.verifyTokenService.findByMechanicId(String(mechanicId));
       const data = this.verifyTokenService.toResponseList(tokens);
       if (!data.length) {
-        return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404);
+        return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404, state);
       }
       const incomplete = data.find((t) => !t.otpVerify || !t.profileVerify);
       if (incomplete) {
-        return ApiResponse.failure(res, 'mechanic not complete profile', 'unauthorized', 401);
+        return ApiResponse.failure(
+          res,
+          'mechanic not complete profile',
+          'unauthorized',
+          401,
+          state,
+        );
       }
       return ApiResponse.success<MechanicVerifyTokenResponse[]>(
         res,
         data,
         'Verify tokens retrieved successfully',
         'VERIFY_TOKEN_LIST_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
       return ApiResponse.error(
@@ -67,6 +48,8 @@ export class MechanicVerifyTokenController {
         err instanceof Error ? err.message : 'Internal server error',
         'INTERNAL_SERVER_ERROR',
         500,
+        undefined,
+        state,
       );
     }
   }
