@@ -15,9 +15,9 @@ export class MechanicVerifyDocumentController {
     this.updateVerifyDocument = this.updateVerifyDocument.bind(this);
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -25,6 +25,8 @@ export class MechanicVerifyDocumentController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
@@ -59,13 +61,20 @@ export class MechanicVerifyDocumentController {
   }
 
   async updateVerifyDocument(req: Request, res: Response) {
+    const state = 'mechanic_verify_document_update';
     try {
       const auth = req.auth;
 
       const files = (req as any).files as Record<string, Express.Multer.File[]> | undefined;
 
       if (!files || Object.keys(files).length === 0) {
-        return ApiResponse.failure(res, 'At least one file is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(
+          res,
+          'At least one file is required',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
       }
 
       const allowedFields = ['selfie', 'work-video', 'national-id'];
@@ -87,6 +96,7 @@ export class MechanicVerifyDocumentController {
           'No valid files provided. Allowed fields: selfie, work-video, national-id',
           'VALIDATION_ERROR',
           400,
+          state,
         );
       }
 
@@ -94,7 +104,14 @@ export class MechanicVerifyDocumentController {
       const uploaded = results.filter((r): r is { type: string; path: string } => r !== null);
 
       if (uploaded.length === 0) {
-        return ApiResponse.error(res, 'Failed to upload all documents', 'UPLOAD_ERROR', 500);
+        return ApiResponse.error(
+          res,
+          'Failed to upload all documents',
+          'UPLOAD_ERROR',
+          500,
+          undefined,
+          state,
+        );
       }
 
       const isNowVerified = await this.profileService.ensureVerificationRecord(auth!.sub);
@@ -105,9 +122,11 @@ export class MechanicVerifyDocumentController {
         uploaded,
         'Verify documents updated successfully',
         'VERIFY_DOCUMENT_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }

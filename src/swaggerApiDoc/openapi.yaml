@@ -67,11 +67,6 @@ components:
       type: http
       scheme: bearer
       description: Static bearer token used to authenticate inbound webhook calls from Authentik.
-    publishableApiKey:
-      type: apiKey
-      in: header
-      name: x-publishable-api-key
-      description: Publishable API key issued for trusted server-to-server integrations.
 
   parameters:
     LangHeader:
@@ -91,15 +86,6 @@ components:
 
   schemas:
     # ========== Request Bodies ==========
-    Phone:
-      type: object
-      required: [phone]
-      properties:
-        phone:
-          type: string
-          description: E.164 formatted phone number (e.g., +855xxxxxxxxx)
-          example: "+855123456789"
-
     SmsOtpRequest:
       type: object
       required: [phone]
@@ -892,17 +878,6 @@ components:
             status: failure
             message: "Invalid or expired token"
             code: INVALID_TOKEN
-
-    ApiKeyRequired:
-      description: Missing or invalid publishable API key
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ApiErrorResponse'
-          example:
-            status: failure
-            message: "Missing x-publishable-api-key header"
-            code: INVALID_X_PUBLISHABLE_API_KEY
 
     IncompleteProfile:
       description: User has not completed OTP verification or profile setup
@@ -1884,87 +1859,15 @@ paths:
                     code: unauthorized
 
   # ========== Mechanic Verify Token ==========
-  /api/mechanic/verify-token/{id}:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
-    get:
-      tags: [Mechanic Verify Token]
-      summary: Get verify tokens by mechanic UUID
-      description: >
-        Returns verify token records for a mechanic by UUID.
-        Returns HTTP 200 with token data only when every returned token has both
-        `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
-        with code `unauthorized` and body:
-
-        {
-          "status": "failure",
-          "message": "mechanic not complete profile",
-          "code": "unauthorized"
-        }
-
-        Trusted integrations only.
-      operationId: getMechanicVerifyTokensById
-      security:
-        - publishableApiKey: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Mechanic UUID to filter verify tokens.
-          schema:
-            type: string
-            example: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
-      responses:
-        '200':
-          description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MechanicVerifyTokenListResponse'
-              example:
-                status: success
-                message: Verify tokens retrieved successfully
-                code: VERIFY_TOKEN_GET_SUCCESS
-                data:
-                  - mechanicId: "d9f1c2a3-4b56-7890-abcd-ef1234567890"
-                    deviceId: "device-abc-123"
-                    otpVerify: true
-                    profileVerify: true
-                    TokenStatus: success
-                    isLogout: false
-                    role: MECHANIC
-        '401':
-          description: >
-            Missing or invalid publishable API key, or mechanic has not completed
-            OTP verification or profile setup.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-              examples:
-                apiKeyMissing:
-                  value:
-                    status: failure
-                    message: "Missing x-publishable-api-key header"
-                    code: INVALID_X_PUBLISHABLE_API_KEY
-                incompleteProfile:
-                  value:
-                    status: failure
-                    message: "mechanic not complete profile"
-                    code: unauthorized
-        '404':
-          $ref: '#/components/responses/BadRequest'
-
   /api/mechanic/verify-token:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Verify Token]
-      summary: List all mechanic verify tokens
+      summary: Get current mechanic's verify tokens
       description: >
-        Returns all mechanic verify token records.
+        Returns verify token records for the authenticated mechanic identified by the
+        `Authorization: Bearer {accessToken}` header.
         Returns HTTP 200 with token data only when every returned token has both
         `otpVerify: true` and `profileVerify: true`. Otherwise returns HTTP 401
         with code `unauthorized` and body:
@@ -1974,11 +1877,9 @@ paths:
           "message": "mechanic not complete profile",
           "code": "unauthorized"
         }
-
-        Trusted integrations only.
-      operationId: listAllMechanicVerifyTokens
+      operationId: listVerifyTokensForCurrentMechanic
       security:
-        - publishableApiKey: []
+        - bearerAuth: []
       responses:
         '200':
           description: All returned tokens have `otpVerify: true` and `profileVerify: true`.
@@ -2000,8 +1901,8 @@ paths:
                     role: MECHANIC
         '401':
           description: >
-            Missing or invalid publishable API key, or mechanic has not completed
-            OTP verification or profile setup.
+            Missing or invalid bearer token, or the mechanic's verify token status is
+            `unauthorized`.
           content:
             application/json:
               schema:
@@ -2009,18 +1910,16 @@ paths:
                   - $ref: '#/components/schemas/ApiErrorResponse'
                   - $ref: '#/components/schemas/ApiErrorResponse'
               examples:
-                apiKeyMissing:
+                tokenMissing:
                   value:
                     status: failure
-                    message: "Missing x-publishable-api-key header"
-                    code: INVALID_X_PUBLISHABLE_API_KEY
+                    message: "Missing bearer token"
+                    code: INVALID_TOKEN
                 incompleteProfile:
                   value:
                     status: failure
                     message: "mechanic not complete profile"
                     code: unauthorized
-        '404':
-          $ref: '#/components/responses/BadRequest'
 
   /api/mechanic/garage/code/verify:
     parameters:
@@ -2164,22 +2063,25 @@ paths:
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
 
-  /api/mechanic/otp/resend/telegram:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
+  /api/mechanic/otp/resend:
     post:
       tags: [Mechanic OTP]
-      summary: Resend Telegram OTP for mechanic
-      description: Resends a new Telegram OTP to the given phone number, invalidating any previous pending OTP.
-      operationId: mechanicResendTelegramOtp
+      summary: Resend OTP for mechanic
+      description: >
+        Resends a new OTP to the given phone number, invalidating any previous
+        pending OTP. Tries Telegram first; if the number has no Telegram
+        account or the Telegram gateway fails, it automatically falls back to
+        SMS. Check the returned `channel` to see which one was used.
+      operationId: mechanicResendOtp
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Phone'
+              $ref: '#/components/schemas/SmsOtpRequest'
             example:
               phone: "+855123456789"
+              appHash: "FA+9qCX9VSu"
       responses:
         '200':
           description: Mechanic OTP resent successfully
@@ -2189,7 +2091,7 @@ paths:
                 $ref: '#/components/schemas/OtpRequestEnvelope'
               example:
                 status: success
-                message: "Mechanic Telegram OTP resent successfully"
+                message: "Mechanic OTP resent successfully"
                 code: RESEND_OTP_SUCCESS
                 data:
                   requestId: "232230965384635"
@@ -2285,42 +2187,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
           description: Invalid OTP code or missing required fields
 
-  /api/mechanic/otp/resend/sms:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
-    post:
-      tags: [Mechanic OTP]
-      summary: Resend SMS OTP for mechanic
-      description: Resends a new SMS OTP to the given phone number, invalidating any previous pending OTP.
-      operationId: mechanicResendSmsOtp
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SmsOtpRequest'
-            example:
-              phone: "+855123456789"
-              appHash: "FA+9qCX9VSu"
-      responses:
-        '200':
-          description: Mechanic SMS OTP resent successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/OtpRequestEnvelope'
-              example:
-                status: success
-                message: "Mechanic SMS OTP resent successfully"
-                code: RESEND_SMS_OTP_SUCCESS
-                data:
-                  requestId: "648123456789135"
-                  expiresAt: "2024-01-15T10:35:00Z"
-                  expiredCodeIn: "5 min"
-                  channel: sms
-        '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid phone number format
 
   /api/mechanic/token/refresh:
     parameters:

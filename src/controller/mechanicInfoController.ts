@@ -60,17 +60,20 @@ export class MechanicInfoController {
     return rest;
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     console.error(err);
     return ApiResponse.error(
       res,
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
   async info(req: Request, res: Response) {
+    const state = 'mechanic_info_get';
     try {
       const auth = req.auth;
 
@@ -80,6 +83,7 @@ export class MechanicInfoController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
 
@@ -91,7 +95,7 @@ export class MechanicInfoController {
       ]);
 
       if (!mechanic) {
-        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404);
+        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
       }
 
       return ApiResponse.success(
@@ -111,9 +115,11 @@ export class MechanicInfoController {
         },
         'Profile verified successfully',
         'PROFILE_VERIFY_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }

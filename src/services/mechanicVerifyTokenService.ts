@@ -27,10 +27,6 @@ export class MechanicVerifyTokenService {
     });
   }
 
-  async findAll(): Promise<MechanicVerifyToken[]> {
-    return await this.repo.find({ relations: { mechanic: true } });
-  }
-
   toResponse(token: MechanicVerifyToken | null): MechanicVerifyTokenResponse | null {
     if (!token) return null;
     return {

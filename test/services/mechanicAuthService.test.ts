@@ -21,8 +21,10 @@ const hoisted = vi.hoisted(() => ({
   mockSendSmsOtp: vi.fn(),
   mockVerifyOtp: vi.fn(),
   mockLinkToMechanic: vi.fn(async () => undefined),
-  mockResendOtpViaTelegram: vi.fn(),
-  mockResendOtpViaSms: vi.fn(),
+  mockResendOtp: vi.fn(),
+
+  // MechanicProfileService
+  mockIsProfileCompleted: vi.fn(),
 
   // MechanicAuthentikServiceUtiles
   mockProvisionMechanic: vi.fn(async () => ({ authentikUserId: 'ak-mechanic-id' })),
@@ -58,6 +60,7 @@ const hoisted = vi.hoisted(() => ({
   })),
   mockFindSessionById: vi.fn(async (): Promise<any> => null),
   mockFindByAuthentikSid: vi.fn(async (): Promise<any> => null),
+  mockFindByMechanicAndDevice: vi.fn(async (): Promise<any> => null),
   mockUpdateRefreshToken: vi.fn(async () => undefined),
   mockSyncAuthentikSid: vi.fn(async () => undefined),
   mockSessionRevoke: vi.fn(async () => undefined),
@@ -109,8 +112,7 @@ vi.mock('../../src/services/mechanicOtpService', () => ({
       sendSmsOtp: hoisted.mockSendSmsOtp,
       verifyOtp: hoisted.mockVerifyOtp,
       linkToMechanic: hoisted.mockLinkToMechanic,
-      resendOtpViaTelegram: hoisted.mockResendOtpViaTelegram,
-      resendOtpViaSms: hoisted.mockResendOtpViaSms,
+      resendOtp: hoisted.mockResendOtp,
     };
   }),
 }));
@@ -140,6 +142,7 @@ vi.mock('../../src/services/mechanicSessionService', () => ({
       issueTokens: hoisted.mockIssueTokens,
       findById: hoisted.mockFindSessionById,
       findByAuthentikSid: hoisted.mockFindByAuthentikSid,
+      findByMechanicAndDevice: hoisted.mockFindByMechanicAndDevice,
       updateRefreshToken: hoisted.mockUpdateRefreshToken,
       syncAuthentikSid: hoisted.mockSyncAuthentikSid,
       extendExpiry: hoisted.mockExtendExpiry,
@@ -154,7 +157,10 @@ vi.mock('../../src/services/mechanicSessionService', () => ({
 
 vi.mock('../../src/services/mechanicProfileService', () => ({
   MechanicProfileService: vi.fn().mockImplementation(function () {
-    return { ensureVerificationRecord: hoisted.mockEnsureVerificationRecord };
+    return {
+      ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
+      isProfileCompleted: hoisted.mockIsProfileCompleted,
+    };
   }),
 }));
 
@@ -223,6 +229,7 @@ describe('MechanicAuthService', () => {
     });
     hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-id' });
     hoisted.mockEnsureVerificationRecord.mockResolvedValue(true);
+    hoisted.mockIsProfileCompleted.mockResolvedValue(true);
     hoisted.mockIssueTokens.mockResolvedValue({
       accessToken: 'jwt-from-authentik',
       accessTokenExpiresAt: new Date(Date.now() + 15 * 60 * 1000)
@@ -482,6 +489,47 @@ describe('MechanicAuthService', () => {
       expect(hoisted.mockUpdateLoginType).toHaveBeenCalledWith('mechanic-existing', 'telegram');
     });
 
+    it('ends the previous Authentik session for the same mechanic+device before issuing new tokens', async () => {
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'telegram',
+        authentikUserId: 'authentik-1',
+      });
+      hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-1' });
+      hoisted.mockFindByMechanicAndDevice.mockResolvedValue({
+        refreshToken: 'previous-oauth-refresh',
+        authentikSessionUuid: 'previous-ak-session',
+      });
+
+      const service = new MechanicAuthService();
+      await service.verifyOtp({ phone: '+15551234567', code: '123456', requestId: 'req_1' });
+
+      expect(hoisted.mockEndSession).toHaveBeenCalledWith({
+        refreshToken: 'previous-oauth-refresh',
+        sessionUuid: 'previous-ak-session',
+      });
+    });
+
+    it('treats a previous session with no stored refreshToken/authentikSessionUuid as undefined when ending it', async () => {
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'telegram',
+        authentikUserId: 'authentik-1',
+      });
+      hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-1' });
+      hoisted.mockFindByMechanicAndDevice.mockResolvedValue({});
+
+      const service = new MechanicAuthService();
+      await service.verifyOtp({ phone: '+15551234567', code: '123456', requestId: 'req_1' });
+
+      expect(hoisted.mockEndSession).toHaveBeenCalledWith({
+        refreshToken: undefined,
+        sessionUuid: undefined,
+      });
+    });
+
     it('does not touch loginType when it already matches', async () => {
       hoisted.mockFindByPhone.mockResolvedValue({
         id: 'mechanic-existing',
@@ -577,6 +625,48 @@ describe('MechanicAuthService', () => {
       expect(hoisted.mockCreateWithPhone).not.toHaveBeenCalled();
       expect(hoisted.mockProvisionMechanic).not.toHaveBeenCalled();
       expect(hoisted.mockGetTokensForUser).toHaveBeenCalledWith('authentik-1', '+15551234567');
+    });
+
+    it('returns state=register for an existing mechanic who has not finished the profile step', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(false);
+      hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'telegram',
+        authentikUserId: 'authentik-1',
+      });
+
+      const service = new MechanicAuthService();
+      const result = await service.verifyOtp({
+        phone: '+15551234567',
+        code: '123456',
+        requestId: 'req_1',
+      });
+
+      expect(result.state).toBe('register');
+      expect(result.isNewUser).toBe(false);
+    });
+
+    it('returns state=resume_onboarding for an existing mechanic with a finished profile but skill-service/verify-document not done yet', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(true);
+      hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'telegram',
+        authentikUserId: 'authentik-1',
+      });
+
+      const service = new MechanicAuthService();
+      const result = await service.verifyOtp({
+        phone: '+15551234567',
+        code: '123456',
+        requestId: 'req_1',
+      });
+
+      expect(result.state).toBe('resume_onboarding');
+      expect(result.isNewUser).toBe(false);
     });
 
     it('generates a random clientDeviceId when none is supplied', async () => {
@@ -688,56 +778,41 @@ describe('MechanicAuthService', () => {
     });
   });
 
-  describe('resendOtpViaTelegram', () => {
+  describe('resendOtp', () => {
     it('rejects invalid phone numbers', async () => {
       const service = new MechanicAuthService();
-      await expect(service.resendOtpViaTelegram('badphone')).rejects.toMatchObject({
+      await expect(service.resendOtp('badphone')).rejects.toMatchObject({
         code: 'INVALID_PHONE',
         statusCode: 400,
       });
     });
 
-    it('calls otpService.resendOtpViaTelegram for a valid phone', async () => {
-      hoisted.mockResendOtpViaTelegram.mockResolvedValue({
+    it('calls otpService.resendOtp for a valid phone', async () => {
+      hoisted.mockResendOtp.mockResolvedValue({
         requestId: 'new-req',
         expiresAt: new Date(),
         channel: 'telegram',
       });
 
       const service = new MechanicAuthService();
-      const result = await service.resendOtpViaTelegram('+15551234567');
+      const result = await service.resendOtp('+15551234567');
 
       expect(result.requestId).toBe('new-req');
-      expect(hoisted.mockResendOtpViaTelegram).toHaveBeenCalledWith('+15551234567', undefined);
-    });
-  });
-
-  describe('resendOtpViaSms', () => {
-    it('rejects invalid phone numbers', async () => {
-      const service = new MechanicAuthService();
-      await expect(service.resendOtpViaSms('badphone')).rejects.toMatchObject({
-        code: 'INVALID_PHONE',
-        statusCode: 400,
-      });
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
     });
 
-    it('calls otpService.resendOtpViaSms for a valid phone', async () => {
-      hoisted.mockResendOtpViaSms.mockResolvedValue({
+    it('returns an SMS channel result when otpService falls back to SMS', async () => {
+      hoisted.mockResendOtp.mockResolvedValue({
         requestId: 'new-sms-req',
         expiresAt: new Date(),
         channel: 'sms',
       });
 
       const service = new MechanicAuthService();
-      const result = await service.resendOtpViaSms('+15551234567');
+      const result = await service.resendOtp('+15551234567');
 
-      expect(result.requestId).toBe('new-sms-req');
-      expect(hoisted.mockResendOtpViaSms).toHaveBeenCalledWith(
-        '+15551234567',
-        undefined,
-        undefined,
-        undefined,
-      );
+      expect(result.channel).toBe('sms');
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
     });
   });
 
@@ -1363,6 +1438,45 @@ describe('MechanicAuthService', () => {
       expect(hoisted.mockUpdateLoginType).toHaveBeenCalledWith('mechanic-existing', 'phone');
     });
 
+    it('ends the previous Authentik session for the same mechanic+device before issuing new tokens', async () => {
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'phone',
+        authentikUserId: 'authentik-1',
+      });
+      hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-1' });
+      hoisted.mockFindByMechanicAndDevice.mockResolvedValue({
+        refreshToken: 'previous-oauth-refresh',
+        authentikSessionUuid: 'previous-ak-session',
+      });
+      hoisted.mockRedisGet.mockResolvedValue('nonce-1');
+      const state = buildState('device-1', 'nonce-1');
+
+      const service = new MechanicAuthService();
+      await service.handleOAuthCallback('code-1', state, { cookieToken: 'cookie-1' });
+
+      expect(hoisted.mockEndSession).toHaveBeenCalledWith({
+        refreshToken: 'previous-oauth-refresh',
+        sessionUuid: 'previous-ak-session',
+      });
+    });
+
+    it('treats a previous session with no stored refreshToken/authentikSessionUuid as undefined when ending it', async () => {
+      hoisted.mockFindOrCreateDevice.mockResolvedValue({ id: 'device-1' });
+      hoisted.mockFindByMechanicAndDevice.mockResolvedValue({});
+      hoisted.mockRedisGet.mockResolvedValue('nonce-1');
+      const state = buildState('device-1', 'nonce-1');
+
+      const service = new MechanicAuthService();
+      await service.handleOAuthCallback('code-1', state, { cookieToken: 'cookie-1' });
+
+      expect(hoisted.mockEndSession).toHaveBeenCalledWith({
+        refreshToken: undefined,
+        sessionUuid: undefined,
+      });
+    });
+
     it('does not update loginType when it is already phone', async () => {
       hoisted.mockFindByPhone.mockResolvedValue({
         id: 'mechanic-existing',
@@ -1471,6 +1585,48 @@ describe('MechanicAuthService', () => {
       expect(result.isNewUser).toBe(false);
       expect(result.state).toBe('login');
       expect(hoisted.mockCreateWithPhone).not.toHaveBeenCalled();
+    });
+
+    it('returns state=register via OAuth for an existing mechanic who has not finished the profile step', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(false);
+      hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'phone',
+        authentikUserId: 'authentik-1',
+      });
+      hoisted.mockRedisGet.mockResolvedValue('nonce-1');
+      const state = buildState('device-1', 'nonce-1');
+
+      const service = new MechanicAuthService();
+      const result = await service.handleOAuthCallback('code-1', state, {
+        cookieToken: 'cookie-1',
+      });
+
+      expect(result.state).toBe('register');
+      expect(result.isNewUser).toBe(false);
+    });
+
+    it('returns state=resume_onboarding via OAuth for an existing mechanic with a finished profile but skill-service/verify-document not done yet', async () => {
+      hoisted.mockIsProfileCompleted.mockResolvedValue(true);
+      hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
+      hoisted.mockFindByPhone.mockResolvedValue({
+        id: 'mechanic-existing',
+        phoneNumber: '+15551234567',
+        loginType: 'phone',
+        authentikUserId: 'authentik-1',
+      });
+      hoisted.mockRedisGet.mockResolvedValue('nonce-1');
+      const state = buildState('device-1', 'nonce-1');
+
+      const service = new MechanicAuthService();
+      const result = await service.handleOAuthCallback('code-1', state, {
+        cookieToken: 'cookie-1',
+      });
+
+      expect(result.state).toBe('resume_onboarding');
+      expect(result.isNewUser).toBe(false);
     });
 
     it('drops the superseded Authentik token and remembers the new one for OAuth logins', async () => {

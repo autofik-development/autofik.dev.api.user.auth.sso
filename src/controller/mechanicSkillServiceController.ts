@@ -15,9 +15,9 @@ export class MechanicSkillServiceController {
     this.updateSkillService = this.updateSkillService.bind(this);
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -25,10 +25,13 @@ export class MechanicSkillServiceController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
   async updateSkillService(req: Request, res: Response) {
+    const state = 'mechanic_skill_service_update';
     try {
       const auth = req.auth;
 
@@ -60,9 +63,11 @@ export class MechanicSkillServiceController {
         undefined,
         'Skill service updated successfully',
         'SKILL_SERVICE_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }

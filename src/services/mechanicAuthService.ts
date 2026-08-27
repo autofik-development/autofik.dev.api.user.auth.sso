@@ -137,7 +137,7 @@ export class MechanicAuthService {
     return await this.finalizeLogin(phone, loginType, authProvider, verification.otpToken!, params);
   }
 
-  async resendOtpViaTelegram(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtp(phoneRaw: string): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -147,24 +147,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.resendOtpViaTelegram(phone, existingMechanic?.id);
-  }
-
-  async resendOtpViaSms(
-    phoneRaw: string,
-    appHash?: string,
-    lang?: Language,
-  ): Promise<OtpRequestResult> {
-    const phone = this.normalizePhone(phoneRaw);
-    if (!phone) {
-      throw new AuthError(
-        'INVALID_PHONE',
-        400,
-        'A valid phone number in E.164 format (e.g. +628123456789) is required',
-      );
-    }
-    const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.resendOtpViaSms(phone, existingMechanic?.id, appHash, lang);
+    return await this.otpService.resendOtp(phone, existingMechanic?.id);
   }
 
   async refreshSession(
@@ -353,13 +336,35 @@ export class MechanicAuthService {
       );
     }
 
+    // Profile step alone (no skill-service/verify-document requirement) — a
+    // returning mechanic who hasn't set up a profile yet still gets sent back
+    // to 'register', not 'resume_onboarding'.
+    const profileCompleted = await this.profileService.isProfileCompleted(mechanic.id);
+    // ensure, not just check: a mechanic who completed onboarding while the
+    // record write failed gets backfilled here instead of staying unverified.
+    const profileVerified = await this.profileService.ensureVerificationRecord(mechanic.id);
+
+    // End the previous session at Authentik before issueTokens discards the
+    // local row — revokes the RT so it stays valid at Authentik for months,
+    // and terminates the Authentik session so it doesn't accumulate.
+    const previousSession = await this.sessionService.findByMechanicAndDevice(
+      mechanic.id,
+      device.id,
+    );
+    if (previousSession) {
+      await this.authentikService.endSession({
+        refreshToken: previousSession.refreshToken ?? undefined,
+        sessionUuid: previousSession.authentikSessionUuid ?? undefined,
+      });
+    }
+
     const tokens = await this.sessionService.issueTokens(
       mechanic,
       device.id,
       oauthTokens.refreshToken,
       oauthTokens.accessToken,
       {
-        profileVerify: await this.profileService.ensureVerificationRecord(mechanic.id),
+        profileVerify: profileVerified,
         expiresIn: oauthTokens.expiresIn,
         authentikSessionUuid: oauthTokens.sessionUuid,
       },
@@ -373,8 +378,16 @@ export class MechanicAuthService {
 
     await this.mechanicService.updateLastLogin(mechanic.id);
 
+    const state: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
+
     return {
-      state: isNewUser ? 'register' : 'login',
+      state,
       isNewUser,
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,
@@ -508,13 +521,30 @@ export class MechanicAuthService {
       );
     }
 
+    const profileCompleted = await this.profileService.isProfileCompleted(mechanic.id);
+    const profileVerified = await this.profileService.ensureVerificationRecord(mechanic.id);
+
+    // End the previous session at Authentik before issueTokens discards the
+    // local row — revokes the RT so it stays valid at Authentik for months,
+    // and terminates the Authentik session so it doesn't accumulate.
+    const previousSession = await this.sessionService.findByMechanicAndDevice(
+      mechanic.id,
+      device.id,
+    );
+    if (previousSession) {
+      await this.authentikService.endSession({
+        refreshToken: previousSession.refreshToken ?? undefined,
+        sessionUuid: previousSession.authentikSessionUuid ?? undefined,
+      });
+    }
+
     const tokens = await this.sessionService.issueTokens(
       mechanic,
       device.id,
       oauthTokens.refreshToken,
       oauthTokens.accessToken,
       {
-        profileVerify: await this.profileService.ensureVerificationRecord(mechanic.id),
+        profileVerify: profileVerified,
         expiresIn: oauthTokens.expiresIn,
         authentikSessionUuid: oauthTokens.sessionUuid,
       },
@@ -528,8 +558,16 @@ export class MechanicAuthService {
 
     await this.mechanicService.updateLastLogin(mechanic.id);
 
+    const loginState: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
+
     return {
-      state: isNewUser ? 'register' : 'login',
+      state: loginState,
       isNewUser,
       accessToken: tokens.accessToken,
       accessTokenExpiresAt: tokens.accessTokenExpiresAt,

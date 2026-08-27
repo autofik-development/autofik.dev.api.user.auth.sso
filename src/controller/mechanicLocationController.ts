@@ -9,9 +9,9 @@ export class MechanicLocationController {
     this.updateLocation = this.updateLocation.bind(this);
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -19,10 +19,13 @@ export class MechanicLocationController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
   async updateLocation(req: Request, res: Response) {
+    const state = 'mechanic_location_update';
     try {
       const auth = req.auth;
       const { latitude, longitude, address } = req.body || {};
@@ -37,6 +40,7 @@ export class MechanicLocationController {
           'A valid latitude (-90 to 90) and longitude (-180 to 180) are required',
           'INVALID_LOCATION',
           400,
+          state,
         );
       }
 
@@ -56,9 +60,11 @@ export class MechanicLocationController {
         undefined,
         'Location updated successfully',
         'LOCATION_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }

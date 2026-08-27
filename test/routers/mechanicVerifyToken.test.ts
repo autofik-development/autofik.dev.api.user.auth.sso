@@ -2,13 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/controller/mechanicVerifyTokenController', () => ({
   MechanicVerifyTokenController: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
-    this.getById = vi.fn();
     this.list = vi.fn();
   }),
 }));
 
-vi.mock('../../src/middleware/requirePublishableApiKey', () => ({
-  requirePublishableApiKey: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
+vi.mock('../../src/middleware/mechanicMiddleware', () => ({
+  requireAuthForVerifyToken: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
 }));
 
 import router from '../../src/routers/mechanicVerifyToken';
@@ -30,10 +29,7 @@ function routes() {
 }
 
 describe('mechanicVerifyToken router', () => {
-  it('registers the verify-token routes', () => {
-    expect(routes()).toEqual([
-      { path: '/verify-token/:id', methods: ['get'] },
-      { path: '/verify-token', methods: ['get'] },
-    ]);
+  it('registers the verify-token route', () => {
+    expect(routes()).toEqual([{ path: '/verify-token', methods: ['get'] }]);
   });
 });

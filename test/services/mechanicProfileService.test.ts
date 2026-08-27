@@ -281,6 +281,34 @@ describe('MechanicProfileService', () => {
     });
   });
 
+  describe('isProfileCompleted', () => {
+    it('returns false when there is no profile row', async () => {
+      hoisted.profileRepo.findOne.mockResolvedValue(null);
+
+      expect(await service.isProfileCompleted('mechanic-1')).toBe(false);
+    });
+
+    it('returns false when the profile is missing fullName', async () => {
+      hoisted.profileRepo.findOne.mockResolvedValue({ ...fullProfile, fullName: undefined });
+
+      expect(await service.isProfileCompleted('mechanic-1')).toBe(false);
+    });
+
+    it('returns false when the profile is missing profileImage', async () => {
+      hoisted.profileRepo.findOne.mockResolvedValue({ ...fullProfile, profileImage: undefined });
+
+      expect(await service.isProfileCompleted('mechanic-1')).toBe(false);
+    });
+
+    it('returns true when the profile has fullName and profileImage, regardless of skill-service/kyc', async () => {
+      hoisted.profileRepo.findOne.mockResolvedValue(fullProfile);
+
+      expect(await service.isProfileCompleted('mechanic-1')).toBe(true);
+      expect(hoisted.skillServiceRepo.findOne).not.toHaveBeenCalled();
+      expect(hoisted.kycRepo.findOne).not.toHaveBeenCalled();
+    });
+  });
+
   describe('ensureVerificationRecord', () => {
     it('returns false and does not touch verify-profile when there is no profile row', async () => {
       hoisted.profileRepo.findOne.mockResolvedValue(null);

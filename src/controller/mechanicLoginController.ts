@@ -15,8 +15,7 @@ export class MechanicLoginController {
     this.requestSmsOtp = this.requestSmsOtp.bind(this);
     this.verifySmsOtp = this.verifySmsOtp.bind(this);
     this.verifyTelegramOtp = this.verifyTelegramOtp.bind(this);
-    this.resendTelegramOtp = this.resendTelegramOtp.bind(this);
-    this.resendSmsOtp = this.resendSmsOtp.bind(this);
+    this.resendOtp = this.resendOtp.bind(this);
     this.refreshSession = this.refreshSession.bind(this);
     this.logout = this.logout.bind(this);
     this.logoutAll = this.logoutAll.bind(this);
@@ -31,9 +30,9 @@ export class MechanicLoginController {
     };
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -41,6 +40,8 @@ export class MechanicLoginController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
@@ -50,6 +51,7 @@ export class MechanicLoginController {
     serviceFn: (params: VerifyOtpParams) => Promise<VerifyOtpResult>,
     successMsg: string,
     successCode: string,
+    state: string,
   ) {
     try {
       const { phone, code, requestId, deviceId } = req.body || {};
@@ -59,6 +61,7 @@ export class MechanicLoginController {
           'code is required (phone or requestId)',
           'VALIDATION_ERROR',
           400,
+          state,
         );
       }
       const { ipAddress, userAgent } = this.getClientInfo(req);
@@ -70,17 +73,18 @@ export class MechanicLoginController {
         ipAddress,
         userAgent,
       });
-      return ApiResponse.success(res, result, successMsg, successCode);
+      return ApiResponse.success(res, result, successMsg, successCode, 200, state);
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async requestTelegramOtp(req: Request, res: Response) {
+    const state = 'mechanic_otp_request_telegram';
     try {
       const { phone, appHash } = req.body || {};
       if (!phone) {
-        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400, state);
       }
       const result = await this.authService.requestOtp(
         String(phone),
@@ -91,17 +95,20 @@ export class MechanicLoginController {
         result,
         'Mechanic OTP request sent successfully',
         'REQUEST_OTP_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async requestSmsOtp(req: Request, res: Response) {
+    const state = 'mechanic_otp_request_sms';
     try {
       const { phone, appHash } = req.body || {};
       if (!phone) {
-        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400, state);
       }
       const result = await this.authService.requestSmsOtp(
         String(phone),
@@ -113,9 +120,11 @@ export class MechanicLoginController {
         result,
         'Mechanic SMS OTP request sent successfully',
         'REQUEST_SMS_OTP_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
@@ -126,6 +135,7 @@ export class MechanicLoginController {
       this.authService.verifyOtp.bind(this.authService),
       'Mechanic Telegram OTP verified successfully',
       'OTP_VERIFY_SUCCESS',
+      'mechanic_otp_verify_telegram',
     );
   }
 
@@ -136,54 +146,37 @@ export class MechanicLoginController {
       this.authService.verifySmsOtp.bind(this.authService),
       'Mechanic SMS OTP verified successfully',
       'SMS_OTP_VERIFY_SUCCESS',
+      'mechanic_otp_verify_sms',
     );
   }
 
-  async resendTelegramOtp(req: Request, res: Response) {
+  async resendOtp(req: Request, res: Response) {
+    const state = 'mechanic_otp_resend';
     try {
       const { phone } = req.body || {};
       if (!phone) {
-        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400, state);
       }
-      const result = await this.authService.resendOtpViaTelegram(String(phone));
+      const result = await this.authService.resendOtp(String(phone));
       return ApiResponse.success(
         res,
         result,
-        'Mechanic Telegram OTP resent successfully',
+        'Mechanic OTP resent successfully',
         'RESEND_OTP_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
-    }
-  }
-
-  async resendSmsOtp(req: Request, res: Response) {
-    try {
-      const { phone, appHash } = req.body || {};
-      if (!phone) {
-        return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400);
-      }
-      const result = await this.authService.resendOtpViaSms(
-        String(phone),
-        appHash ? String(appHash) : undefined,
-        res.locals?.lang,
-      );
-      return ApiResponse.success(
-        res,
-        result,
-        'Mechanic SMS OTP resent successfully',
-        'RESEND_SMS_OTP_SUCCESS',
-      );
-    } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async verifyGarageCode(req: Request, res: Response) {
+    const state = 'mechanic_garage_code_verify';
     try {
       const { garageCode } = req.body || {};
       if (!garageCode) {
-        return ApiResponse.failure(res, 'garageCode is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(res, 'garageCode is required', 'VALIDATION_ERROR', 400, state);
       }
       const result = await this.authService.verifyGarageCode(String(garageCode));
       return ApiResponse.success(
@@ -191,13 +184,16 @@ export class MechanicLoginController {
         result,
         'Garage verified successfully',
         'GARAGE_VERIFY_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async authStart(req: Request, res: Response) {
+    const state = 'mechanic_oauth_start';
     try {
       const { deviceId } = req.query;
       const cookieToken = crypto.randomUUID();
@@ -211,36 +207,58 @@ export class MechanicLoginController {
         secure: process.env.NODE_ENV === 'production',
         maxAge: 5 * 60 * 1000,
       });
-      return ApiResponse.success(res, { authUrl }, 'Authorization URL generated', 'OAUTH_START');
+      return ApiResponse.success(
+        res,
+        { authUrl },
+        'Authorization URL generated',
+        'OAUTH_START',
+        200,
+        state,
+      );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async authCallback(req: Request, res: Response) {
+    const state = 'mechanic_oauth_callback';
     try {
-      const { code, state, error, error_description } = req.query;
+      const { code, state: oauthState, error, error_description } = req.query;
       if (error) {
-        return ApiResponse.failure(res, String(error_description || error), 'OAUTH_DENIED', 400);
+        return ApiResponse.failure(
+          res,
+          String(error_description || error),
+          'OAUTH_DENIED',
+          400,
+          state,
+        );
       }
-      if (!code || !state) {
-        return ApiResponse.failure(res, 'Missing code or state', 'VALIDATION_ERROR', 400);
+      if (!code || !oauthState) {
+        return ApiResponse.failure(res, 'Missing code or state', 'VALIDATION_ERROR', 400, state);
       }
       const cookieToken = req.cookies?.oauth_session as string | undefined;
       res.clearCookie('oauth_session');
       const { ipAddress, userAgent } = this.getClientInfo(req);
-      const result = await this.authService.handleOAuthCallback(String(code), String(state), {
+      const result = await this.authService.handleOAuthCallback(String(code), String(oauthState), {
         ipAddress,
         userAgent,
         cookieToken,
       });
-      return ApiResponse.success(res, result, 'OAuth login successful', 'OAUTH_LOGIN_SUCCESS');
+      return ApiResponse.success(
+        res,
+        result,
+        'OAuth login successful',
+        'OAUTH_LOGIN_SUCCESS',
+        200,
+        state,
+      );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async refreshSession(req: Request, res: Response) {
+    const state = 'mechanic_token_refresh';
     try {
       const auth = req.auth;
       if (!auth) {
@@ -249,6 +267,7 @@ export class MechanicLoginController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
       const { accessToken: bodyAccessToken } = req.body || {};
@@ -261,9 +280,11 @@ export class MechanicLoginController {
         result,
         'Mechanic session refreshed successfully',
         'TOKEN_REFRESH_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
@@ -273,6 +294,7 @@ export class MechanicLoginController {
     doLogout: (sessionId: string, bearerToken?: string, bodyAccessToken?: string) => Promise<void>,
     successMsg: string,
     successCode: string,
+    state: string,
   ) {
     try {
       const auth = req.auth;
@@ -282,6 +304,7 @@ export class MechanicLoginController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
       const bearerToken = req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
@@ -291,9 +314,16 @@ export class MechanicLoginController {
         bearerToken,
         typeof bodyAccessToken === 'string' ? bodyAccessToken : undefined,
       );
-      return ApiResponse.success(res, { sessionId: auth.sessionId }, successMsg, successCode);
+      return ApiResponse.success(
+        res,
+        { sessionId: auth.sessionId },
+        successMsg,
+        successCode,
+        200,
+        state,
+      );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
@@ -304,6 +334,7 @@ export class MechanicLoginController {
       (sessionId, bearer, bodyToken) => this.authService.logout(sessionId, bearer, bodyToken),
       'Mechanic logged out successfully',
       'LOGOUT_SUCCESS',
+      'mechanic_logout',
     );
   }
 
@@ -315,6 +346,7 @@ export class MechanicLoginController {
         this.authService.logoutAllDevices(sessionId, bearer, bodyToken),
       'Mechanic logged out from all devices successfully',
       'LOGOUT_ALL_SUCCESS',
+      'mechanic_logout_all',
     );
   }
 

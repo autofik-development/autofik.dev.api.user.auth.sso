@@ -17,11 +17,6 @@ export interface VerifySmsOtpParams {
 }
 
 export interface VerifyOtpResult {
-  // 'register': brand-new user, or an existing user who hasn't finished the
-  //   profile step (username + image) yet — send them to profile setup.
-  // 'resume_onboarding': profile step is done but the vehicle step isn't —
-  //   send them straight to vehicle setup.
-  // 'login': profile and vehicle are both done.
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;
   accessToken: string;

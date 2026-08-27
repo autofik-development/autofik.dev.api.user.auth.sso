@@ -31,9 +31,9 @@ export class MechanicProfileController {
     };
   }
 
-  private handleError(res: Response, err: unknown) {
+  private handleError(res: Response, err: unknown, state: string) {
     if (err instanceof AuthError) {
-      return ApiResponse.failure(res, err.message, err.code, err.statusCode);
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
     }
     console.error(err);
     return ApiResponse.error(
@@ -41,10 +41,13 @@ export class MechanicProfileController {
       err instanceof Error ? err.message : 'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
+      undefined,
+      state,
     );
   }
 
   async getProfile(req: Request, res: Response) {
+    const state = 'mechanic_profile_get';
     try {
       const auth = req.auth;
 
@@ -54,13 +57,14 @@ export class MechanicProfileController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
 
       const mechanic = await this.profileService.findById(auth.sub);
 
       if (!mechanic) {
-        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404);
+        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
       }
 
       const profile = await this.profileService.getProfile(auth.sub);
@@ -80,13 +84,16 @@ export class MechanicProfileController {
         },
         'Profile retrieved successfully',
         'PROFILE_GET_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async updateProfile(req: Request, res: Response) {
+    const state = 'mechanic_profile_update';
     try {
       const auth = req.auth;
 
@@ -96,6 +103,7 @@ export class MechanicProfileController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
 
@@ -119,6 +127,8 @@ export class MechanicProfileController {
             uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
             'UPLOAD_ERROR',
             500,
+            undefined,
+            state,
           );
         }
       }
@@ -139,13 +149,16 @@ export class MechanicProfileController {
         undefined,
         'Profile updated successfully',
         'PROFILE_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async updateProfileImage(req: Request, res: Response) {
+    const state = 'mechanic_profile_image_update';
     try {
       const auth = req.auth;
 
@@ -155,13 +168,14 @@ export class MechanicProfileController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
 
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       if (!uploadedFile) {
-        return ApiResponse.failure(res, 'image file is required', 'VALIDATION_ERROR', 400);
+        return ApiResponse.failure(res, 'image file is required', 'VALIDATION_ERROR', 400, state);
       }
 
       try {
@@ -182,6 +196,8 @@ export class MechanicProfileController {
           undefined,
           'Profile image updated successfully',
           'PROFILE_IMAGE_UPDATE_SUCCESS',
+          200,
+          state,
         );
       } catch (uploadErr) {
         console.error('[updateProfileImage] Minio upload failed:', uploadErr);
@@ -190,14 +206,17 @@ export class MechanicProfileController {
           uploadErr instanceof Error ? uploadErr.message : 'Failed to upload profile image',
           'UPLOAD_ERROR',
           500,
+          undefined,
+          state,
         );
       }
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 
   async updateOnlineStatus(req: Request, res: Response) {
+    const state = 'mechanic_online_status_update';
     try {
       const auth = req.auth;
 
@@ -207,6 +226,7 @@ export class MechanicProfileController {
           ErrorCodeUtiles.INVALID_TOKEN.message,
           ErrorCodeUtiles.INVALID_TOKEN.code,
           401,
+          state,
         );
       }
 
@@ -218,6 +238,7 @@ export class MechanicProfileController {
           "onlineStatus must be 'online' or 'offline'",
           'VALIDATION_ERROR',
           400,
+          state,
         );
       }
 
@@ -228,9 +249,11 @@ export class MechanicProfileController {
         { onlineStatus },
         'Online status updated successfully',
         'ONLINE_STATUS_UPDATE_SUCCESS',
+        200,
+        state,
       );
     } catch (err) {
-      return this.handleError(res, err);
+      return this.handleError(res, err, state);
     }
   }
 }
