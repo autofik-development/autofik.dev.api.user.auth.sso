@@ -13,6 +13,12 @@ info:
     below. `status` and `code` are always returned as fixed English
     identifiers so client apps can keep branching on them regardless of the
     selected language.
+
+    **Service identification:** every endpoint except `/health` requires a
+    `service-code` header identifying the calling microservice, assigned by
+    the API gateway — see the `service-code` parameter on each operation
+    below. Requests with a missing or unrecognized code are rejected with
+    HTTP 401 and code `INVALID_SERVICE_CODE`.
   contact:
     name: Autofik
 servers:
@@ -83,6 +89,18 @@ components:
         enum: [en, km]
         default: en
       example: km
+
+    ServiceCodeHeader:
+      name: service-code
+      in: header
+      required: true
+      description: >
+        Identifies the calling microservice, assigned by the API gateway.
+        Required on every endpoint except `/health`; requests with a missing
+        or unrecognized code are rejected with `INVALID_SERVICE_CODE`.
+      schema:
+        type: string
+      example: booking
 
   schemas:
     # ========== Request Bodies ==========
@@ -860,7 +878,10 @@ components:
             code: VALIDATION_ERROR
 
     Unauthorized:
-      description: Unauthorized — missing or invalid access token
+      description: >
+        Unauthorized — missing or invalid access token. The same 401 status
+        is also returned (with code `INVALID_SERVICE_CODE`) when the
+        `service-code` header is missing or unrecognized.
       content:
         application/json:
           schema:
@@ -951,6 +972,7 @@ paths:
   /api/user/otp/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Telegram OTP]
       summary: Request Telegram OTP
@@ -995,6 +1017,7 @@ paths:
   /api/user/otp/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Telegram OTP]
       summary: Verify Telegram OTP
@@ -1042,6 +1065,7 @@ paths:
   /api/user/otp/sms/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [SMS OTP]
       summary: Request SMS OTP
@@ -1081,6 +1105,7 @@ paths:
   /api/user/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
@@ -1124,6 +1149,9 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/user/otp/resend:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Telegram OTP]
       summary: Resend OTP
@@ -1166,6 +1194,7 @@ paths:
   /api/user/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Profile]
       summary: Get profile
@@ -1273,6 +1302,7 @@ paths:
   /api/user/profile/image:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Profile]
       summary: Update profile image
@@ -1319,6 +1349,7 @@ paths:
   /api/user/info:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Profile]
       summary: Get user info
@@ -1359,6 +1390,7 @@ paths:
   /api/user/vehicles:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Vehicle]
       summary: List vehicles
@@ -1443,6 +1475,7 @@ paths:
   /api/user/vehicles/{vehicleId}:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
       - in: path
         name: vehicleId
         required: true
@@ -1552,6 +1585,7 @@ paths:
   /api/user/token/refresh:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Refresh access token (slides the session)
@@ -1616,6 +1650,7 @@ paths:
   /api/user/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Logout (this device)
@@ -1669,6 +1704,7 @@ paths:
   /api/user/logout/all:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Logout from all devices
@@ -1717,6 +1753,7 @@ paths:
   /api/user/auth/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: OIDC back-channel logout (called by Authentik)
@@ -1750,6 +1787,7 @@ paths:
   /webhook/authentik/sms:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Webhook]
       summary: Authentik SMS webhook
@@ -1790,6 +1828,7 @@ paths:
   /api/user/verify-token:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Verify Token]
       summary: Get current user's verify tokens
@@ -1853,6 +1892,7 @@ paths:
   /api/mechanic/verify-token:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Mechanic Verify Token]
       summary: Get current mechanic's verify tokens
@@ -1915,6 +1955,7 @@ paths:
   /api/mechanic/garage/code/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify garage code for under-garage mechanic onboarding
@@ -1966,6 +2007,7 @@ paths:
   /api/mechanic/otp/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request Telegram OTP for mechanic
@@ -2011,6 +2053,7 @@ paths:
   /api/mechanic/otp/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify Telegram OTP for mechanic
@@ -2055,6 +2098,9 @@ paths:
           description: Invalid OTP code or missing required fields
 
   /api/mechanic/otp/resend:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Resend OTP for mechanic
@@ -2096,6 +2142,7 @@ paths:
   /api/mechanic/otp/sms/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request SMS OTP for mechanic
@@ -2136,6 +2183,7 @@ paths:
   /api/mechanic/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify SMS OTP for mechanic
@@ -2182,6 +2230,7 @@ paths:
   /api/mechanic/token/refresh:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Refresh mechanic access token (slides the session)
@@ -2231,6 +2280,7 @@ paths:
   /api/mechanic/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout (this device)
@@ -2273,6 +2323,7 @@ paths:
   /api/mechanic/logout/all:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout from all devices
@@ -2316,6 +2367,7 @@ paths:
   /api/mechanic/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Mechanic Profile]
       summary: Get mechanic profile
@@ -2408,6 +2460,7 @@ paths:
   /api/mechanic/profile/image:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic profile image
@@ -2455,6 +2508,7 @@ paths:
   /api/mechanic/info:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Mechanic Info]
       summary: Get mechanic info
@@ -2506,6 +2560,7 @@ paths:
   /api/mechanic/skill-service:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic skill service
@@ -2570,6 +2625,7 @@ paths:
   /api/mechanic/update-status:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic online status
@@ -2618,6 +2674,7 @@ paths:
   /api/mechanic/location:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic current location
@@ -2683,6 +2740,7 @@ paths:
   /api/mechanic/verify-document:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic KYC]
       summary: Update mechanic verify documents
