@@ -19,6 +19,7 @@ import {
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
 import { languageMiddleware } from './middleware/languageMiddleware';
+import { requireServiceCode } from './middleware/serviceCodeMiddleware';
 import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config({
   path: process.env.NODE_ENV === 'production' ? '/vault/secrets/config.env' : '.env',
@@ -72,9 +73,9 @@ export function createApp(): Express {
     setupSwagger(app);
   }
 
-  app.use('/api/user', userRouter, verifyTokenRouter);
-  app.use('/api/mechanic', mechanicRouter, mechanicVerifyTokenRouter);
-  app.use('/webhook', webhookRouter);
+  app.use('/api/user', requireServiceCode, userRouter, verifyTokenRouter);
+  app.use('/api/mechanic', requireServiceCode, mechanicRouter, mechanicVerifyTokenRouter);
+  app.use('/webhook', requireServiceCode, webhookRouter);
   // Health check endpoint
   app.get('/health', async (req, res) => {
     const database = AppDataSource.isInitialized ? 'connected' : 'disconnected';

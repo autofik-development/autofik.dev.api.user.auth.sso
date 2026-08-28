@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Pure DB/Redis mechanic routes — mirrors userProfile.integration.test.ts.
 // mechanicMiddleware.requireAuthForSetup accepts a MechanicVerifyToken row's

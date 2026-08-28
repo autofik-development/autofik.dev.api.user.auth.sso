@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // The only route on the webhooks router that's DB-free and safe to drive
 // fully (see src/routers/webhooks.ts) — auth is a static bearer compared via

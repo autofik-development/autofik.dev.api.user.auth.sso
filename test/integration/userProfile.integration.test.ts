@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Real Postgres, no Authentik call: the seeded user has no authentikUserId,
 // so updateProfile's `if (user?.authentikUserId)` branch (setProfileVerified/

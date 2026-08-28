@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Same UUID-session bearer pattern as mechanicProfile.integration.test.ts —
 // see src/middleware/mechanicMiddleware.ts requireAuthForVerifyToken. Pure
