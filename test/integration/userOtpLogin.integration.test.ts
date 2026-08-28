@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Full registration/login flow through real Postgres + Redis. Telegram
 // Gateway needs no mock — TELEGRAM_GATEWAY_TEST=true (.env.integration)

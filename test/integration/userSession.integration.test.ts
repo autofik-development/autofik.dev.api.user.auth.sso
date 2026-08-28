@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Session lifecycle (refresh/logout/logout-all) against real Postgres +
 // Redis. Sessions are seeded directly via TypeORM rather than through a full

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // SMS OTP has no TELEGRAM_GATEWAY_TEST-style bypass — PlasgateSmsClient is
 // always called on request (src/services/userOtpService.ts sendSmsOtp), so

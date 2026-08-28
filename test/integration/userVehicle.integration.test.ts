@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import request from 'supertest';
+import { req as request } from './helpers/request';
 
 // Full-stack integration test: real Express app (routers + middleware +
 // controllers + services + repositories) against a real Postgres, no mocks.
