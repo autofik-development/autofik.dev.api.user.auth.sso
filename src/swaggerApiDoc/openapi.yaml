@@ -634,12 +634,6 @@ components:
           description: Mechanic email address.
           example: "john.doe@example.com"
           nullable: true
-        dob:
-          type: string
-          format: date
-          description: Date of birth in YYYY-MM-DD format.
-          example: "1990-05-20"
-          nullable: true
         profileImage:
           type: string
           description: URL of the uploaded profile image.
@@ -722,8 +716,9 @@ components:
               nullable: true
             status:
               type: string
-              description: Current mechanic account status.
-              example: pending
+              enum: [online, offline]
+              description: Mechanic's current online presence status.
+              example: offline
             referralCode:
               type: string
               description: Mechanic referral code.
@@ -759,8 +754,9 @@ components:
               nullable: true
             status:
               type: string
-              description: Current mechanic account status.
-              example: pending
+              enum: [online, offline]
+              description: Mechanic's current online presence status.
+              example: offline
             referralCode:
               type: string
               description: Mechanic referral code.
@@ -815,11 +811,6 @@ components:
           type: string
           description: Mechanic email address.
           example: "john.doe@example.com"
-        dob:
-          type: string
-          format: date
-          description: Date of birth in YYYY-MM-DD format.
-          example: "1990-05-20"
         image:
           type: string
           format: binary
@@ -2351,12 +2342,11 @@ paths:
                     phoneNumber: "+855123456789"
                     role: MECHANIC
                     mechanicType: freelance
-                    status: pending
+                    status: offline
                     referralCode: "USC-123-4567"
                     profile:
                       fullName: "John Doe"
                       email: "john.doe@example.com"
-                      dob: "1990-05-20"
                       profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2389,11 +2379,6 @@ paths:
                   type: string
                   description: Mechanic email address.
                   example: john.doe@example.com
-                dob:
-                  type: string
-                  format: date
-                  description: Date of birth (YYYY-MM-DD).
-                  example: "1990-05-20"
                 image:
                   type: string
                   format: binary
@@ -2496,12 +2481,11 @@ paths:
                     phoneNumber: "+855123456789"
                     role: MECHANIC
                     mechanicType: freelance
-                    status: pending
+                    status: offline
                     referralCode: "USC-123-4567"
                     profile:
                       fullName: "John Doe"
                       email: "john.doe@example.com"
-                      dob: "1990-05-20"
                       profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
                     skillService:
                       skillTag: ["engine_repair", "brake_service", "oil_change"]

@@ -474,7 +474,7 @@ describe('MechanicProfileService', () => {
 
       expect(hoisted.mechanicRepo.update).toHaveBeenCalledWith(
         { id: 'mechanic-1' },
-        { onlineStatus: 'online' },
+        { status: 'online' },
       );
       expect(result).toBe('online');
     });
@@ -484,7 +484,7 @@ describe('MechanicProfileService', () => {
 
       expect(hoisted.mechanicRepo.update).toHaveBeenCalledWith(
         { id: 'mechanic-1' },
-        { onlineStatus: 'offline' },
+        { status: 'offline' },
       );
       expect(result).toBe('offline');
     });

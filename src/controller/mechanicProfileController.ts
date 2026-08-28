@@ -15,20 +15,8 @@ export class MechanicProfileController {
 
   private formatProfile(profile: Record<string, any> | null) {
     if (!profile) return null;
-    const OFFSET_MS = 7 * 60 * 60 * 1000;
-    const fmt = (d: Date | string | null | undefined, dateOnly = false) => {
-      if (!d) return null;
-      const date = d instanceof Date ? d : new Date(d);
-      if (isNaN(date.getTime())) return null;
-      const local = new Date(date.getTime() + OFFSET_MS);
-      if (dateOnly) return local.toISOString().slice(0, 10);
-      return local.toISOString().replace('T', ' ').slice(0, 19);
-    };
     const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = profile;
-    return {
-      ...rest,
-      dob: fmt(rest.dob, true),
-    };
+    return rest;
   }
 
   private handleError(res: Response, err: unknown, state: string) {
@@ -107,7 +95,7 @@ export class MechanicProfileController {
         );
       }
 
-      const { fullName, email, dob } = req.body || {};
+      const { fullName, email } = req.body || {};
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       let profileImage: string | undefined;
@@ -137,7 +125,6 @@ export class MechanicProfileController {
       if (fullName) updates.fullName = String(fullName);
       if (profileImage) updates.profileImage = profileImage;
       if (email) updates.email = String(email);
-      if (dob) updates.dob = new Date(dob);
 
       await this.profileService.updateProfile(auth.sub, updates);
 

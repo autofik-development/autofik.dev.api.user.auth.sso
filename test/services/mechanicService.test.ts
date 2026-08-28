@@ -35,7 +35,7 @@ vi.mock('../../src/config', () => ({
 }));
 
 import { MechanicService } from '../../src/services/mechanicService';
-import { LoginType, Role, UserStatus, MechanicType } from '../../src/enum';
+import { LoginType, Role, MechanicType } from '../../src/enum';
 
 describe('MechanicService', () => {
   let service: MechanicService;
@@ -99,7 +99,7 @@ describe('MechanicService', () => {
   });
 
   describe('createWithPhone', () => {
-    it('creates a mechanic with MECHANIC role, PENDING status, and a generated referral code', async () => {
+    it('creates a mechanic with MECHANIC role and a generated referral code', async () => {
       const result = await service.createWithPhone('0123456789', LoginType.TELEGRAM);
 
       expect(hoisted.mechanicRepo.create).toHaveBeenCalledWith(
@@ -107,7 +107,6 @@ describe('MechanicService', () => {
           phoneNumber: '0123456789',
           loginType: LoginType.TELEGRAM,
           role: Role.MECHANIC,
-          status: UserStatus.PENDING,
           mechanicType: MechanicType.FREELANCE,
         }),
       );

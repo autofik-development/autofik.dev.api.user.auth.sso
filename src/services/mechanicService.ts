@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource } from '../config';
 import { Mechanic, MechanicProfile, GarageProfile } from '../entities';
-import { LoginType, Role, UserStatus, MechanicType } from '../enum';
+import { LoginType, Role, MechanicType } from '../enum';
 
 export class MechanicService {
   private mechanicRepository: Repository<Mechanic>;
@@ -36,7 +36,6 @@ export class MechanicService {
       phoneNumber,
       loginType,
       role: Role.MECHANIC,
-      status: UserStatus.PENDING,
       referralCode: this.generateReferralCode(),
       mechanicType,
     });

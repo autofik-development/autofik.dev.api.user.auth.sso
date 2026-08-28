@@ -17,25 +17,13 @@ export class MechanicInfoController {
 
   private formatProfile(profile: Record<string, any> | null) {
     if (!profile) return null;
-    const OFFSET_MS = 7 * 60 * 60 * 1000;
-    const fmt = (d: Date | string | null | undefined, dateOnly = false) => {
-      if (!d) return null;
-      const date = d instanceof Date ? d : new Date(d);
-      if (isNaN(date.getTime())) return null;
-      const local = new Date(date.getTime() + OFFSET_MS);
-      if (dateOnly) return local.toISOString().slice(0, 10);
-      return local.toISOString().replace('T', ' ').slice(0, 19);
-    };
     const {
       mechanicId: _mechanicId,
       createdAt: _createdAt,
       updatedAt: _updatedAt,
       ...rest
     } = profile;
-    return {
-      ...rest,
-      dob: fmt(rest.dob, true),
-    };
+    return rest;
   }
 
   private formatSkillService(skillService: Record<string, any> | null) {

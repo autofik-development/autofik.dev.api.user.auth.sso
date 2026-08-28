@@ -2,7 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { MoreThan } from 'typeorm';
 import { AppDataSource } from '../config';
 import { MechanicVerifyToken, Mechanic } from '../entities';
-import { TokenStatus, UserStatus } from '../enum';
+import { TokenStatus } from '../enum';
 import {
   AccessTokenPayload,
   ErrorCodeUtiles,
@@ -61,11 +61,6 @@ export async function requireAuthForSetup(
         return;
       }
 
-      if (session.mechanic.status === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
       req.auth = {
         sub: session.mechanic.id,
         deviceId: session.deviceId,
@@ -101,7 +96,7 @@ export async function requireAuthForSetup(
         relations: { mechanic: true },
       });
 
-      if (!session?.mechanic || session.mechanic.status === UserStatus.SUSPENDED) {
+      if (!session?.mechanic) {
         UNAUTHORIZED(res);
         return;
       }
@@ -196,11 +191,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         return;
       }
 
-      if (session.mechanic.status === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
       req.auth = {
         sub: session.mechanic.id,
         deviceId: session.deviceId,
@@ -236,7 +226,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         relations: { mechanic: true },
       });
 
-      if (!session?.mechanic || session.mechanic.status === UserStatus.SUSPENDED) {
+      if (!session?.mechanic) {
         UNAUTHORIZED(res);
         return;
       }
@@ -336,10 +326,6 @@ export async function requireAuthForVerifyToken(
         return;
       }
 
-      if (session.mechanic.status === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(res, 'mechanic not complete profile', 'unauthorized', 401);
-      }
-
       req.auth = {
         sub: session.mechanic.id,
         deviceId: session.deviceId,
@@ -375,8 +361,9 @@ export async function requireAuthForVerifyToken(
         relations: { mechanic: true },
       });
 
-      if (!session?.mechanic || session.mechanic.status === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(res, 'mechanic not complete profile', 'unauthorized', 401);
+      if (!session?.mechanic) {
+        UNAUTHORIZED(res);
+        return;
       }
 
       req.auth = {

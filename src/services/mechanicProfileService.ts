@@ -11,7 +11,7 @@ import { KycStatus } from '../enum';
 import { MechanicSessionServiceUtiles } from './mechanicSessionService';
 
 export type MechanicProfileUpdate = Partial<
-  Pick<MechanicProfile, 'fullName' | 'email' | 'dob' | 'profileImage'>
+  Pick<MechanicProfile, 'fullName' | 'email' | 'profileImage'>
 >;
 
 export class MechanicProfileService {
@@ -46,7 +46,7 @@ export class MechanicProfileService {
     mechanicId: string,
     onlineStatus: 'online' | 'offline',
   ): Promise<'online' | 'offline'> {
-    await this.mechanicRepository.update({ id: mechanicId }, { onlineStatus });
+    await this.mechanicRepository.update({ id: mechanicId }, { status: onlineStatus });
     return onlineStatus;
   }
 
