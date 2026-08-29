@@ -492,7 +492,12 @@ export class UserAuthService {
     loginType: LoginType,
     authProvider: AuthProvider,
     otpToken: string,
-    params: { clientDeviceId?: string; ipAddress?: string; userAgent?: string },
+    params: {
+      clientDeviceId?: string;
+      ipAddress?: string;
+      userAgent?: string;
+      serviceCode?: string;
+    },
   ): Promise<VerifyOtpResult> {
     const logTag = `[UserAuthService.finalizeLogin loginType=${loginType} phone=***${phone.slice(-4)}]`;
     let user = await this.userService.findByPhone(phone);
@@ -509,6 +514,7 @@ export class UserAuthService {
       await this.userService.updateLoginType(user.id, loginType);
       user.loginType = loginType;
     }
+    await this.userService.updateServiceCode(user.id, params.serviceCode);
     console.log(`${logTag} userId=${user.id} isNewUser=${isNewUser}`);
 
     await this.userAuthRepository.createOrUpdate(authProvider, phone, { userId: user.id });

@@ -9,6 +9,7 @@ export interface VerifyTokenResponse {
   TokenStatus: string;
   isLogout: boolean;
   role?: string;
+  serviceCode?: string;
 }
 
 export class UserVerifyTokenService {

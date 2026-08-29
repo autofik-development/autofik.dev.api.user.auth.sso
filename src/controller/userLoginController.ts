@@ -70,6 +70,7 @@ export class UserLoginController {
         );
       }
       const { ipAddress, userAgent } = this.getClientInfo(req);
+      const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
       const result = await serviceFn({
         phone: phone ? String(phone) : undefined,
         code: String(code),
@@ -77,6 +78,7 @@ export class UserLoginController {
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
+        serviceCode,
       });
       return ApiResponse.success(res, result, successMsg, successCode, 200, state);
     } catch (err) {

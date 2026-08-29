@@ -63,6 +63,11 @@ export class Mechanic {
   @Column({ type: 'varchar', name: 'referral_code', length: 30, nullable: true, unique: true })
   referralCode?: string;
 
+  // Caller service identity captured from the `service-code` header, set on
+  // OTP verification and refreshed on every /verify-token call.
+  @Column({ type: 'varchar', name: 'service_code', length: 100, nullable: true })
+  serviceCode?: string;
+
   @Column({ type: 'varchar', name: 'status', length: 10, default: 'offline' })
   status!: 'online' | 'offline';
 

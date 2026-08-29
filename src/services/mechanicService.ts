@@ -72,6 +72,11 @@ export class MechanicService {
     await this.mechanicRepository.update(id, { lastLoginAt: new Date() });
   }
 
+  async updateServiceCode(id: string, serviceCode?: string): Promise<void> {
+    if (!serviceCode) return;
+    await this.mechanicRepository.update(id, { serviceCode });
+  }
+
   async getProfile(mechanicId: string): Promise<MechanicProfile | null> {
     return await this.profileRepository.findOne({ where: { mechanicId } });
   }

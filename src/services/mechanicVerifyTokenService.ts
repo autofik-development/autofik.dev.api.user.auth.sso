@@ -9,6 +9,7 @@ export interface MechanicVerifyTokenResponse {
   TokenStatus: string;
   isLogout: boolean;
   role?: string;
+  serviceCode?: string;
 }
 
 export class MechanicVerifyTokenService {

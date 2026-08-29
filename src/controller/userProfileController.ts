@@ -87,6 +87,7 @@ export class UserProfileController {
             phoneNumber: user.phoneNumber,
             referralCode: user.referralCode,
             userStatus: user.userStatus,
+            serviceCode: user.serviceCode,
             profile: this.formatProfile(profile),
           },
         },

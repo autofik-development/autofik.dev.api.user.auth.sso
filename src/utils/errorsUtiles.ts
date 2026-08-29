@@ -67,9 +67,4 @@ export const ErrorCodeUtiles = {
     statusCode: 404,
     message: 'Invalid garage code',
   },
-  INVALID_SERVICE_CODE: {
-    code: 'INVALID_SERVICE_CODE',
-    statusCode: 401,
-    message: 'Missing or invalid service-code header',
-  },
 };

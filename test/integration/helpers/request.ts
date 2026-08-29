@@ -1,11 +1,9 @@
 import request from 'supertest';
 import type { Express } from 'express';
 
-// `/api/user`, `/api/mechanic` and `/webhook` all sit behind
-// requireServiceCode (src/middleware/serviceCodeMiddleware.ts) — the gateway
-// stamps every call with a `service-code` header. Integration tests call
-// createApp() directly, bypassing the gateway, so this must match one of
-// SERVICE_CODES from test/.env.integration.
+// The optional `service-code` header is sent by the frontend / gateway to
+// identify the calling microservice. Integration tests call createApp()
+// directly, so this helper sets it on every request to exercise that path.
 export const TEST_SERVICE_CODE = 'integration-test-service';
 
 export function req(app: Express) {

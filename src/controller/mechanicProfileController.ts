@@ -67,6 +67,7 @@ export class MechanicProfileController {
             mechanicType: mechanic.mechanicType,
             status: mechanic.status,
             referralCode: mechanic.referralCode,
+            serviceCode: mechanic.serviceCode,
             profile: this.formatProfile(profile),
           },
         },
