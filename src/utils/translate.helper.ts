@@ -23,6 +23,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Access denied': 'ការចូលប្រើត្រូវបានបដិសេធ',
   'Failed to send SMS verification code': 'មិនអាចផ្ញើលេខកូដផ្ទៀងផ្ទាត់តាម SMS បានទេ',
   'Invalid garage code': 'កូដហាងជួសជុលមិនត្រឹមត្រូវ',
+  'Invalid service code': 'កូដសេវាកម្មមិនត្រឹមត្រូវ',
 
   // Auth errors thrown from the service layer (surface as err.message via AuthError)
   'A valid phone number in E.164 format (e.g. +628123456789) is required':
@@ -71,7 +72,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
     'មិនមានឯកសារត្រឹមត្រូវត្រូវបានផ្ដល់ជូនទេ។ ប្រភេទដែលអនុញ្ញាត៖ selfie, work-video, national-id',
   'Missing id parameter': 'បាត់ប៉ារ៉ាម៉ែត្រ id',
   'Missing To or Body': 'បាត់ To ឬ Body',
-  'Missing or invalid service-code header': 'បាត់ header service-code ឬមិនត្រឹមត្រូវ',
   'Webhook token not configured': 'Webhook token មិនទាន់បានកំណត់រចនាសម្ព័ន្ធ',
   'SMS gateway credentials not configured':
     'ព័ត៌មានសម្គាល់ SMS gateway មិនទាន់បានកំណត់រចនាសម្ព័ន្ធ',

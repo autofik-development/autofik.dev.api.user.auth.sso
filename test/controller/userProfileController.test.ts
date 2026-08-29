@@ -103,6 +103,7 @@ const baseUser = {
   referralCode: 'USC-ABC123-0001',
   userStatus: 'active',
   role: 'user',
+  serviceCode: 'booking',
   authentikUserId: undefined as string | undefined,
 };
 
@@ -172,6 +173,41 @@ describe('UserProfileController.getProfile', () => {
             id: 'user-1',
             profile: expect.objectContaining({ username: 'john' }),
           }),
+        }),
+      }),
+    );
+  });
+
+  it('returns the stored serviceCode from the user record, not from any request header', async () => {
+    hoisted.mockFindById.mockResolvedValue({ ...baseUser, serviceCode: 'gggg' });
+    const req = {
+      auth: AUTH,
+      headers: { 'service-code': 'some-other-value' },
+    } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          user: expect.objectContaining({ serviceCode: 'gggg' }),
+        }),
+      }),
+    );
+  });
+
+  it('returns serviceCode: undefined when the user has none stored', async () => {
+    hoisted.mockFindById.mockResolvedValue({ ...baseUser, serviceCode: undefined });
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          user: expect.objectContaining({ serviceCode: undefined }),
         }),
       }),
     );

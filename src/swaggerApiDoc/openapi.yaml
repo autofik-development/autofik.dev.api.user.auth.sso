@@ -14,11 +14,17 @@ info:
     identifiers so client apps can keep branching on them regardless of the
     selected language.
 
-    **Service identification:** every endpoint except `/health` requires a
-    `service-code` header identifying the calling microservice, assigned by
-    the API gateway — see the `service-code` parameter on each operation
-    below. Requests with a missing or unrecognized code are rejected with
-    HTTP 401 and code `INVALID_SERVICE_CODE`.
+    **Service identification:** the OTP-verify and verify-token endpoints
+    (`/api/user/otp/verify`, `/api/mechanic/otp/verify`,
+    `/api/user/verify-token`, `/api/mechanic/verify-token`) accept an
+    optional `service-code` header identifying the calling microservice,
+    assigned by the API gateway — see the `service-code` parameter on those
+    operations. On OTP-verify, a provided value is stored against the
+    user/mechanic record. On verify-token, the header is **not** written to
+    the database — instead it is compared against the value stored during
+    OTP-verify; a mismatch returns HTTP 400 with code `INVALID_SERVICE_CODE`,
+    otherwise the stored value is echoed back in the response. All other
+    endpoints ignore the header.
   contact:
     name: Autofik
 servers:
@@ -93,11 +99,14 @@ components:
     ServiceCodeHeader:
       name: service-code
       in: header
-      required: true
+      required: false
       description: >
         Identifies the calling microservice, assigned by the API gateway.
-        Required on every endpoint except `/health`; requests with a missing
-        or unrecognized code are rejected with `INVALID_SERVICE_CODE`.
+        Optional on the OTP-verify and verify-token endpoints. On OTP-verify,
+        a provided value is stored against the user/mechanic record. On
+        verify-token, it is compared against that stored value — a mismatch
+        returns HTTP 400 `INVALID_SERVICE_CODE` — and is not written back to
+        the database; the stored value is echoed in the response.
       schema:
         type: string
       example: booking
@@ -284,6 +293,21 @@ components:
               type: string
               description: E.164 formatted phone number.
               example: "+855123456789"
+            referralCode:
+              type: string
+              description: User referral code.
+              example: "USC-123-4567"
+            userStatus:
+              type: string
+              description: Current user account status.
+              example: pending
+            serviceCode:
+              type: string
+              description: >
+                Service code stored for this account, set via the `service-code`
+                header on OTP-verify. This endpoint does not read a `service-code`
+                header itself — it echoes the stored value.
+              example: booking
             profile:
               $ref: '#/components/schemas/Profile'
     Vehicle:
@@ -496,6 +520,10 @@ components:
               type: string
               description: Current user account status.
               example: pending
+            serviceCode:
+              type: string
+              description: Caller service code from the `service-code` request header.
+              example: booking
             profile:
               $ref: '#/components/schemas/Profile'
 
@@ -571,6 +599,10 @@ components:
           type: string
           description: User role from the related user record.
           example: user
+        serviceCode:
+          type: string
+          description: Caller service code from the `service-code` request header.
+          example: booking
 
     VerifyTokenListResponse:
       type: object
@@ -618,6 +650,10 @@ components:
           type: string
           description: Mechanic role from the related mechanic record.
           example: MECHANIC
+        serviceCode:
+          type: string
+          description: Caller service code from the `service-code` request header.
+          example: booking
 
     MechanicVerifyTokenListResponse:
       type: object
@@ -742,6 +778,13 @@ components:
               description: Mechanic referral code.
               example: "USC-123-4567"
               nullable: true
+            serviceCode:
+              type: string
+              description: >
+                Service code stored for this account, set via the `service-code`
+                header on OTP-verify. This endpoint does not read a `service-code`
+                header itself — it echoes the stored value.
+              example: booking
             profile:
               $ref: '#/components/schemas/MechanicProfile'
 
@@ -780,6 +823,10 @@ components:
               description: Mechanic referral code.
               example: "USC-123-4567"
               nullable: true
+            serviceCode:
+              type: string
+              description: Caller service code from the `service-code` request header.
+              example: booking
             profile:
               $ref: '#/components/schemas/MechanicProfile'
             skillService:
@@ -878,10 +925,7 @@ components:
             code: VALIDATION_ERROR
 
     Unauthorized:
-      description: >
-        Unauthorized — missing or invalid access token. The same 401 status
-        is also returned (with code `INVALID_SERVICE_CODE`) when the
-        `service-code` header is missing or unrecognized.
+      description: Unauthorized — missing or invalid access token.
       content:
         application/json:
           schema:
@@ -972,7 +1016,6 @@ paths:
   /api/user/otp/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Telegram OTP]
       summary: Request Telegram OTP
@@ -1067,7 +1110,6 @@ paths:
   /api/user/otp/sms/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [SMS OTP]
       summary: Request SMS OTP
@@ -1107,7 +1149,6 @@ paths:
   /api/user/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
@@ -1153,7 +1194,6 @@ paths:
   /api/user/otp/resend:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Telegram OTP]
       summary: Resend OTP
@@ -1198,7 +1238,6 @@ paths:
   /api/user/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Profile]
       summary: Get profile
@@ -1224,7 +1263,8 @@ paths:
                     id: "user-uuid-123"
                     phoneNumber: "+855123456789"
                     referralCode: "USC-123-4567"
-                    userState: pending
+                    userStatus: pending
+                    serviceCode: booking
                     profile:
                       username: bothtest15
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
@@ -1306,7 +1346,6 @@ paths:
   /api/user/profile/image:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Profile]
       summary: Update profile image
@@ -1353,7 +1392,6 @@ paths:
   /api/user/info:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Profile]
       summary: Get user info
@@ -1394,7 +1432,6 @@ paths:
   /api/user/vehicles:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Vehicle]
       summary: List vehicles
@@ -1479,7 +1516,6 @@ paths:
   /api/user/vehicles/{vehicleId}:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
       - in: path
         name: vehicleId
         required: true
@@ -1589,7 +1625,6 @@ paths:
   /api/user/token/refresh:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Refresh access token (slides the session)
@@ -1654,7 +1689,6 @@ paths:
   /api/user/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Logout (this device)
@@ -1708,7 +1742,6 @@ paths:
   /api/user/logout/all:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: Logout from all devices
@@ -1757,7 +1790,6 @@ paths:
   /api/user/auth/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Session]
       summary: OIDC back-channel logout (called by Authentik)
@@ -1791,7 +1823,6 @@ paths:
   /webhook/authentik/sms:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Webhook]
       summary: Authentik SMS webhook
@@ -1870,6 +1901,19 @@ paths:
                     TokenStatus: success
                     isLogout: false
                     role: user
+                    serviceCode: booking
+        '400':
+          description: >
+            The `service-code` header does not match the service code stored
+            for this user during OTP-verify.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid service code"
+                code: INVALID_SERVICE_CODE
         '401':
           description: >
             Missing or invalid bearer token, or the user's verify token status is
@@ -1877,9 +1921,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-                  - $ref: '#/components/schemas/ApiErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
               examples:
                 tokenMissing:
                   value:
@@ -1934,6 +1976,19 @@ paths:
                     TokenStatus: success
                     isLogout: false
                     role: MECHANIC
+                    serviceCode: booking
+        '400':
+          description: >
+            The `service-code` header does not match the service code stored
+            for this mechanic during OTP-verify.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid service code"
+                code: INVALID_SERVICE_CODE
         '401':
           description: >
             Missing or invalid bearer token, or the mechanic's verify token status is
@@ -1941,9 +1996,7 @@ paths:
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: '#/components/schemas/ApiErrorResponse'
-                  - $ref: '#/components/schemas/ApiErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
               examples:
                 tokenMissing:
                   value:
@@ -1959,7 +2012,6 @@ paths:
   /api/mechanic/garage/code/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify garage code for under-garage mechanic onboarding
@@ -2011,7 +2063,6 @@ paths:
   /api/mechanic/otp/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request Telegram OTP for mechanic
@@ -2106,7 +2157,6 @@ paths:
   /api/mechanic/otp/resend:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Resend OTP for mechanic
@@ -2150,7 +2200,6 @@ paths:
   /api/mechanic/otp/sms/request:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Request SMS OTP for mechanic
@@ -2191,7 +2240,6 @@ paths:
   /api/mechanic/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic OTP]
       summary: Verify SMS OTP for mechanic
@@ -2238,7 +2286,6 @@ paths:
   /api/mechanic/token/refresh:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Refresh mechanic access token (slides the session)
@@ -2288,7 +2335,6 @@ paths:
   /api/mechanic/logout:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout (this device)
@@ -2331,7 +2377,6 @@ paths:
   /api/mechanic/logout/all:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     post:
       tags: [Mechanic Session]
       summary: Mechanic logout from all devices
@@ -2375,7 +2420,6 @@ paths:
   /api/mechanic/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Mechanic Profile]
       summary: Get mechanic profile
@@ -2468,7 +2512,6 @@ paths:
   /api/mechanic/profile/image:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic profile image
@@ -2516,7 +2559,6 @@ paths:
   /api/mechanic/info:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     get:
       tags: [Mechanic Info]
       summary: Get mechanic info
@@ -2568,7 +2610,6 @@ paths:
   /api/mechanic/skill-service:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic skill service
@@ -2633,7 +2674,6 @@ paths:
   /api/mechanic/update-status:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic online status
@@ -2682,7 +2722,6 @@ paths:
   /api/mechanic/location:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic current location
@@ -2748,7 +2787,6 @@ paths:
   /api/mechanic/verify-document:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
     put:
       tags: [Mechanic KYC]
       summary: Update mechanic verify documents

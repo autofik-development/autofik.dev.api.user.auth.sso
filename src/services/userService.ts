@@ -72,6 +72,11 @@ export class UserService {
     await this.userRepository.update(id, { lastLogin: new Date() });
   }
 
+  async updateServiceCode(id: string, serviceCode?: string): Promise<void> {
+    if (!serviceCode) return;
+    await this.userRepository.update(id, { serviceCode });
+  }
+
   async updateProfile(userId: string, updates: UserProfileUpdate): Promise<UserProfile> {
     const existing = await this.profileRepository.findOne({ where: { userId } });
 

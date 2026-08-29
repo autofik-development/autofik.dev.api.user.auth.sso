@@ -282,7 +282,12 @@ export class MechanicAuthService {
     loginType: LoginType,
     authProvider: AuthProvider,
     otpToken: string,
-    params: { clientDeviceId?: string; ipAddress?: string; userAgent?: string },
+    params: {
+      clientDeviceId?: string;
+      ipAddress?: string;
+      userAgent?: string;
+      serviceCode?: string;
+    },
   ): Promise<VerifyOtpResult> {
     let mechanic = await this.mechanicService.findByPhone(phone);
     let isNewUser = false;
@@ -295,6 +300,7 @@ export class MechanicAuthService {
       await this.mechanicService.updateLoginType(mechanic.id, loginType);
       mechanic.loginType = loginType;
     }
+    await this.mechanicService.updateServiceCode(mechanic.id, params.serviceCode);
 
     await this.mechanicAuthRepository.createOrUpdate(authProvider, phone, {
       mechanicId: mechanic.id,

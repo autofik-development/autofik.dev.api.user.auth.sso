@@ -3,10 +3,12 @@ import {
   MechanicVerifyTokenService,
   MechanicVerifyTokenResponse,
 } from '../services/mechanicVerifyTokenService';
-import { ApiResponse } from '../utils';
+import { MechanicService } from '../services/mechanicService';
+import { ApiResponse, ErrorCodeUtiles } from '../utils';
 
 export class MechanicVerifyTokenController {
   private verifyTokenService = new MechanicVerifyTokenService();
+  private mechanicService = new MechanicService();
 
   constructor() {
     this.list = this.list.bind(this);
@@ -19,8 +21,16 @@ export class MechanicVerifyTokenController {
       if (!mechanicId) {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
       }
+      const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
+      const mechanic = await this.mechanicService.findById(String(mechanicId));
+      if (mechanic?.serviceCode && mechanic.serviceCode !== serviceCode) {
+        const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
+        return ApiResponse.failure(res, message, code, statusCode, state);
+      }
       const tokens = await this.verifyTokenService.findByMechanicId(String(mechanicId));
-      const data = this.verifyTokenService.toResponseList(tokens);
+      const data = this.verifyTokenService
+        .toResponseList(tokens)
+        .map((t) => ({ ...t, serviceCode: mechanic?.serviceCode ?? serviceCode }));
       if (!data.length) {
         return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404, state);
       }

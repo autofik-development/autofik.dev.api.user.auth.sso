@@ -12,6 +12,7 @@ const hoisted = vi.hoisted(() => ({
   })),
   mockUpdateLoginType: vi.fn(async () => undefined),
   mockUpdateLastLogin: vi.fn(async () => undefined),
+  mockUpdateServiceCode: vi.fn(async () => undefined),
   mockFindMechanicById: vi.fn(async (): Promise<any> => null),
   mockCreateFreelanceProfile: vi.fn(async () => ({ id: 'profile-1' })),
   mockFindGarageByCode: vi.fn(async (): Promise<any> => null),
@@ -99,6 +100,7 @@ vi.mock('../../src/services/mechanicService', () => ({
       createWithPhone: hoisted.mockCreateWithPhone,
       updateLoginType: hoisted.mockUpdateLoginType,
       updateLastLogin: hoisted.mockUpdateLastLogin,
+      updateServiceCode: hoisted.mockUpdateServiceCode,
       createFreelanceProfile: hoisted.mockCreateFreelanceProfile,
       findGarageByCode: hoisted.mockFindGarageByCode,
     };

@@ -69,7 +69,7 @@ export const ErrorCodeUtiles = {
   },
   INVALID_SERVICE_CODE: {
     code: 'INVALID_SERVICE_CODE',
-    statusCode: 401,
-    message: 'Missing or invalid service-code header',
+    statusCode: 400,
+    message: 'Invalid service code',
   },
 };
