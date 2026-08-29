@@ -19,9 +19,12 @@ info:
     `/api/user/verify-token`, `/api/mechanic/verify-token`) accept an
     optional `service-code` header identifying the calling microservice,
     assigned by the API gateway — see the `service-code` parameter on those
-    operations. When provided, the value is stored against the user/mechanic
-    record and echoed back in the verify-token response. All other endpoints
-    ignore the header.
+    operations. On OTP-verify, a provided value is stored against the
+    user/mechanic record. On verify-token, the header is **not** written to
+    the database — instead it is compared against the value stored during
+    OTP-verify; a mismatch returns HTTP 400 with code `INVALID_SERVICE_CODE`,
+    otherwise the stored value is echoed back in the response. All other
+    endpoints ignore the header.
   contact:
     name: Autofik
 servers:
@@ -99,9 +102,11 @@ components:
       required: false
       description: >
         Identifies the calling microservice, assigned by the API gateway.
-        Optional on the OTP-verify and verify-token endpoints; when present,
-        the value is stored against the user/mechanic record and echoed back
-        in the verify-token response.
+        Optional on the OTP-verify and verify-token endpoints. On OTP-verify,
+        a provided value is stored against the user/mechanic record. On
+        verify-token, it is compared against that stored value — a mismatch
+        returns HTTP 400 `INVALID_SERVICE_CODE` — and is not written back to
+        the database; the stored value is echoed in the response.
       schema:
         type: string
       example: booking
@@ -298,7 +303,10 @@ components:
               example: pending
             serviceCode:
               type: string
-              description: Caller service code from the `service-code` request header.
+              description: >
+                Service code stored for this account, set via the `service-code`
+                header on OTP-verify. This endpoint does not read a `service-code`
+                header itself — it echoes the stored value.
               example: booking
             profile:
               $ref: '#/components/schemas/Profile'
@@ -772,7 +780,10 @@ components:
               nullable: true
             serviceCode:
               type: string
-              description: Caller service code from the `service-code` request header.
+              description: >
+                Service code stored for this account, set via the `service-code`
+                header on OTP-verify. This endpoint does not read a `service-code`
+                header itself — it echoes the stored value.
               example: booking
             profile:
               $ref: '#/components/schemas/MechanicProfile'
@@ -1891,6 +1902,18 @@ paths:
                     isLogout: false
                     role: user
                     serviceCode: booking
+        '400':
+          description: >
+            The `service-code` header does not match the service code stored
+            for this user during OTP-verify.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid service code"
+                code: INVALID_SERVICE_CODE
         '401':
           description: >
             Missing or invalid bearer token, or the user's verify token status is
@@ -1954,6 +1977,18 @@ paths:
                     isLogout: false
                     role: MECHANIC
                     serviceCode: booking
+        '400':
+          description: >
+            The `service-code` header does not match the service code stored
+            for this mechanic during OTP-verify.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid service code"
+                code: INVALID_SERVICE_CODE
         '401':
           description: >
             Missing or invalid bearer token, or the mechanic's verify token status is

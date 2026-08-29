@@ -8,6 +8,7 @@ const mockFindById = vi.fn(async () => ({
   mechanicType: 'freelance',
   status: 'pending',
   referralCode: 'REF-123',
+  serviceCode: 'booking',
 }));
 
 const mockGetProfile = vi.fn(async () => ({
@@ -153,6 +154,61 @@ describe('MechanicProfileController', () => {
                 email: 'john@example.com',
               }),
             }),
+          }),
+        }),
+      );
+    });
+
+    it('returns the stored serviceCode from the mechanic record, not from any request header', async () => {
+      mockFindById.mockResolvedValueOnce({
+        id: 'mechanic-123',
+        phoneNumber: '+855123456789',
+        role: 'MECHANIC',
+        mechanicType: 'freelance',
+        status: 'pending',
+        referralCode: 'REF-123',
+        serviceCode: 'gggg',
+      });
+
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123' },
+        headers: { 'service-code': 'some-other-value' },
+      } as unknown as Request;
+      const { res, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mechanic: expect.objectContaining({ serviceCode: 'gggg' }),
+          }),
+        }),
+      );
+    });
+
+    it('returns serviceCode: undefined when the mechanic has none stored', async () => {
+      mockFindById.mockResolvedValueOnce({
+        id: 'mechanic-123',
+        phoneNumber: '+855123456789',
+        role: 'MECHANIC',
+        mechanicType: 'freelance',
+        status: 'pending',
+        referralCode: 'REF-123',
+        serviceCode: undefined,
+      });
+
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mechanic: expect.objectContaining({ serviceCode: undefined }),
           }),
         }),
       );

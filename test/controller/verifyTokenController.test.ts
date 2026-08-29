@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockFindByUserId: vi.fn(async (): Promise<unknown[]> => []),
   mockToResponseList: vi.fn((tokens: unknown[]) => tokens),
-  mockUpdateServiceCode: vi.fn(async () => undefined),
+  mockFindById: vi.fn(async (): Promise<unknown> => null),
 }));
 
 vi.mock('../../src/services/userVerifyTokenService', () => ({
@@ -19,7 +19,7 @@ vi.mock('../../src/services/userVerifyTokenService', () => ({
 vi.mock('../../src/services/userService', () => ({
   UserService: vi.fn().mockImplementation(function () {
     return {
-      updateServiceCode: hoisted.mockUpdateServiceCode,
+      findById: hoisted.mockFindById,
     };
   }),
 }));
@@ -50,6 +50,13 @@ vi.mock('../../src/utils', () => ({
         state?: string,
       ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
+  },
+  ErrorCodeUtiles: {
+    INVALID_SERVICE_CODE: {
+      code: 'INVALID_SERVICE_CODE',
+      statusCode: 400,
+      message: 'Invalid service code',
+    },
   },
 }));
 
@@ -85,6 +92,7 @@ describe('VerifyTokenController.list', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     hoisted.mockToResponseList.mockImplementation((tokens: unknown[]) => tokens);
+    hoisted.mockFindById.mockResolvedValue(null);
     controller = new VerifyTokenController();
   });
 
@@ -118,14 +126,41 @@ describe('VerifyTokenController.list', () => {
     expect(hoisted.mockFindByUserId).toHaveBeenCalledWith(USER_ID);
   });
 
-  it('persists the service-code header onto the user record', async () => {
+  it('does not update the database with the header service code', async () => {
     hoisted.mockFindByUserId.mockResolvedValue([]);
+    hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE });
     const req = { auth: { sub: USER_ID }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
     const { res } = makeRes();
 
     await controller.list(req, res);
 
-    expect(hoisted.mockUpdateServiceCode).toHaveBeenCalledWith(USER_ID, SERVICE_CODE);
+    expect(hoisted.mockFindById).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('returns 400 INVALID_SERVICE_CODE when the header does not match the stored service code', async () => {
+    hoisted.mockFindById.mockResolvedValue({ serviceCode: 'stored-service-code' });
+    const req = { auth: { sub: USER_ID }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INVALID_SERVICE_CODE', message: 'Invalid service code' }),
+    );
+    expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+  });
+
+  it('proceeds when the user has no stored service code yet, regardless of the header', async () => {
+    hoisted.mockFindById.mockResolvedValue({ serviceCode: null });
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = { auth: { sub: USER_ID }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('returns 404 when the user has no verify tokens', async () => {

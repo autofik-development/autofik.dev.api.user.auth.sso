@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { UserVerifyTokenService, VerifyTokenResponse } from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
-import { ApiResponse } from '../utils';
+import { ApiResponse, ErrorCodeUtiles } from '../utils';
 
 export class VerifyTokenController {
   private verifyTokenService = new UserVerifyTokenService();
@@ -19,11 +19,15 @@ export class VerifyTokenController {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
       }
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
-      await this.userService.updateServiceCode(String(userId), serviceCode);
+      const user = await this.userService.findById(String(userId));
+      if (user?.serviceCode && user.serviceCode !== serviceCode) {
+        const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
+        return ApiResponse.failure(res, message, code, statusCode, state);
+      }
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
       const data = this.verifyTokenService
         .toResponseList(tokens)
-        .map((t) => ({ ...t, serviceCode }));
+        .map((t) => ({ ...t, serviceCode: user?.serviceCode ?? serviceCode }));
       if (!data.length) {
         return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404, state);
       }
