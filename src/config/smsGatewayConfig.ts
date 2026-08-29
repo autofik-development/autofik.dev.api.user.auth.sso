@@ -8,7 +8,7 @@ export interface PlasgateSmsConfig {
   baseUrl?: string;
 }
 
-const SMS_RETRIEVER_MAX_BYTES = 140;
+const SMS_RETRIEVER_MAX_BYTES = 250;
 
 export type SmsGatewayResult<T> = { success: true; result: T } | { success: false; error: string };
 

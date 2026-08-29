@@ -35,7 +35,12 @@ export class UserOtpService {
     this.repo = AppDataSource.getRepository(OtpVerification);
   }
 
-  async requestOtp(phone: string, userId?: string, appHash?: string): Promise<OtpRequestResult> {
+  async requestOtp(
+    phone: string,
+    userId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
     // In test mode bypass all Telegram API calls — the gateway requires balance even
@@ -58,7 +63,7 @@ export class UserOtpService {
       };
     }
 
-    return this.sendViaTelegramWithSmsFallback(phone, userId, ttl, appHash);
+    return this.sendViaTelegramWithSmsFallback(phone, userId, ttl, appHash, lang);
   }
 
   // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
@@ -69,6 +74,7 @@ export class UserOtpService {
     userId: string | undefined,
     ttl: number,
     appHash?: string,
+    lang?: Language,
   ): Promise<OtpRequestResult> {
     try {
       return await this.requestViaTelegram(phone, userId, ttl);
@@ -78,7 +84,7 @@ export class UserOtpService {
       // No Telegram account on this number — stop trying Telegram, use SMS.
       if (reason.includes('PHONE_NUMBER_NOT_AVAILABLE')) {
         console.log(`[OtpService] ${phone} has no Telegram account, using SMS. code: ${reason}`);
-        return this.requestViaSms(phone, userId, ttl);
+        return this.requestViaSms(phone, userId, ttl, appHash, lang);
       }
 
       const floodMatch = reason.match(/FLOOD_WAIT_(\d+)/);
@@ -109,7 +115,7 @@ export class UserOtpService {
       }
     }
 
-    return this.requestViaSms(phone, userId, ttl, appHash);
+    return this.requestViaSms(phone, userId, ttl, appHash, lang);
   }
 
   async verifyOtp(
@@ -228,8 +234,13 @@ export class UserOtpService {
     await getRedisClient().del(`profile_setup:${userId}`);
   }
 
-  async resendOtp(phone: string, userId?: string): Promise<OtpRequestResult> {
-    return this.sendViaTelegramWithSmsFallback(phone, userId, this.getTtlSeconds());
+  async resendOtp(
+    phone: string,
+    userId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
+    return this.sendViaTelegramWithSmsFallback(phone, userId, this.getTtlSeconds(), appHash, lang);
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {

@@ -94,6 +94,7 @@ export class UserLoginController {
       const result = await this.authService.requestOtp(
         String(phone),
         appHash ? String(appHash) : undefined,
+        res.locals?.lang,
       );
       return ApiResponse.success(
         res,
@@ -158,11 +159,15 @@ export class UserLoginController {
   async resendOtp(req: Request, res: Response) {
     const state = 'user_otp_resend';
     try {
-      const { phone } = req.body || {};
+      const { phone, appHash } = req.body || {};
       if (!phone) {
         return ApiResponse.failure(res, 'phone is required', 'VALIDATION_ERROR', 400, state);
       }
-      const result = await this.authService.resendOtp(String(phone));
+      const result = await this.authService.resendOtp(
+        String(phone),
+        appHash ? String(appHash) : undefined,
+        res.locals?.lang,
+      );
       return ApiResponse.success(
         res,
         result,

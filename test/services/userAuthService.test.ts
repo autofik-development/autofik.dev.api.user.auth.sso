@@ -277,7 +277,12 @@ describe('UserAuthService', () => {
       const result = await service.requestOtp('+15551234567');
 
       expect(result.requestId).toBe('req_1');
-      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+15551234567', undefined, undefined);
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
 
     it('rejects an empty phone number (falsy input, not just malformed)', async () => {
@@ -750,7 +755,12 @@ describe('UserAuthService', () => {
       const result = await service.resendOtp('+15551234567');
 
       expect(result.requestId).toBe('new-req');
-      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
 
     it('returns an SMS channel result when otpService falls back to SMS', async () => {
@@ -764,7 +774,12 @@ describe('UserAuthService', () => {
       const result = await service.resendOtp('+15551234567');
 
       expect(result.channel).toBe('sms');
-      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+15551234567', undefined);
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        undefined,
+        undefined,
+        undefined,
+      );
     });
   });
 

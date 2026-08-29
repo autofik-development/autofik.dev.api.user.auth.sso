@@ -51,18 +51,11 @@ vi.mock('../../src/utils', () => ({
   },
   ApiResponse: {
     success: vi.fn(
-      (
-        res: Response,
-        data: unknown,
-        _msg: string,
-        code: string,
-        status = 200,
-        state?: string,
-      ) => res.status(status).json({ code, state, data }),
+      (res: Response, data: unknown, _msg: string, code: string, status = 200, state?: string) =>
+        res.status(status).json({ code, state, data }),
     ),
-    failure: vi.fn(
-      (res: Response, message: string, code: string, status: number, state?: string) =>
-        res.status(status).json({ status: 'failure', message, code, state }),
+    failure: vi.fn((res: Response, message: string, code: string, status: number, state?: string) =>
+      res.status(status).json({ status: 'failure', message, code, state }),
     ),
     error: vi.fn(
       (
@@ -137,7 +130,7 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
     await controller.requestTelegramOtp(req, res);
 
-    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
+    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -156,7 +149,7 @@ describe('UserLoginController.requestTelegramOtp', () => {
 
     await controller.requestTelegramOtp(req, res);
 
-    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+    expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc', undefined);
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -534,11 +527,26 @@ describe('UserLoginController.resendOtp', () => {
 
     await controller.resendOtp(req, res);
 
-    expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789');
+    expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'RESEND_OTP_SUCCESS', state: 'user_otp_resend' }),
     );
+  });
+
+  it('passes appHash through when provided', async () => {
+    hoisted.mockResendOtp.mockResolvedValue({ requestId: 'req-1' });
+
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', appHash: 'hash-abc' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.resendOtp(req, res);
+
+    expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc', undefined);
+    expect(status).toHaveBeenCalledWith(200);
   });
 
   it('returns the AuthError response when resendOtp throws an AuthError', async () => {
