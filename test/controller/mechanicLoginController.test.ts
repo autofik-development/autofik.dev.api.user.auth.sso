@@ -115,7 +115,7 @@ describe('MechanicLoginController', () => {
 
       await controller.requestTelegramOtp(req, res);
 
-      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined);
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'REQUEST_OTP_SUCCESS' }));
     });
@@ -129,7 +129,7 @@ describe('MechanicLoginController', () => {
 
       await controller.requestTelegramOtp(req, res);
 
-      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc');
+      expect(hoisted.mockRequestOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc', undefined);
       expect(status).toHaveBeenCalledWith(200);
     });
 
@@ -494,11 +494,24 @@ describe('MechanicLoginController', () => {
 
       await controller.resendOtp(req, res);
 
-      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789');
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789', undefined, undefined);
       expect(status).toHaveBeenCalledWith(200);
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'RESEND_OTP_SUCCESS' }));
+    });
+
+    it('passes appHash through when provided', async () => {
+      hoisted.mockResendOtp.mockResolvedValue({ requestId: 'req-1' });
+
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', appHash: 'hash-abc' },
+      } as unknown as Request;
+      const { res, status } = makeRes();
+
+      await controller.resendOtp(req, res);
+
+      expect(hoisted.mockResendOtp).toHaveBeenCalledWith('+855123456789', 'hash-abc', undefined);
+      expect(status).toHaveBeenCalledWith(200);
     });
 
     it('returns 500 and logs when resendOtp throws a generic error', async () => {

@@ -31,7 +31,7 @@ export class UserAuthService {
   private userAuthRepository = new UserAuthRepository();
   private authentikService = new AuthentikServiceUtiles();
 
-  async requestOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneRaw: string, appHash?: string, lang?: Language): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -41,7 +41,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.requestOtp(phone, existingUser?.id, appHash);
+    return await this.otpService.requestOtp(phone, existingUser?.id, appHash, lang);
   }
 
   async requestSmsOtp(
@@ -123,7 +123,7 @@ export class UserAuthService {
     return await this.finalizeLogin(phone, loginType, authProvider, verification.otpToken!, params);
   }
 
-  async resendOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtp(phoneRaw: string, appHash?: string, lang?: Language): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -133,7 +133,7 @@ export class UserAuthService {
       );
     }
     const existingUser = await this.userService.findByPhone(phone);
-    return await this.otpService.resendOtp(phone, existingUser?.id);
+    return await this.otpService.resendOtp(phone, existingUser?.id, appHash, lang);
   }
 
   // `currentAccessToken` is the caller's outgoing access token, optionally sent

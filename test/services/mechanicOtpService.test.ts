@@ -35,7 +35,7 @@ vi.mock('../../src/config', () => ({
   }),
 }));
 
-import { Channel } from '../../src/enum';
+import { Channel, Language } from '../../src/enum';
 import { MechanicOtpService } from '../../src/services/mechanicOtpService';
 
 describe('MechanicOtpService', () => {
@@ -403,6 +403,20 @@ describe('MechanicOtpService', () => {
       });
     });
 
+    it('passes lang through to the SMS client when Telegram fails', async () => {
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      await service.requestOtp('+15551234567', 'mech-1', undefined, Language.KM);
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+        Language.KM,
+      );
+    });
+
     it('generates a different 6-digit code on each call', async () => {
       hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
 
@@ -417,6 +431,33 @@ describe('MechanicOtpService', () => {
       const code2 = JSON.parse(otpCalls[1][1] as string).smsCode;
       expect(code1).toMatch(/^\d{6}$/);
       expect(code2).toMatch(/^\d{6}$/);
+    });
+  });
+
+  // Regression coverage: this specific error string takes a different code
+  // path than the generic fallback above (an early return, before the
+  // shared `else` branch), and previously dropped `appHash`/`lang` on the
+  // floor because that early return never forwarded them.
+  describe('requestOtp — PHONE_NUMBER_NOT_AVAILABLE fallback path', () => {
+    beforeEach(() => {
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
+    });
+
+    it('passes appHash and lang through to the SMS client', async () => {
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      await service.requestOtp('+15551234567', 'mech-1', 'FA+9qCX9VSu', Language.KM);
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        'FA+9qCX9VSu',
+        Language.KM,
+      );
     });
   });
 
@@ -448,6 +489,20 @@ describe('MechanicOtpService', () => {
         expect.any(String),
         'app-hash-value',
         undefined,
+      );
+    });
+
+    it('passes lang through to the SMS client', async () => {
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      await service.sendSmsOtp('+15551234567', 'mech-1', undefined, Language.KM);
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+        Language.KM,
       );
     });
   });
@@ -482,6 +537,44 @@ describe('MechanicOtpService', () => {
 
       expect(hoisted.mockSendOtp).toHaveBeenCalled();
       expect(result.channel).toBe('sms');
+    });
+
+    it('passes lang through to the SMS fallback', async () => {
+      hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      await service.resendOtp('+15551234567', 'mech-1', undefined, Language.KM);
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        undefined,
+        Language.KM,
+      );
+    });
+
+    it('passes appHash through to the SMS fallback', async () => {
+      hoisted.mockRedis.get.mockResolvedValue('old-req-id');
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'PHONE_NUMBER_NOT_AVAILABLE',
+      });
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+
+      const service = new MechanicOtpService();
+      await service.resendOtp('+15551234567', 'mech-1', 'FA+9qCX9VSu');
+
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        'FA+9qCX9VSu',
+        undefined,
+      );
     });
 
     it('falls back to SMS when the Telegram gateway send fails for another reason', async () => {

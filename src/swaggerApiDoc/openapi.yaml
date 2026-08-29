@@ -984,7 +984,9 @@ paths:
         **Test Mode:** Set `TELEGRAM_GATEWAY_TEST=true` to use mock OTP code `12345`.
 
         Falls back to SMS if the Telegram send fails; `appHash` is optional and
-        only takes effect if that fallback happens.
+        only takes effect if that fallback happens. When it does, the SMS body
+        is sent in the language selected via `x-lang`, same as
+        `/api/user/otp/sms/request`.
       operationId: requestTelegramOtp
       requestBody:
         required: true
@@ -1159,7 +1161,9 @@ paths:
         Resends a new OTP to the given phone number, invalidating any previous
         pending OTP. Tries Telegram first; if the number has no Telegram
         account or the Telegram gateway fails, it automatically falls back to
-        SMS. Check the returned `channel` to see which one was used.
+        SMS. Check the returned `channel` to see which one was used. `appHash`
+        is optional and only takes effect if that fallback happens. When it
+        does, the SMS body is sent in the language selected via `x-lang`.
       operationId: resendOtp
       requestBody:
         required: true
@@ -2020,7 +2024,9 @@ paths:
         **Test Mode:** Set `TELEGRAM_GATEWAY_TEST=true` to use mock OTP code `12345`.
 
         Falls back to SMS if the Telegram send fails; `appHash` is optional and
-        only takes effect if that fallback happens.
+        only takes effect if that fallback happens. When it does, the SMS body
+        is sent in the language selected via `x-lang`, same as
+        `/api/mechanic/otp/sms/request`.
       operationId: mechanicRequestTelegramOtp
       requestBody:
         required: true
@@ -2108,7 +2114,9 @@ paths:
         Resends a new OTP to the given phone number, invalidating any previous
         pending OTP. Tries Telegram first; if the number has no Telegram
         account or the Telegram gateway fails, it automatically falls back to
-        SMS. Check the returned `channel` to see which one was used.
+        SMS. Check the returned `channel` to see which one was used. `appHash`
+        is optional and only takes effect if that fallback happens. When it
+        does, the SMS body is sent in the language selected via `x-lang`.
       operationId: mechanicResendOtp
       requestBody:
         required: true

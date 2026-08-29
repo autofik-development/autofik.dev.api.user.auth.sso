@@ -39,6 +39,7 @@ export class MechanicOtpService {
     phone: string,
     mechanicId?: string,
     appHash?: string,
+    lang?: Language,
   ): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
@@ -65,7 +66,7 @@ export class MechanicOtpService {
       };
     }
 
-    return this.sendViaTelegramWithSmsFallback(phone, mechanicId, ttl, appHash);
+    return this.sendViaTelegramWithSmsFallback(phone, mechanicId, ttl, appHash, lang);
   }
 
   // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
@@ -76,6 +77,7 @@ export class MechanicOtpService {
     mechanicId: string | undefined,
     ttl: number,
     appHash?: string,
+    lang?: Language,
   ): Promise<OtpRequestResult> {
     try {
       return await this.requestViaTelegram(phone, mechanicId, ttl);
@@ -87,7 +89,7 @@ export class MechanicOtpService {
         console.log(
           `[MechanicOtpService] ${phone} has no Telegram account, using SMS. code: ${reason}`,
         );
-        return this.requestViaSms(phone, mechanicId, ttl);
+        return this.requestViaSms(phone, mechanicId, ttl, appHash, lang);
       }
 
       const floodMatch = reason.match(/FLOOD_WAIT_(\d+)/);
@@ -118,7 +120,7 @@ export class MechanicOtpService {
       }
     }
 
-    return this.requestViaSms(phone, mechanicId, ttl, appHash);
+    return this.requestViaSms(phone, mechanicId, ttl, appHash, lang);
   }
 
   async verifyOtp(
@@ -234,8 +236,19 @@ export class MechanicOtpService {
     await getRedisClient().del(`profile_setup:${mechanicId}`);
   }
 
-  async resendOtp(phone: string, mechanicId?: string): Promise<OtpRequestResult> {
-    return this.sendViaTelegramWithSmsFallback(phone, mechanicId, this.getTtlSeconds());
+  async resendOtp(
+    phone: string,
+    mechanicId?: string,
+    appHash?: string,
+    lang?: Language,
+  ): Promise<OtpRequestResult> {
+    return this.sendViaTelegramWithSmsFallback(
+      phone,
+      mechanicId,
+      this.getTtlSeconds(),
+      appHash,
+      lang,
+    );
   }
 
   private async invalidateActiveOtp(phone: string): Promise<void> {

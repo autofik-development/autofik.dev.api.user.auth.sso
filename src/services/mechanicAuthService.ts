@@ -30,7 +30,7 @@ export class MechanicAuthService {
   private authentikService = new MechanicAuthentikServiceUtiles();
   private profileService = new MechanicProfileService();
 
-  async requestOtp(phoneRaw: string, appHash?: string): Promise<OtpRequestResult> {
+  async requestOtp(phoneRaw: string, appHash?: string, lang?: Language): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -40,7 +40,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.requestOtp(phone, existingMechanic?.id, appHash);
+    return await this.otpService.requestOtp(phone, existingMechanic?.id, appHash, lang);
   }
 
   async requestSmsOtp(
@@ -137,7 +137,7 @@ export class MechanicAuthService {
     return await this.finalizeLogin(phone, loginType, authProvider, verification.otpToken!, params);
   }
 
-  async resendOtp(phoneRaw: string): Promise<OtpRequestResult> {
+  async resendOtp(phoneRaw: string, appHash?: string, lang?: Language): Promise<OtpRequestResult> {
     const phone = this.normalizePhone(phoneRaw);
     if (!phone) {
       throw new AuthError(
@@ -147,7 +147,7 @@ export class MechanicAuthService {
       );
     }
     const existingMechanic = await this.mechanicService.findByPhone(phone);
-    return await this.otpService.resendOtp(phone, existingMechanic?.id);
+    return await this.otpService.resendOtp(phone, existingMechanic?.id, appHash, lang);
   }
 
   async refreshSession(

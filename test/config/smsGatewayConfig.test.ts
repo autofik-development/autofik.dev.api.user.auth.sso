@@ -294,14 +294,36 @@ describe('PlasgateSmsClient', () => {
       expect(lines[lines.length - 1]).toBe('FA+9qCX9VSu');
     });
 
-    it('warns when the appHash-appended OTP content exceeds the 140-byte SMS Retriever limit', async () => {
+    it('warns when the appHash-appended OTP content exceeds the 250-byte SMS Retriever limit', async () => {
       hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '+85512345678' } });
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
       const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
-      await client.sendOtp('+85512345678', '123456', 'a'.repeat(80));
+      await client.sendOtp('+85512345678', '123456', 'a'.repeat(170));
 
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('exceeds the 140-byte'));
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('exceeds the 250-byte'));
+      warnSpy.mockRestore();
+    });
+
+    it('does not warn when the English content with a real appHash is under the 250-byte limit', async () => {
+      hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '+85512345678' } });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu');
+
+      expect(warnSpy).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('does not warn when the Khmer content with a real appHash is under the 250-byte limit', async () => {
+      hoisted.mockPost.mockResolvedValue({ status: 200, data: { to: '+85512345678' } });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      const client = new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
+      await client.sendOtp('+85512345678', '123456', 'FA+9qCX9VSu', Language.KM);
+
+      expect(warnSpy).not.toHaveBeenCalled();
       warnSpy.mockRestore();
     });
   });
