@@ -22,6 +22,11 @@ export class User {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  // Public-facing short identifier, distinct from the uuid `id`. Random
+  // 8-digit number generated at creation (see UserService.generateUserId).
+  @Column({ type: 'varchar', name: 'userId', length: 8, nullable: true, unique: true })
+  userId?: string;
+
   @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, nullable: true, unique: true })
   authentikUserId?: string;
 

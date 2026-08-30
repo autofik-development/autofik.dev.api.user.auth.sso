@@ -38,6 +38,7 @@ export class MechanicService {
       role: Role.MECHANIC,
       referralCode: this.generateReferralCode(),
       mechanicType,
+      mechanicId: await this.generateMechanicId(),
     });
 
     return await this.mechanicRepository.save(mechanic);
@@ -50,6 +51,18 @@ export class MechanicService {
       .join('');
     const part2 = String(crypto.randomInt(0, 10000)).padStart(4, '0');
     return `USC-${part1}-${part2}`;
+  }
+
+  // Random 8-digit public identifier. Regenerates on collision so it can
+  // never duplicate an existing mechanic's mechanicId.
+  private async generateMechanicId(): Promise<string> {
+    let candidate: string;
+    let exists: Mechanic | null;
+    do {
+      candidate = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+      exists = await this.mechanicRepository.findOne({ where: { mechanicId: candidate } });
+    } while (exists);
+    return candidate;
   }
 
   async createFreelanceProfile(mechanicId: string): Promise<MechanicProfile> {

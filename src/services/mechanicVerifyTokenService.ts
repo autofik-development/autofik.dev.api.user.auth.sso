@@ -2,7 +2,7 @@ import { AppDataSource } from '../config';
 import { MechanicVerifyToken } from '../entities';
 
 export interface MechanicVerifyTokenResponse {
-  mechanicId: string;
+  uuid: string;
   deviceId: string;
   otpVerify: boolean;
   profileVerify: boolean;
@@ -10,6 +10,7 @@ export interface MechanicVerifyTokenResponse {
   isLogout: boolean;
   role?: string;
   serviceCode?: string;
+  mechanicId?: string;
 }
 
 export class MechanicVerifyTokenService {
@@ -31,7 +32,7 @@ export class MechanicVerifyTokenService {
   toResponse(token: MechanicVerifyToken | null): MechanicVerifyTokenResponse | null {
     if (!token) return null;
     return {
-      mechanicId: token.mechanicId,
+      uuid: token.mechanicId,
       deviceId: token.deviceId,
       otpVerify: token.otpVerified,
       profileVerify: token.profileVerified,
@@ -43,7 +44,7 @@ export class MechanicVerifyTokenService {
 
   toResponseList(tokens: MechanicVerifyToken[]): MechanicVerifyTokenResponse[] {
     return tokens.map((t) => ({
-      mechanicId: t.mechanicId,
+      uuid: t.mechanicId,
       deviceId: t.deviceId,
       otpVerify: t.otpVerified,
       profileVerify: t.profileVerified,

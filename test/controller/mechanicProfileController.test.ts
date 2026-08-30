@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 
 const mockFindById = vi.fn(async () => ({
   id: 'mechanic-123',
+  mechanicId: '87654321',
   phoneNumber: '+855123456789',
   role: 'MECHANIC',
   mechanicType: 'freelance',
@@ -147,7 +148,8 @@ describe('MechanicProfileController', () => {
           code: 'PROFILE_GET_SUCCESS',
           data: expect.objectContaining({
             mechanic: expect.objectContaining({
-              id: 'mechanic-123',
+              uuid: 'mechanic-123',
+              mechanicId: '87654321',
               phoneNumber: '+855123456789',
               profile: expect.objectContaining({
                 fullName: 'John Doe',

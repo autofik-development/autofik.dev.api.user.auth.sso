@@ -27,7 +27,11 @@ export class VerifyTokenController {
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
       const data = this.verifyTokenService
         .toResponseList(tokens)
-        .map((t) => ({ ...t, serviceCode: user?.serviceCode ?? serviceCode }));
+        .map((t) => ({
+          ...t,
+          userId: user?.userId,
+          serviceCode: user?.serviceCode ?? serviceCode,
+        }));
       if (!data.length) {
         return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404, state);
       }

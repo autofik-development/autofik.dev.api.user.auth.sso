@@ -77,7 +77,7 @@ function makeRes() {
 }
 
 const verifiedToken = {
-  userId: USER_ID,
+  uuid: USER_ID,
   deviceId: 'device-1',
   otpVerify: true,
   profileVerify: true,
@@ -197,6 +197,7 @@ describe('VerifyTokenController.list', () => {
   });
 
   it('returns 200 with the verify token list when all tokens are fully verified', async () => {
+    hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE, userId: '12345678' });
     hoisted.mockFindByUserId.mockResolvedValue([{}]);
     hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
     const req = { auth: { sub: USER_ID }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
@@ -209,7 +210,7 @@ describe('VerifyTokenController.list', () => {
       expect.objectContaining({
         code: 'VERIFY_TOKEN_LIST_SUCCESS',
         state: 'user_verify_token_list',
-        data: [{ ...verifiedToken, serviceCode: SERVICE_CODE }],
+        data: [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }],
       }),
     );
   });

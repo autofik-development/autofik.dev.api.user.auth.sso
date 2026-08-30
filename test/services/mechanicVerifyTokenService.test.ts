@@ -85,7 +85,7 @@ describe('MechanicVerifyTokenService', () => {
       const result = service.toResponse(mockToken as never);
 
       expect(result).toEqual({
-        mechanicId: MECHANIC_ID,
+        uuid: MECHANIC_ID,
         deviceId: 'device-1',
         otpVerify: true,
         profileVerify: true,
@@ -115,8 +115,8 @@ describe('MechanicVerifyTokenService', () => {
       ] as never);
 
       expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({ mechanicId: MECHANIC_ID, otpVerify: true });
-      expect(result[1]).toMatchObject({ mechanicId: MECHANIC_ID, otpVerify: false });
+      expect(result[0]).toMatchObject({ uuid: MECHANIC_ID, otpVerify: true });
+      expect(result[1]).toMatchObject({ uuid: MECHANIC_ID, otpVerify: false });
     });
   });
 });

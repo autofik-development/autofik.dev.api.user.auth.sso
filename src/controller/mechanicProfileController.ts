@@ -61,7 +61,8 @@ export class MechanicProfileController {
         res,
         {
           mechanic: {
-            id: mechanic.id,
+            uuid: mechanic.id,
+            mechanicId: mechanic.mechanicId,
             phoneNumber: mechanic.phoneNumber,
             role: mechanic.role,
             mechanicType: mechanic.mechanicType,

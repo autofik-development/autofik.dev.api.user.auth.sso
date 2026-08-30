@@ -121,6 +121,25 @@ describe('MechanicService', () => {
       expect(created.referralCode).toMatch(/^USC-[A-Z0-9]{3}-\d{4}$/);
     });
 
+    it('generates an 8-digit mechanicId', async () => {
+      await service.createWithPhone('0123456789', LoginType.TELEGRAM);
+
+      const created = hoisted.mechanicRepo.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(created.mechanicId).toMatch(/^\d{8}$/);
+    });
+
+    it('regenerates the mechanicId when the first candidate is already taken', async () => {
+      hoisted.mechanicRepo.findOne
+        .mockResolvedValueOnce({ id: 'other-mechanic' })
+        .mockResolvedValueOnce(null);
+
+      await service.createWithPhone('0123456789', LoginType.TELEGRAM);
+
+      expect(hoisted.mechanicRepo.findOne).toHaveBeenCalledTimes(2);
+      const created = hoisted.mechanicRepo.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(created.mechanicId).toMatch(/^\d{8}$/);
+    });
+
     it('defaults mechanicType to FREELANCE when not provided', async () => {
       await service.createWithPhone('0123456789', LoginType.TELEGRAM);
 

@@ -96,7 +96,7 @@ describe('UserVerifyTokenService', () => {
       const result = service.toResponse(mockToken as never);
 
       expect(result).toEqual({
-        userId: USER_ID,
+        uuid: USER_ID,
         deviceId: 'device-1',
         otpVerify: true,
         profileVerify: true,
@@ -123,8 +123,8 @@ describe('UserVerifyTokenService', () => {
       const result = service.toResponseList([mockToken, { ...mockToken, id: 'token-2', otpVerify: false }] as never);
 
       expect(result).toHaveLength(2);
-      expect(result[0]).toMatchObject({ userId: USER_ID, otpVerify: true });
-      expect(result[1]).toMatchObject({ userId: USER_ID, otpVerify: false });
+      expect(result[0]).toMatchObject({ uuid: USER_ID, otpVerify: true });
+      expect(result[1]).toMatchObject({ uuid: USER_ID, otpVerify: false });
     });
   });
 });

@@ -77,7 +77,7 @@ function makeRes() {
 }
 
 const verifiedToken = {
-  mechanicId: MECHANIC_ID,
+  uuid: MECHANIC_ID,
   deviceId: 'device-1',
   otpVerify: true,
   profileVerify: true,
@@ -200,6 +200,7 @@ describe('MechanicVerifyTokenController.list', () => {
   });
 
   it('returns 200 with the verify token list when all tokens are fully verified', async () => {
+    hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE, mechanicId: '87654321' });
     hoisted.mockFindByMechanicId.mockResolvedValue([{}]);
     hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
     const req = { auth: { sub: MECHANIC_ID }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
@@ -212,7 +213,7 @@ describe('MechanicVerifyTokenController.list', () => {
       expect.objectContaining({
         code: 'VERIFY_TOKEN_LIST_SUCCESS',
         state: 'mechanic_verify_token_list',
-        data: [{ ...verifiedToken, serviceCode: SERVICE_CODE }],
+        data: [{ ...verifiedToken, mechanicId: '87654321', serviceCode: SERVICE_CODE }],
       }),
     );
   });

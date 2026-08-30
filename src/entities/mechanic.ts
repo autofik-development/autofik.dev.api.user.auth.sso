@@ -27,6 +27,11 @@ export class Mechanic {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  // Public-facing short identifier, distinct from the uuid `id`. Random
+  // 8-digit number generated at creation (see MechanicService.generateMechanicId).
+  @Column({ type: 'varchar', name: 'mechanicId', length: 8, nullable: true, unique: true })
+  mechanicId?: string;
+
   @Column({ type: 'varchar', name: 'authentik_user_id', length: 255, nullable: true, unique: true })
   authentikUserId?: string;
 
