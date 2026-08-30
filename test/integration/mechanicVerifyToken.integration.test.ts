@@ -67,7 +67,7 @@ describe('GET /api/mechanic/verify-token (integration)', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual([
       expect.objectContaining({
-        mechanicId: mechanic.id,
+        uuid: mechanic.id,
         otpVerify: true,
         profileVerify: true,
       }),

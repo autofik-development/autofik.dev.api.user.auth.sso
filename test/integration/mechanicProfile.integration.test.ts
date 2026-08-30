@@ -66,7 +66,7 @@ describe('mechanic profile/info/skill-service routes (integration)', () => {
       .set('Authorization', `Bearer ${session.id}`);
     expect(before.status).toBe(200);
     expect(before.body.data.mechanic).toMatchObject({
-      id: mechanic.id,
+      uuid: mechanic.id,
       phoneNumber: mechanic.phoneNumber,
       role: Role.MECHANIC,
     });
