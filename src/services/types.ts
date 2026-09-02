@@ -5,7 +5,7 @@ export interface VerifyOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
-  serviceCode?: string;
+  serviceCode: string;
 }
 
 export interface VerifySmsOtpParams {
@@ -15,7 +15,7 @@ export interface VerifySmsOtpParams {
   clientDeviceId?: string;
   ipAddress?: string;
   userAgent?: string;
-  serviceCode?: string;
+  serviceCode: string;
 }
 
 export interface VerifyOtpResult {

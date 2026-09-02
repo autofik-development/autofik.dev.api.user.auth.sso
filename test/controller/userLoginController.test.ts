@@ -317,6 +317,44 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
     expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
   });
 
+  it('returns 400 VALIDATION_ERROR when the service-code header is missing', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: 'service-code header is required',
+      }),
+    );
+    expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 VALIDATION_ERROR when the service-code header is blank', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: { 'service-code': '   ' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.verifyTelegramOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+  });
+
   it('verifies via Telegram using phone and code', async () => {
     hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
 
@@ -325,7 +363,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: '123456' },
       ip: '127.0.0.1',
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
@@ -348,7 +386,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { requestId: 'req-9', code: '123456', deviceId: 'device-1' },
       ip: '127.0.0.1',
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res, status } = makeRes();
 
@@ -373,7 +411,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: '123456' },
       ip: undefined,
       get: vi.fn(() => 'some-agent'),
-      headers: { 'x-forwarded-for': '10.0.0.5' },
+      headers: { 'x-forwarded-for': '10.0.0.5', 'service-code': 'booking' },
     } as unknown as Request;
     const { res } = makeRes();
 
@@ -392,7 +430,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: '123456' },
       ip: undefined,
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res } = makeRes();
 
@@ -414,7 +452,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: 'wrong' },
       ip: '127.0.0.1',
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
@@ -431,6 +469,28 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
     );
   });
 
+  it('returns 400 VALIDATION_ERROR when verifySmsOtp is called without the service-code header', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      body: { phone: '+855123456789', code: '123456' },
+      ip: '127.0.0.1',
+      get: vi.fn(() => undefined),
+      headers: {},
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.verifySmsOtp(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: 'service-code header is required',
+      }),
+    );
+    expect(hoisted.mockVerifySmsOtp).not.toHaveBeenCalled();
+  });
+
   it('calls verifySmsOtp with phone and code and returns success', async () => {
     hoisted.mockVerifySmsOtp.mockResolvedValue({ status: 'success', state: 'verified' });
 
@@ -439,7 +499,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: '123456' },
       ip: '127.0.0.1',
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
@@ -474,7 +534,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
       body: { phone: '+855123456789', code: '123456' },
       ip: '127.0.0.1',
       get: vi.fn(() => undefined),
-      headers: {},
+      headers: { 'service-code': 'booking' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 

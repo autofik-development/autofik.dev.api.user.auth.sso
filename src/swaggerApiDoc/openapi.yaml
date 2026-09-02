@@ -14,17 +14,18 @@ info:
     identifiers so client apps can keep branching on them regardless of the
     selected language.
 
-    **Service identification:** the OTP-verify and verify-token endpoints
-    (`/api/user/otp/verify`, `/api/mechanic/otp/verify`,
-    `/api/user/verify-token`, `/api/mechanic/verify-token`) accept an
-    optional `service-code` header identifying the calling microservice,
-    assigned by the API gateway — see the `service-code` parameter on those
-    operations. On OTP-verify, a provided value is stored against the
-    user/mechanic record. On verify-token, the header is **not** written to
-    the database — instead it is compared against the value stored during
-    OTP-verify; a mismatch returns HTTP 400 with code `INVALID_SERVICE_CODE`,
-    otherwise the stored value is echoed back in the response. All other
-    endpoints ignore the header.
+    **Service identification:** the OTP-verify endpoints
+    (`/api/user/otp/verify`, `/api/user/otp/sms/verify`,
+    `/api/mechanic/otp/verify`, `/api/mechanic/otp/sms/verify`) **require** a
+    `service-code` header identifying the calling microservice, assigned by
+    the API gateway — missing or blank returns HTTP 400 `VALIDATION_ERROR`.
+    The provided value is stored against the user/mechanic record. The
+    verify-token endpoints (`/api/user/verify-token`,
+    `/api/mechanic/verify-token`) accept the same header optionally — the
+    header is **not** written to the database there; instead it is compared
+    against the value stored during OTP-verify, and a mismatch returns HTTP
+    400 with code `INVALID_SERVICE_CODE`, otherwise the stored value is
+    echoed back in the response. All other endpoints ignore the header.
   contact:
     name: Autofik
 servers:
@@ -102,11 +103,24 @@ components:
       required: false
       description: >
         Identifies the calling microservice, assigned by the API gateway.
-        Optional on the OTP-verify and verify-token endpoints. On OTP-verify,
-        a provided value is stored against the user/mechanic record. On
-        verify-token, it is compared against that stored value — a mismatch
-        returns HTTP 400 `INVALID_SERVICE_CODE` — and is not written back to
-        the database; the stored value is echoed in the response.
+        Required on the OTP-verify endpoints (see `ServiceCodeHeaderRequired`);
+        optional here, on verify-token. It is compared against the value
+        stored during OTP-verify — a mismatch returns HTTP 400
+        `INVALID_SERVICE_CODE` — and is not written back to the database; the
+        stored value is echoed in the response.
+      schema:
+        type: string
+      example: booking
+
+    ServiceCodeHeaderRequired:
+      name: service-code
+      in: header
+      required: true
+      description: >
+        Identifies the calling microservice, assigned by the API gateway.
+        Required on the OTP-verify endpoints — missing or blank returns HTTP
+        400 with code `VALIDATION_ERROR`. The value is stored against the
+        user/mechanic record for later comparison on verify-token.
       schema:
         type: string
       example: booking
@@ -1080,7 +1094,7 @@ paths:
   /api/user/otp/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     post:
       tags: [Telegram OTP]
       summary: Verify Telegram OTP
@@ -1121,8 +1135,30 @@ paths:
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid OTP code or missing required fields
+          description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingFields:
+                  summary: code is missing, or neither phone nor requestId was provided
+                  value:
+                    status: failure
+                    message: "code is required (phone or requestId)"
+                    code: VALIDATION_ERROR
+                missingServiceCode:
+                  summary: service-code header is missing or blank
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidOtp:
+                  summary: The OTP code does not match or has expired
+                  value:
+                    status: failure
+                    message: "Invalid OTP"
+                    code: INVALID_OTP
 
   # ========== SMS OTP ==========
   /api/user/otp/sms/request:
@@ -1167,6 +1203,7 @@ paths:
   /api/user/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
@@ -1206,8 +1243,30 @@ paths:
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid OTP code or missing required fields
+          description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingFields:
+                  summary: code is missing, or neither phone nor requestId was provided
+                  value:
+                    status: failure
+                    message: "code is required (phone or requestId)"
+                    code: VALIDATION_ERROR
+                missingServiceCode:
+                  summary: service-code header is missing or blank
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidOtp:
+                  summary: The OTP code does not match or has expired
+                  value:
+                    status: failure
+                    message: "Invalid OTP"
+                    code: INVALID_OTP
 
   /api/user/otp/resend:
     parameters:
@@ -2131,7 +2190,7 @@ paths:
   /api/mechanic/otp/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
-      - $ref: '#/components/parameters/ServiceCodeHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     post:
       tags: [Mechanic OTP]
       summary: Verify Telegram OTP for mechanic
@@ -2172,8 +2231,30 @@ paths:
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid OTP code or missing required fields
+          description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingFields:
+                  summary: code is missing, or neither phone nor requestId was provided
+                  value:
+                    status: failure
+                    message: "code is required (phone or requestId)"
+                    code: VALIDATION_ERROR
+                missingServiceCode:
+                  summary: service-code header is missing or blank
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidOtp:
+                  summary: The OTP code does not match or has expired
+                  value:
+                    status: failure
+                    message: "Invalid OTP"
+                    code: INVALID_OTP
 
   /api/mechanic/otp/resend:
     parameters:
@@ -2261,6 +2342,7 @@ paths:
   /api/mechanic/otp/sms/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     post:
       tags: [Mechanic OTP]
       summary: Verify SMS OTP for mechanic
@@ -2300,8 +2382,30 @@ paths:
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
         '400':
-          $ref: '#/components/responses/BadRequest'
-          description: Invalid OTP code or missing required fields
+          description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingFields:
+                  summary: code is missing, or neither phone nor requestId was provided
+                  value:
+                    status: failure
+                    message: "code is required (phone or requestId)"
+                    code: VALIDATION_ERROR
+                missingServiceCode:
+                  summary: service-code header is missing or blank
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidOtp:
+                  summary: The OTP code does not match or has expired
+                  value:
+                    status: failure
+                    message: "Invalid OTP"
+                    code: INVALID_OTP
 
 
   /api/mechanic/token/refresh:

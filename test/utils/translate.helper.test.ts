@@ -43,6 +43,15 @@ describe('translateMessage', () => {
     expect(translateMessage('Verification failed', Language.KM)).toBe('ការផ្ទៀងផ្ទាត់បរាជ័យ');
   });
 
+  it('translates the missing service-code header message', () => {
+    expect(translateMessage('service-code header is required', Language.EN)).toBe(
+      'service-code header is required',
+    );
+    expect(translateMessage('service-code header is required', Language.KM)).toBe(
+      'តម្រូវឱ្យមាន header service-code',
+    );
+  });
+
   it('translates the rate-limit template by substituting the wait time', () => {
     expect(
       translateMessage(
