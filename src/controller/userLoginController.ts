@@ -71,6 +71,15 @@ export class UserLoginController {
       }
       const { ipAddress, userAgent } = this.getClientInfo(req);
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
+      if (!serviceCode) {
+        return ApiResponse.failure(
+          res,
+          'service-code header is required',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
       const result = await serviceFn({
         phone: phone ? String(phone) : undefined,
         code: String(code),

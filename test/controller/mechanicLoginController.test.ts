@@ -270,6 +270,28 @@ describe('MechanicLoginController', () => {
       expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
     });
 
+    it('returns 400 VALIDATION_ERROR when the service-code header is missing', async () => {
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: '123456' },
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.verifyTelegramOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'VALIDATION_ERROR',
+          message: 'service-code header is required',
+        }),
+      );
+      expect(hoisted.mockVerifyOtp).not.toHaveBeenCalled();
+    });
+
     it('calls verifyOtp with phone and code', async () => {
       hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
 
@@ -278,7 +300,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: '123456' },
         ip: '127.0.0.1',
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res, status, json } = makeRes();
 
@@ -313,7 +335,7 @@ describe('MechanicLoginController', () => {
         body: { requestId: 'req-9', code: '123456', deviceId: 'device-1' },
         ip: '127.0.0.1',
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res, status } = makeRes();
 
@@ -341,7 +363,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: 'wrong' },
         ip: '127.0.0.1',
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res, status, json } = makeRes();
 
@@ -365,7 +387,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: '123456' },
         ip: undefined,
         get: vi.fn(() => 'some-agent'),
-        headers: { 'x-forwarded-for': '10.0.0.5' },
+        headers: { 'x-forwarded-for': '10.0.0.5', 'service-code': 'booking' },
       } as unknown as Request;
       const { res } = makeRes();
 
@@ -384,7 +406,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: '123456' },
         ip: undefined,
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res } = makeRes();
 
@@ -408,6 +430,28 @@ describe('MechanicLoginController', () => {
       expect(hoisted.mockVerifySmsOtp).not.toHaveBeenCalled();
     });
 
+    it('returns 400 VALIDATION_ERROR when the service-code header is missing', async () => {
+      const controller = new MechanicLoginController();
+      const req = {
+        body: { phone: '+855123456789', code: '123456' },
+        ip: '127.0.0.1',
+        get: vi.fn(() => undefined),
+        headers: {},
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.verifySmsOtp(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: 'VALIDATION_ERROR',
+          message: 'service-code header is required',
+        }),
+      );
+      expect(hoisted.mockVerifySmsOtp).not.toHaveBeenCalled();
+    });
+
     it('calls verifySmsOtp with phone and code', async () => {
       hoisted.mockVerifySmsOtp.mockResolvedValue({ status: 'success', state: 'verified' });
 
@@ -416,7 +460,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: '123456' },
         ip: '127.0.0.1',
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res, status, json } = makeRes();
 
@@ -443,7 +487,7 @@ describe('MechanicLoginController', () => {
         body: { phone: '+855123456789', code: '123456' },
         ip: '127.0.0.1',
         get: vi.fn(() => undefined),
-        headers: {},
+        headers: { 'service-code': 'booking' },
       } as unknown as Request;
       const { res, status, json } = makeRes();
 

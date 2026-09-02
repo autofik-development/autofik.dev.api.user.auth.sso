@@ -62,6 +62,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   // Validation
   'code is required (phone or requestId)': 'តម្រូវឱ្យមានកូដ (លេខទូរស័ព្ទ ឬ requestId)',
   'phone is required': 'តម្រូវឱ្យមានលេខទូរស័ព្ទ',
+  'service-code header is required': 'តម្រូវឱ្យមាន header service-code',
   'garageCode is required': 'តម្រូវឱ្យមានកូដហាងជួសជុល',
   'Missing code or state': 'បាត់ code ឬ state',
   'image file is required': 'តម្រូវឱ្យមានឯកសាររូបភាព',

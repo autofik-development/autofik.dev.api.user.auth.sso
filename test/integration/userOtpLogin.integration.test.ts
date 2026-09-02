@@ -47,6 +47,7 @@ describe('Telegram OTP register/login (integration)', () => {
 
     const verifyRes = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId, code: '12345', deviceId: 'integration-device-1' });
 
     expect(verifyRes.status).toBe(200);
@@ -80,6 +81,7 @@ describe('Telegram OTP register/login (integration)', () => {
 
     const verifyRes = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId, code: '00000', deviceId: 'integration-device-1' });
 
     expect(verifyRes.status).toBe(400);
@@ -94,12 +96,14 @@ describe('Telegram OTP register/login (integration)', () => {
     const firstRequest = await request(app).post('/api/user/otp/request').send({ phone });
     const firstVerify = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: firstRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
     expect(firstVerify.body.data.state).toBe('register');
 
     const secondRequest = await request(app).post('/api/user/otp/request').send({ phone });
     const secondVerify = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: secondRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
 
     expect(secondVerify.status).toBe(200);
@@ -112,6 +116,7 @@ describe('Telegram OTP register/login (integration)', () => {
     const requestRes = await request(app).post('/api/user/otp/request').send({ phone });
     const verifyRes = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: requestRes.body.data.requestId, code: '12345', deviceId: 'device-a' });
 
     const userId = (await AppDataSource.getRepository(User).findOne({
@@ -132,6 +137,7 @@ describe('Telegram OTP register/login (integration)', () => {
     const secondRequest = await request(app).post('/api/user/otp/request').send({ phone });
     const secondVerify = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: secondRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
 
     expect(secondVerify.status).toBe(200);
@@ -144,6 +150,7 @@ describe('Telegram OTP register/login (integration)', () => {
     const requestRes = await request(app).post('/api/user/otp/request').send({ phone });
     const verifyRes = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: requestRes.body.data.requestId, code: '12345', deviceId: 'device-a' });
 
     const userId = (await AppDataSource.getRepository(User).findOne({
@@ -179,6 +186,7 @@ describe('Telegram OTP register/login (integration)', () => {
     const secondRequest = await request(app).post('/api/user/otp/request').send({ phone });
     const secondVerify = await request(app)
       .post('/api/user/otp/verify')
+      .set('service-code', 'booking')
       .send({ requestId: secondRequest.body.data.requestId, code: '12345', deviceId: 'device-a' });
 
     expect(secondVerify.body.data.state).toBe('login');
