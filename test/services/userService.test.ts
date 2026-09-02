@@ -57,6 +57,7 @@ describe('UserService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    hoisted.mockUserRepo.findOne.mockResolvedValue(null);
     hoisted.mockUserRepo.create.mockImplementation((x: unknown) => x);
     hoisted.mockUserRepo.save.mockImplementation(async (x: unknown) => x);
     hoisted.mockProfileRepo.create.mockImplementation((x: unknown) => x);
@@ -127,10 +128,23 @@ describe('UserService', () => {
           role: Role.USER,
           userStatus: UserStatus.PENDING,
           referralCode: expect.stringMatching(/^USC-[A-Z0-9]{3}-\d{4}$/),
+          userId: expect.stringMatching(/^\d{8}$/),
         }),
       );
       expect(hoisted.mockUserRepo.save).toHaveBeenCalled();
       expect(result.id).toBe(USER_ID);
+    });
+
+    it('regenerates the userId when the first candidate is already taken', async () => {
+      hoisted.mockUserRepo.findOne
+        .mockResolvedValueOnce({ id: 'other-user' })
+        .mockResolvedValueOnce(null);
+
+      await service.createWithPhone('+15551234567', LoginType.PHONE);
+
+      expect(hoisted.mockUserRepo.findOne).toHaveBeenCalledTimes(2);
+      const created = hoisted.mockUserRepo.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(created.userId).toMatch(/^\d{8}$/);
     });
   });
 

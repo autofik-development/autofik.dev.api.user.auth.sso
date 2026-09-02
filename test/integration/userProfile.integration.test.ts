@@ -63,7 +63,7 @@ describe('user profile + info routes (integration)', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.user).toMatchObject({
-      id: user.id,
+      uuid: user.id,
       phoneNumber: user.phoneNumber,
       referralCode: user.referralCode,
       userStatus: UserStatus.ACTIVE,

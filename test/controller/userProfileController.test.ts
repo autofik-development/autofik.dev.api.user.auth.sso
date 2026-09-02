@@ -99,6 +99,7 @@ const AUTH = { sub: 'user-1', deviceId: 'dev-1', role: 'user', sessionId: 'sessi
 
 const baseUser = {
   id: 'user-1',
+  userId: '12345678',
   phoneNumber: '+85512345678',
   referralCode: 'USC-ABC123-0001',
   userStatus: 'active',
@@ -170,7 +171,8 @@ describe('UserProfileController.getProfile', () => {
         state: 'user_profile_get',
         data: expect.objectContaining({
           user: expect.objectContaining({
-            id: 'user-1',
+            uuid: 'user-1',
+            userId: '12345678',
             profile: expect.objectContaining({ username: 'john' }),
           }),
         }),

@@ -46,6 +46,7 @@ export class UserService {
       role: Role.USER,
       userStatus: UserStatus.PENDING,
       referralCode: this.generateReferralCode(),
+      userId: await this.generateUserId(),
     });
 
     return await this.userRepository.save(user);
@@ -58,6 +59,18 @@ export class UserService {
       .join('');
     const part2 = String(crypto.randomInt(0, 10000)).padStart(4, '0');
     return `USC-${part1}-${part2}`;
+  }
+
+  // Random 8-digit public identifier. Regenerates on collision so it can
+  // never duplicate an existing user's userId.
+  private async generateUserId(): Promise<string> {
+    let candidate: string;
+    let exists: User | null;
+    do {
+      candidate = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+      exists = await this.userRepository.findOne({ where: { userId: candidate } });
+    } while (exists);
+    return candidate;
   }
 
   async updateLoginType(id: string, loginType: LoginType): Promise<void> {

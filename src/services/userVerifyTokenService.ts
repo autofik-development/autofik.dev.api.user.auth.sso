@@ -2,7 +2,7 @@ import { AppDataSource } from '../config';
 import { VerifyToken } from '../entities';
 
 export interface VerifyTokenResponse {
-  userId: string;
+  uuid: string;
   deviceId: string;
   otpVerify: boolean;
   profileVerify: boolean;
@@ -10,6 +10,7 @@ export interface VerifyTokenResponse {
   isLogout: boolean;
   role?: string;
   serviceCode?: string;
+  userId?: string;
 }
 
 export class UserVerifyTokenService {
@@ -35,7 +36,7 @@ export class UserVerifyTokenService {
   toResponse(token: VerifyToken | null): VerifyTokenResponse | null {
     if (!token) return null;
     return {
-      userId: token.userId,
+      uuid: token.userId,
       deviceId: token.deviceId,
       otpVerify: token.otpVerify,
       profileVerify: token.profileVerify,
@@ -47,7 +48,7 @@ export class UserVerifyTokenService {
 
   toResponseList(tokens: VerifyToken[]): VerifyTokenResponse[] {
     return tokens.map((t) => ({
-      userId: t.userId,
+      uuid: t.userId,
       deviceId: t.deviceId,
       otpVerify: t.otpVerify,
       profileVerify: t.profileVerify,

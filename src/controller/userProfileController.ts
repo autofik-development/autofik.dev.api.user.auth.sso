@@ -83,7 +83,8 @@ export class UserProfileController {
         res,
         {
           user: {
-            id: user.id,
+            uuid: user.id,
+            userId: user.userId,
             phoneNumber: user.phoneNumber,
             referralCode: user.referralCode,
             userStatus: user.userStatus,

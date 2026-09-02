@@ -28,9 +28,11 @@ export class MechanicVerifyTokenController {
         return ApiResponse.failure(res, message, code, statusCode, state);
       }
       const tokens = await this.verifyTokenService.findByMechanicId(String(mechanicId));
-      const data = this.verifyTokenService
-        .toResponseList(tokens)
-        .map((t) => ({ ...t, serviceCode: mechanic?.serviceCode ?? serviceCode }));
+      const data = this.verifyTokenService.toResponseList(tokens).map((t) => ({
+        ...t,
+        mechanicId: mechanic?.mechanicId,
+        serviceCode: mechanic?.serviceCode ?? serviceCode,
+      }));
       if (!data.length) {
         return ApiResponse.failure(res, 'Verify token not found', 'NOT_FOUND', 404, state);
       }
