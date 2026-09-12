@@ -74,10 +74,13 @@ describe('GET/POST /api/user/vehicles (integration)', () => {
 
     expect(createRes.status).toBe(201);
     expect(createRes.body.data.vehicle.carBrand).toBe('Toyota');
+    // isActive defaults to true (DB column default) when not provided.
+    expect(createRes.body.data.vehicle.isActive).toBe(true);
 
     const vehicleRepo = AppDataSource.getRepository(Vehicle);
     const stored = await vehicleRepo.findOne({ where: { userId: session.userId } });
     expect(stored?.carModel).toBe('Camry');
+    expect(stored?.isActive).toBe(true);
 
     const listRes = await request(app)
       .get('/api/user/vehicles')
@@ -86,6 +89,25 @@ describe('GET/POST /api/user/vehicles (integration)', () => {
     expect(listRes.status).toBe(200);
     expect(listRes.body.data.vehicles).toHaveLength(1);
     expect(listRes.body.data.vehicles[0].licensePlate).toBe('2A-1234');
+  });
+
+  it('toggles isActive through PATCH without touching other fields', async () => {
+    const { session } = await createAuthenticatedSession();
+
+    const createRes = await request(app)
+      .post('/api/user/vehicles')
+      .set('Authorization', `Bearer ${session.id}`)
+      .send({ carBrand: 'Honda', carModel: 'Civic' });
+    const vehicleId = createRes.body.data.vehicle.id;
+
+    const patchRes = await request(app)
+      .patch(`/api/user/vehicles/${vehicleId}`)
+      .set('Authorization', `Bearer ${session.id}`)
+      .send({ isActive: false });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.data.vehicle.isActive).toBe(false);
+    expect(patchRes.body.data.vehicle.carBrand).toBe('Honda');
   });
 
   it('rejects an expired session token', async () => {

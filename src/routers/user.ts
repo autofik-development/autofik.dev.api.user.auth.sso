@@ -45,9 +45,21 @@ router.put(
 );
 
 router.get('/vehicles', requireAuthForSetup, vehicleController.listVehicles);
-router.post('/vehicles', requireAuthForSetup, vehicleController.createVehicle);
+router.post(
+  '/vehicles',
+  requireAuthForSetup,
+  profileImageUpload.single('image'),
+  handleUploadError,
+  vehicleController.createVehicle,
+);
 router.get('/vehicles/:id', requireAuthForSetup, vehicleController.getVehicle);
-router.patch('/vehicles/:id', requireAuthForSetup, vehicleController.updateVehicle);
+router.patch(
+  '/vehicles/:id',
+  requireAuthForSetup,
+  profileImageUpload.single('image'),
+  handleUploadError,
+  vehicleController.updateVehicle,
+);
 router.delete('/vehicles/:id', requireAuthForSetup, vehicleController.deleteVehicle);
 
 export default router;

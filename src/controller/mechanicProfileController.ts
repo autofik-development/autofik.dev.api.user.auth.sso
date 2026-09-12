@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { MechanicProfileService, MechanicSessionServiceUtiles } from '../services';
-import { AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
+import { AuthError, ErrorCodeUtiles, ApiResponse, NAME_RE, EMAIL_RE } from '../utils';
 
 export class MechanicProfileController {
   private profileService = new MechanicProfileService();
@@ -98,6 +98,27 @@ export class MechanicProfileController {
       }
 
       const { fullName, email } = req.body || {};
+
+      if (fullName && !NAME_RE.test(String(fullName))) {
+        return ApiResponse.failure(
+          res,
+          'fullName must not contain numbers',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
+      if (email && !EMAIL_RE.test(String(email))) {
+        return ApiResponse.failure(
+          res,
+          'email must be a valid email address',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       let profileImage: string | undefined;

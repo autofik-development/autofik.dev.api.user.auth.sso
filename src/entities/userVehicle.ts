@@ -34,6 +34,12 @@ export class Vehicle {
   @Column({ type: 'text', name: 'license_plate', nullable: true })
   licensePlate?: string;
 
+  @Column({ type: 'text', name: 'image', nullable: true })
+  image?: string;
+
+  @Column({ type: 'boolean', name: 'is_active', default: true })
+  isActive!: boolean;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -50,6 +50,8 @@ vi.mock('../../src/utils', () => ({
   ErrorCodeUtiles: {
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
   },
+  NAME_RE: /^[\p{L}\p{M}\s'.-]+$/u,
+  EMAIL_RE: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
   ApiResponse: {
     success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
       res.status(200).json({ status: 'success', code, data }),
@@ -324,6 +326,36 @@ describe('MechanicProfileController', () => {
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'PROFILE_UPDATE_SUCCESS' }),
       );
+    });
+
+    it('returns 400 when fullName contains a number', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { fullName: 'John Doe 2' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when email is not a valid email address', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { email: 'not-an-email' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
     });
 
     it('uploads a new profile image when file is provided', async () => {

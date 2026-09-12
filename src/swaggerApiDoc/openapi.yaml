@@ -191,6 +191,18 @@ components:
           enum: [petrol, diesel, hybrid, electric]
           description: Type of fuel the vehicle uses.
           example: petrol
+        licensePlate:
+          type: string
+          description: Vehicle license plate number.
+          example: "1AA 2345"
+        image:
+          type: string
+          description: URL of the uploaded vehicle image.
+          example: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+        isActive:
+          type: boolean
+          description: Whether the vehicle is active. Defaults to `true` when a vehicle is created.
+          example: true
 
     # ========== Data Schemas ==========
     OtpRequestResponse:
@@ -358,6 +370,15 @@ components:
           description: Vehicle license plate number.
           example: "1A 2345"
           nullable: true
+        image:
+          type: string
+          description: URL of the uploaded vehicle image.
+          example: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+          nullable: true
+        isActive:
+          type: boolean
+          description: Whether the vehicle is active.
+          example: true
 
     VehicleListResponse:
       type: object
@@ -1536,12 +1557,16 @@ paths:
                       carModelYear: "2022"
                       fuelType: petrol
                       licensePlate: "1AA 2345"
+                      image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+                      isActive: true
                     - id: "64f1a2b3-c4d5-6e7f-8a9b-0c1d2e3f4a5c"
                       carBrand: Tesla
                       carModel: Model 3
                       carModelYear: "2023"
                       fuelType: electric
                       licensePlate: "1BB 5678"
+                      image: null
+                      isActive: false
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1556,15 +1581,43 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/VehicleInput'
-            example:
-              carBrand: Toyota
-              carModel: Camry
-              carModelYear: "2022"
-              fuelType: petrol
-              licensePlate: "1AA 2345"
+              type: object
+              required: [carBrand, carModel, carModelYear, fuelType]
+              properties:
+                carBrand:
+                  type: string
+                  description: Vehicle manufacturer/brand name.
+                  example: Toyota
+                carModel:
+                  type: string
+                  description: Vehicle model name.
+                  example: Camry
+                carModelYear:
+                  type: string
+                  description: Year of manufacture.
+                  example: "2022"
+                fuelType:
+                  type: string
+                  enum: [petrol, diesel, hybrid, electric]
+                  description: Type of fuel the vehicle uses.
+                  example: petrol
+                licensePlate:
+                  type: string
+                  description: Vehicle license plate number.
+                  example: "1AA 2345"
+                image:
+                  type: string
+                  format: binary
+                  description: Vehicle image file (JPEG/PNG, max 5MB).
+                isActive:
+                  type: boolean
+                  description: Whether the vehicle is active. Defaults to `true` when omitted.
+                  example: true
+              encoding:
+                image:
+                  contentType: image/jpeg,image/png
       responses:
         '201':
           description: Vehicle created successfully
@@ -1584,6 +1637,8 @@ paths:
                     carModelYear: "2022"
                     fuelType: petrol
                     licensePlate: "1AA 2345"
+                    image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+                    isActive: true
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid vehicle data
@@ -1627,6 +1682,8 @@ paths:
                     carModelYear: "2022"
                     fuelType: petrol
                     licensePlate: "1AA 2345"
+                    image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+                    isActive: true
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1644,15 +1701,42 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/VehicleInput'
-            example:
-              carBrand: Toyota
-              carModel: Camry
-              carModelYear: "2023"
-              fuelType: hybrid
-              licensePlate: "1AA 2345"
+              type: object
+              properties:
+                carBrand:
+                  type: string
+                  description: Vehicle manufacturer/brand name.
+                  example: Toyota
+                carModel:
+                  type: string
+                  description: Vehicle model name.
+                  example: Camry
+                carModelYear:
+                  type: string
+                  description: Year of manufacture.
+                  example: "2023"
+                fuelType:
+                  type: string
+                  enum: [petrol, diesel, hybrid, electric]
+                  description: Type of fuel the vehicle uses.
+                  example: hybrid
+                licensePlate:
+                  type: string
+                  description: Vehicle license plate number.
+                  example: "1AA 2345"
+                image:
+                  type: string
+                  format: binary
+                  description: Vehicle image file (JPEG/PNG, max 5MB). Replaces the existing image.
+                isActive:
+                  type: boolean
+                  description: Whether the vehicle is active.
+                  example: true
+              encoding:
+                image:
+                  contentType: image/jpeg,image/png
       responses:
         '200':
           description: Vehicle updated successfully
@@ -1672,6 +1756,8 @@ paths:
                     carModelYear: "2023"
                     fuelType: hybrid
                     licensePlate: "1AA 2345"
+                    image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+                    isActive: true
         '400':
           $ref: '#/components/responses/BadRequest'
           description: Invalid vehicle data
