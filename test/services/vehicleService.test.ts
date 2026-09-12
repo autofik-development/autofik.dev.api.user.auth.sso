@@ -9,10 +9,16 @@ const hoisted = vi.hoisted(() => ({
     update: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
   },
+  mockMinioClient: {
+    parseObjectKey: vi.fn(),
+    deleteVehicleImage: vi.fn(async () => undefined),
+    uploadVehicleImage: vi.fn(async () => ({ url: 'https://minio.example/new-vehicle-image.jpg' })),
+  },
 }));
 
 vi.mock('../../src/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
+  getMinioClient: () => hoisted.mockMinioClient,
 }));
 
 import { UserVehicleService } from '../../src/services/userVehicleService';
@@ -37,6 +43,9 @@ describe('UserVehicleService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    hoisted.mockMinioClient.uploadVehicleImage.mockResolvedValue({
+      url: 'https://minio.example/new-vehicle-image.jpg',
+    });
     service = new UserVehicleService();
   });
 
@@ -191,6 +200,96 @@ describe('UserVehicleService', () => {
       });
 
       expect(hoisted.mockRepo.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('uploadNewVehicleImage', () => {
+    it('uploads via minio and returns the resulting URL', async () => {
+      const buffer = Buffer.from('fake-image');
+
+      const url = await service.uploadNewVehicleImage(USER_ID, buffer, 'image/png', 'a.png');
+
+      expect(hoisted.mockMinioClient.uploadVehicleImage).toHaveBeenCalledWith(
+        USER_ID,
+        buffer,
+        'image/png',
+        'a.png',
+      );
+      expect(url).toBe('https://minio.example/new-vehicle-image.jpg');
+    });
+  });
+
+  describe('replaceVehicleImage', () => {
+    it('deletes the previous image and uploads the replacement', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, image: 'https://old/img.jpg' });
+      hoisted.mockMinioClient.parseObjectKey.mockReturnValue({ key: 'vehicles/old.jpg' });
+      const buffer = Buffer.from('fake-image');
+
+      const url = await service.replaceVehicleImage(
+        VEHICLE_ID,
+        USER_ID,
+        buffer,
+        'image/png',
+        'b.png',
+      );
+
+      expect(hoisted.mockMinioClient.deleteVehicleImage).toHaveBeenCalledWith('vehicles/old.jpg');
+      expect(hoisted.mockMinioClient.uploadVehicleImage).toHaveBeenCalledWith(
+        USER_ID,
+        buffer,
+        'image/png',
+        'b.png',
+      );
+      expect(url).toBe('https://minio.example/new-vehicle-image.jpg');
+    });
+
+    it('uploads without attempting a delete when there is no previous image', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, image: undefined });
+      const buffer = Buffer.from('fake-image');
+
+      await service.replaceVehicleImage(VEHICLE_ID, USER_ID, buffer, 'image/png', 'b.png');
+
+      expect(hoisted.mockMinioClient.deleteVehicleImage).not.toHaveBeenCalled();
+      expect(hoisted.mockMinioClient.uploadVehicleImage).toHaveBeenCalled();
+    });
+
+    it('continues uploading even when deleting the old image fails', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, image: 'https://old/img.jpg' });
+      hoisted.mockMinioClient.parseObjectKey.mockReturnValue({ key: 'vehicles/old.jpg' });
+      hoisted.mockMinioClient.deleteVehicleImage.mockRejectedValueOnce(new Error('delete failed'));
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const buffer = Buffer.from('fake-image');
+
+      const url = await service.replaceVehicleImage(
+        VEHICLE_ID,
+        USER_ID,
+        buffer,
+        'image/png',
+        'b.png',
+      );
+
+      expect(url).toBe('https://minio.example/new-vehicle-image.jpg');
+      errSpy.mockRestore();
+    });
+
+    it('throws VEHICLE_NOT_FOUND when replacing the image of a non-existent vehicle', async () => {
+      hoisted.mockRepo.findOne.mockResolvedValue(null);
+      const buffer = Buffer.from('fake-image');
+
+      await expect(
+        service.replaceVehicleImage('ghost-id', USER_ID, buffer, 'image/png', 'b.png'),
+      ).rejects.toMatchObject({ code: 'VEHICLE_NOT_FOUND', statusCode: 404 });
+      expect(hoisted.mockMinioClient.uploadVehicleImage).not.toHaveBeenCalled();
+    });
+
+    it("throws VEHICLE_FORBIDDEN when replacing another user's vehicle image", async () => {
+      hoisted.mockRepo.findOne.mockResolvedValue({ ...mockVehicle, userId: OTHER_USER_ID });
+      const buffer = Buffer.from('fake-image');
+
+      await expect(
+        service.replaceVehicleImage(VEHICLE_ID, USER_ID, buffer, 'image/png', 'b.png'),
+      ).rejects.toMatchObject({ code: 'VEHICLE_FORBIDDEN', statusCode: 403 });
+      expect(hoisted.mockMinioClient.uploadVehicleImage).not.toHaveBeenCalled();
     });
   });
 });

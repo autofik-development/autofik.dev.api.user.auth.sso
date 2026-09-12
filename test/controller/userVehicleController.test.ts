@@ -7,6 +7,8 @@ const hoisted = vi.hoisted(() => ({
   mockCreateVehicle: vi.fn(),
   mockUpdateVehicle: vi.fn(),
   mockDeleteVehicle: vi.fn(),
+  mockUploadNewVehicleImage: vi.fn(),
+  mockReplaceVehicleImage: vi.fn(),
   mockEnsureVerificationRecord: vi.fn(),
   mockUpdateProfileVerify: vi.fn(),
 }));
@@ -19,6 +21,8 @@ vi.mock('../../src/services/userVehicleService', () => ({
       createVehicle: hoisted.mockCreateVehicle,
       updateVehicle: hoisted.mockUpdateVehicle,
       deleteVehicle: hoisted.mockDeleteVehicle,
+      uploadNewVehicleImage: hoisted.mockUploadNewVehicleImage,
+      replaceVehicleImage: hoisted.mockReplaceVehicleImage,
     };
   }),
 }));
@@ -397,6 +401,72 @@ describe('UserVehicleController.createVehicle', () => {
     });
   });
 
+  it('passes isActive through as a real boolean when provided as a boolean', async () => {
+    const req = { auth: AUTH, body: { isActive: false } } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.createVehicle(req, res);
+
+    expect(hoisted.mockCreateVehicle).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ isActive: false }),
+    );
+  });
+
+  it('parses a stringified isActive value from a multipart form body', async () => {
+    const req = { auth: AUTH, body: { isActive: 'false' } } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.createVehicle(req, res);
+
+    expect(hoisted.mockCreateVehicle).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ isActive: false }),
+    );
+  });
+
+  it('uploads the image file when one is provided and includes the URL in the create payload', async () => {
+    hoisted.mockUploadNewVehicleImage.mockResolvedValue('https://minio.example/vehicle.jpg');
+    const req = {
+      auth: AUTH,
+      body: { carBrand: 'Toyota' },
+      file: { buffer: Buffer.from('img'), mimetype: 'image/png', originalname: 'a.png' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.createVehicle(req, res);
+
+    expect(hoisted.mockUploadNewVehicleImage).toHaveBeenCalledWith(
+      'user-1',
+      Buffer.from('img'),
+      'image/png',
+      'a.png',
+    );
+    expect(hoisted.mockCreateVehicle).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ image: 'https://minio.example/vehicle.jpg' }),
+    );
+    expect(status).toHaveBeenCalledWith(201);
+  });
+
+  it('returns UPLOAD_ERROR without creating the vehicle when the image upload fails', async () => {
+    hoisted.mockUploadNewVehicleImage.mockRejectedValue(new Error('minio down'));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const req = {
+      auth: AUTH,
+      body: {},
+      file: { buffer: Buffer.from('img'), mimetype: 'image/png', originalname: 'a.png' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.createVehicle(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'UPLOAD_ERROR' }));
+    expect(hoisted.mockCreateVehicle).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  });
+
   it('marks the session profileVerify true when ensureVerificationRecord resolves true', async () => {
     hoisted.mockEnsureVerificationRecord.mockResolvedValue(true);
     const req = { auth: AUTH, body: {} } as unknown as Request;
@@ -544,6 +614,88 @@ describe('UserVehicleController.updateVehicle', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'VEHICLE_FORBIDDEN', state: 'user_vehicle_update' }),
     );
+  });
+
+  it('parses a boolean isActive and forwards it to the service', async () => {
+    const req = {
+      auth: AUTH,
+      params: { id: 'v1' },
+      body: { isActive: 'true' },
+    } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.updateVehicle(req, res);
+
+    expect(hoisted.mockUpdateVehicle).toHaveBeenCalledWith(
+      'v1',
+      'user-1',
+      expect.objectContaining({ isActive: true }),
+    );
+  });
+
+  it('replaces the image when a file is uploaded and includes the new URL in the update payload', async () => {
+    hoisted.mockReplaceVehicleImage.mockResolvedValue('https://minio.example/new.jpg');
+    const req = {
+      auth: AUTH,
+      params: { id: 'v1' },
+      body: {},
+      file: { buffer: Buffer.from('img'), mimetype: 'image/png', originalname: 'a.png' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVehicle(req, res);
+
+    expect(hoisted.mockReplaceVehicleImage).toHaveBeenCalledWith(
+      'v1',
+      'user-1',
+      Buffer.from('img'),
+      'image/png',
+      'a.png',
+    );
+    expect(hoisted.mockUpdateVehicle).toHaveBeenCalledWith(
+      'v1',
+      'user-1',
+      expect.objectContaining({ image: 'https://minio.example/new.jpg' }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('propagates the AuthError from a failed image replace without touching the vehicle fields', async () => {
+    hoisted.mockReplaceVehicleImage.mockRejectedValue(
+      new AuthError('VEHICLE_NOT_FOUND', 404, 'Vehicle not found'),
+    );
+    const req = {
+      auth: AUTH,
+      params: { id: 'missing' },
+      body: {},
+      file: { buffer: Buffer.from('img'), mimetype: 'image/png', originalname: 'a.png' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVehicle(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VEHICLE_NOT_FOUND' }));
+    expect(hoisted.mockUpdateVehicle).not.toHaveBeenCalled();
+  });
+
+  it('returns UPLOAD_ERROR when the image replace fails with a generic error', async () => {
+    hoisted.mockReplaceVehicleImage.mockRejectedValue(new Error('minio down'));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const req = {
+      auth: AUTH,
+      params: { id: 'v1' },
+      body: {},
+      file: { buffer: Buffer.from('img'), mimetype: 'image/png', originalname: 'a.png' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVehicle(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'UPLOAD_ERROR' }));
+    expect(hoisted.mockUpdateVehicle).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 
   it('returns 500 when the service throws a generic Error', async () => {

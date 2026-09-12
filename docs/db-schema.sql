@@ -96,6 +96,9 @@ CREATE TABLE vehicles (
   car_model      TEXT,
   car_model_year TEXT,
   fuel_type      fuel_type,
+  license_plate  TEXT,
+  image          TEXT,
+  is_active      BOOLEAN   NOT NULL DEFAULT TRUE,
   created_at     TIMESTAMP NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMP NOT NULL DEFAULT NOW()
 );

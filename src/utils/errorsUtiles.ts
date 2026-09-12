@@ -1,5 +1,10 @@
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Letters (any language), spaces, apostrophes, dots and hyphens only — no digits.
+export const NAME_RE = /^[\p{L}\p{M}\s'.-]+$/u;
+
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export class AuthError extends Error {
   constructor(
     public code: string,
