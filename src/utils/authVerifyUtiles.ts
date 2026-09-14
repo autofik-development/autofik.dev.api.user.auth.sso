@@ -21,25 +21,117 @@ function jwksClientFor(jwksUri: string): jwksRsa.JwksClient {
   return client;
 }
 
+/** An Authentik application whose tokens this service accepts. */
+interface AuthentikApp {
+  slug: string;
+  clientId: string;
+}
+
+function issuerFor(appSlug: string): string {
+  return `${baseUrl}/application/o/${appSlug}/`;
+}
+
+function primaryApp(): AuthentikApp {
+  return { slug, clientId: process.env.AUTHENTIK_CLIENT_ID || '' };
+}
+
+/**
+ * The customer-side applications a token may legitimately come from.
+ *
+ * A customer no longer arrives through one client only: the web flow this
+ * service drives itself uses AUTHENTIK_CLIENT_ID, while the mobile app runs its
+ * own Authentik flow against its own public client and hands the result to
+ * POST /api/user/auth/session. Each client stamps its own `aud`, and with
+ * Authentik's per-provider issuer mode each application stamps its own `iss` —
+ * so a token minted for one is rejected outright against the other's
+ * expectations, which is what "jwt audience invalid" on that endpoint was.
+ *
+ * AUTHENTIK_CUSTOMER_APPS lists the extra ones as comma-separated
+ * `slug:client_id` pairs. It is empty by default, so a deployment with a single
+ * client verifies exactly as before.
+ */
+function customerApps(): AuthentikApp[] {
+  const extra = (process.env.AUTHENTIK_CUSTOMER_APPS || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .flatMap((entry): AuthentikApp[] => {
+      const sep = entry.indexOf(':');
+      const appSlug = sep < 0 ? '' : entry.slice(0, sep).trim();
+      const clientId = sep < 0 ? '' : entry.slice(sep + 1).trim();
+      if (!appSlug || !clientId) {
+        console.warn(
+          `[verifyAuthentikJwt] ignoring malformed AUTHENTIK_CUSTOMER_APPS entry "${entry}" (expected slug:client_id)`,
+        );
+        return [];
+      }
+      return [{ slug: appSlug, clientId }];
+    });
+
+  return [primaryApp(), ...extra];
+}
+
+/**
+ * Which application's key set, issuer and client id the token is held to.
+ *
+ * A caller that names the issuer decides for itself — that is how the mechanic
+ * middleware keeps mechanic tokens on the mechanic key set and, just as
+ * importantly, keeps customer tokens off it. Otherwise the token's own `iss`
+ * picks the application, and is trusted only as a lookup key: the match still
+ * has to sign, issue and be audienced correctly below, and an unknown or forged
+ * `iss` falls through to the primary client and fails there.
+ */
+function resolveApp(issuer: string | undefined, tokenIssuer: string | undefined): AuthentikApp {
+  if (issuer) {
+    return mechanicSlug && issuer.startsWith(issuerFor(mechanicSlug))
+      ? {
+          slug: mechanicSlug,
+          clientId: process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID || '',
+        }
+      : primaryApp();
+  }
+
+  return customerApps().find((app) => tokenIssuer === issuerFor(app.slug)) ?? primaryApp();
+}
+
+/**
+ * The routing claims of a bearer token, for logging a rejection. Never includes
+ * the token itself or any claim that identifies the user.
+ */
+export function describeToken(token: string): string {
+  const decoded = jwt.decode(token, { complete: true });
+  if (!decoded || typeof decoded.payload === 'string') {
+    return `token=not-a-jwt segments=${token.split('.').length} length=${token.length}`;
+  }
+
+  const { iss, aud, azp } = decoded.payload as { iss?: unknown; aud?: unknown; azp?: unknown };
+  return `iss=${String(iss)} aud=${JSON.stringify(aud)} azp=${String(azp)} kid=${String((decoded.header as jwt.JwtHeader).kid)}`;
+}
+
 export async function verifyAuthentikJwt(
   token: string,
   audience?: string,
   issuer?: string,
 ): Promise<Record<string, unknown>> {
   const decoded = jwt.decode(token, { complete: true });
-  const kid = (decoded?.header as jwt.JwtHeader)?.kid;
+  if (!decoded || typeof decoded.payload === 'string') {
+    // jsonwebtoken's own wording here is "jwt malformed", which reads as a
+    // corrupted JWT. What actually arrives is usually a value that was never a
+    // JWT at all — an opaque token from another grant, or a placeholder bearer.
+    throw new Error('bearer token is not a JWT');
+  }
 
-  // Which application the token belongs to decides which key set can verify
-  // it. The caller says so by passing the mechanic issuer; everything else is
-  // a customer token.
-  const isMechanic =
-    !!mechanicSlug && !!issuer?.startsWith(`${baseUrl}/application/o/${mechanicSlug}/`);
-  const appSlug = isMechanic ? mechanicSlug : slug;
+  const kid = (decoded.header as jwt.JwtHeader).kid;
+  const tokenIssuer = typeof decoded.payload.iss === 'string' ? decoded.payload.iss : undefined;
+
+  // Which application the token belongs to decides which key set can verify it,
+  // and which client id its `aud` must carry.
+  const app = resolveApp(issuer, tokenIssuer);
 
   // jwks_uri and issuer come from the provider's own discovery document, so a
   // provider that lays them out differently needs no change here. Falls back to
   // the stock paths when discovery cannot be reached.
-  const endpoints = await getOidcEndpoints(appSlug);
+  const endpoints = await getOidcEndpoints(app.slug);
 
   const expectedIssuer = issuer || endpoints.issuer;
 
@@ -48,7 +140,7 @@ export async function verifyAuthentikJwt(
 
   return jwt.verify(token, publicKey, {
     issuer: expectedIssuer,
-    audience: audience || process.env.AUTHENTIK_CLIENT_ID,
+    audience: audience || app.clientId,
   }) as Record<string, unknown>;
 }
 

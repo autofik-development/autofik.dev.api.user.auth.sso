@@ -7,6 +7,14 @@
 # `sso-api` is the compose service name; Docker's embedded DNS resolves it on
 # the sso-net bridge network.
 
+# HTTP/2 rather than the default QUIC. QUIC needs a ~7 MiB UDP receive buffer
+# and this host caps net.core.rmem_max at 208 KiB, which made all four edge
+# connections drop together every ~75s ("datagram manager error: timeout: no
+# recent network activity") — any request landing in that window came back to
+# the app as a Cloudflare 502. http2 runs over TCP and is unaffected. Raising
+# net.core.rmem_max/wmem_max to 7500000 on the host would let quic work again.
+protocol: http2
+
 ingress:
   - hostname: sso.evauto24.com
     service: http://sso-api:4000

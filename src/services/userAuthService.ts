@@ -5,6 +5,7 @@ import {
   AuthentikServiceUtiles,
   SessionServiceUtiles,
   bindAccessTokenToSession,
+  describeToken,
   formatLocalTimestamp,
   markAccessTokenRevoked,
   rememberAuthentikTokenPk,
@@ -515,9 +516,13 @@ export class UserAuthService {
     try {
       claims = await verifyAuthentikJwt(params.accessToken);
     } catch (err) {
+      // The token's routing claims go with the reason: every rejection here is
+      // either "not a JWT" or a token minted for another Authentik client, and
+      // neither is diagnosable from the message alone.
       console.warn(
         '[UserAuthService.bootstrapSession] access token failed verification:',
         err instanceof Error ? err.message : err,
+        describeToken(params.accessToken),
       );
       throw new AuthError('INVALID_TOKEN', 401, 'Invalid or expired access token');
     }

@@ -171,6 +171,7 @@ vi.mock('../../src/utils', () => ({
   suppressBackchannelLogout: hoisted.mockSuppressBackchannelLogout,
   isBackchannelLogoutSuppressed: hoisted.mockIsBackchannelLogoutSuppressed,
   verifyAuthentikJwt: hoisted.mockVerifyAuthentikJwt,
+  describeToken: vi.fn(() => 'iss=test aud=test'),
   formatLocalTimestamp: vi.fn((d: Date) =>
     new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
   ),
