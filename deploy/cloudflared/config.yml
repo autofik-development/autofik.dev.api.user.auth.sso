@@ -1,0 +1,25 @@
+# Ingress rules for the Autofik SSO tunnel.
+#
+# Credentials come from TUNNEL_TOKEN (see deploy/.env), so no tunnel id or
+# credentials-file is set here — declaring them alongside a token makes
+# cloudflared refuse to start.
+#
+# `sso-api` is the compose service name; Docker's embedded DNS resolves it on
+# the sso-net bridge network.
+
+ingress:
+  - hostname: sso.evauto24.com
+    service: http://sso-api:4000
+    originRequest:
+      connectTimeout: 30s
+      # The origin speaks plain HTTP inside the bridge network; TLS is
+      # terminated by Cloudflare at the edge.
+      noTLSVerify: true
+      httpHostHeader: sso.evauto24.com
+
+  # Required catch-all: anything not matched above gets a 404 rather than
+  # being forwarded.
+  - service: http_status:404
+
+# Graceful drain window for in-flight requests when the connector restarts.
+gracePeriod: 30s

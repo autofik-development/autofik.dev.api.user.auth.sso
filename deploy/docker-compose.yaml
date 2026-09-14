@@ -1,0 +1,87 @@
+# Production deployment for the Autofik SSO API, published to the internet
+# through a Cloudflare Tunnel. No host port is opened: the only path in is
+# cloudflared -> sso-api over the private `sso-net` bridge.
+#
+#   cd deploy && cp .env.example .env   # then fill in the secrets
+#   docker compose up -d --build
+#
+# See deploy/README.md for the Cloudflare and Authentik prerequisites.
+
+name: autofik-sso
+
+services:
+  sso-api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: autofik-sso:${IMAGE_TAG:-latest}
+    container_name: autofik-sso-api
+    restart: unless-stopped
+    # ../.env carries the application config (Authentik, S3, Telegram,
+    # Plasgate...). The `environment` block below overrides only the few
+    # values that differ inside a container, so ../.env stays untouched.
+    # `format: raw` disables Compose's interpolation of env_file values —
+    # without it a `$` inside a secret (PLASGATE_SECRET_KEY) is eaten as a
+    # variable reference and the container receives a corrupted value.
+    env_file:
+      - path: ../.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      # Postgres and Redis run as separate containers on the host, reachable
+      # through the host gateway rather than over this compose network.
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-5432}
+      REDIS_URL: ${REDIS_URL:-redis://host.docker.internal:6379}
+      # Authentik must have these exact callback URLs in its Redirect URIs
+      # list, or the OAuth exchange fails with redirect_uri_mismatch.
+      AUTHENTIK_REDIRECT_URI: ${AUTHENTIK_REDIRECT_URI}
+      AUTHENTIK_MECHANIC_FREELAND_REDIRECT_URI: ${AUTHENTIK_MECHANIC_FREELAND_REDIRECT_URI}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    # Deliberately no `ports:` — the API is reachable only via the tunnel.
+    expose:
+      - '4000'
+    networks:
+      - sso-net
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: autofik-sso-cloudflared
+    restart: unless-stopped
+    # The token authenticates the connector; config.yml supplies the ingress
+    # rules. If this tunnel is later given a remote configuration in the Zero
+    # Trust dashboard, that remote config wins over the file.
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    environment:
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:?CF_TUNNEL_TOKEN is required — see deploy/.env.example}
+      TUNNEL_METRICS: 0.0.0.0:2000
+    volumes:
+      - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+    depends_on:
+      sso-api:
+        condition: service_healthy
+    networks:
+      - sso-net
+    healthcheck:
+      test: ['CMD', 'cloudflared', 'tunnel', '--metrics', '127.0.0.1:2000', 'ready']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+networks:
+  sso-net:
+    driver: bridge
