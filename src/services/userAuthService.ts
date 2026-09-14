@@ -13,10 +13,17 @@ import {
   takeAuthentikTokenPk,
   suppressBackchannelLogout,
   isBackchannelLogoutSuppressed,
+  verifyAuthentikJwt,
 } from '../utils';
 import { UserDeviceService } from './userDeviceService';
 import { UserOtpService } from './userOtpService';
-import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult } from './types';
+import {
+  VerifyOtpParams,
+  VerifySmsOtpParams,
+  VerifyOtpResult,
+  OtpRequestResult,
+  BootstrapSessionParams,
+} from './types';
 import { UserService } from './userService';
 import { AuthProvider, Channel, Language, LoginType, TokenStatus, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
@@ -153,7 +160,9 @@ export class UserAuthService {
     refreshToken: string;
     refreshTokenExpiresAt: string;
   }> {
-    const record = await this.sessionService.findById(sessionId);
+    // Onboarding sessions included — see findById. Refreshing one grants
+    // nothing new: the session's own status still gates what the token reaches.
+    const record = await this.sessionService.findById(sessionId, { allowUnverified: true });
     if (!record || !record.user || !record.refreshToken) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
     }
@@ -262,7 +271,7 @@ export class UserAuthService {
     if (bearerToken) await markAccessTokenRevoked(bearerToken);
     if (bodyAccessToken) await markAccessTokenRevoked(bodyAccessToken);
 
-    const record = await this.sessionService.findById(sessionId);
+    const record = await this.sessionService.findById(sessionId, { allowUnverified: true });
     // Deleting our own Authentik session below makes Authentik POST a
     // back-channel echo; its sid maps to this row, which may not be UNAUTH
     // yet when the echo lands. The flag closes that race window.
@@ -485,6 +494,132 @@ export class UserAuthService {
       refreshToken: tokens.sessionId,
       refreshTokenExpiresAt: tokens.sessionExpiresAt,
     };
+  }
+
+  /**
+   * Adopts a login the mobile app completed against Authentik on its own.
+   *
+   * The app drives the authentik flow itself, so the API never sees that login
+   * and has no user row or session for it — leaving requireAuth with nothing to
+   * resolve the bearer token against. This is the step that closes that gap:
+   * it verifies the token the app obtained, provisions the user behind it, and
+   * binds the token to a session so every later call resolves normally.
+   *
+   * The access token is adopted, never reissued: it stays exactly as Authentik
+   * minted it, and the phone comes from the token's verified claims rather than
+   * the request body, so a caller cannot bootstrap a session for someone else.
+   */
+  async bootstrapSessionFromAuthentik(params: BootstrapSessionParams): Promise<VerifyOtpResult> {
+    let claims: Record<string, unknown>;
+
+    try {
+      claims = await verifyAuthentikJwt(params.accessToken);
+    } catch (err) {
+      console.warn(
+        '[UserAuthService.bootstrapSession] access token failed verification:',
+        err instanceof Error ? err.message : err,
+      );
+      throw new AuthError('INVALID_TOKEN', 401, 'Invalid or expired access token');
+    }
+
+    const preferredUsername = claims.preferred_username as string | undefined;
+    if (!preferredUsername) {
+      throw new AuthError('INVALID_TOKEN', 401, 'Access token carries no phone number');
+    }
+
+    // Authentik stores the phone as the username without the leading `+`, the
+    // same assumption requireAuth makes when it resolves an unbound token.
+    const raw = preferredUsername.trim();
+    const phone = this.normalizePhone(raw.startsWith('+') ? raw : `+${raw}`);
+    if (!phone) {
+      throw new AuthError('INVALID_TOKEN', 401, 'Access token carries no usable phone number');
+    }
+
+    const logTag = `[UserAuthService.bootstrapSession phone=***${phone.slice(-4)}]`;
+
+    let user = await this.userService.findByPhone(phone);
+    let isNewUser = false;
+
+    if (user?.userStatus === UserStatus.SUSPENDED) {
+      throw new AuthError('ACCOUNT_DISABLED', 403, 'This account has been suspended');
+    }
+
+    if (!user) {
+      user = await this.userService.createWithPhone(phone, LoginType.PHONE);
+      isNewUser = true;
+    }
+    await this.userService.updateServiceCode(user.id, params.serviceCode);
+    console.log(`${logTag} userId=${user.id} isNewUser=${isNewUser}`);
+
+    await this.userAuthRepository.createOrUpdate(AuthProvider.PHONE, phone, { userId: user.id });
+
+    const clientDeviceId = params.clientDeviceId || crypto.randomUUID();
+    const device = await this.deviceService.findOrCreate(user.id, clientDeviceId, {
+      userAgent: params.userAgent,
+      ip: params.ipAddress,
+    });
+
+    // Authentik has already authenticated this user, so there is nothing to
+    // create there — but the local row may still be missing the pk that
+    // setProfileVerified and assignRoleGroup need, so resolve it now.
+    if (!user.authentikUserId) {
+      const provisioned = await this.authentikService.provisionUser(phone, user.id);
+      if (provisioned.authentikSub) {
+        user.authentikUserId = provisioned.authentikSub;
+      } else {
+        // Not fatal: the session is still valid and the profile still saves —
+        // only the Authentik-side attribute sync degrades.
+        console.warn(`${logTag} userId=${user.id} could not resolve the Authentik pk`);
+      }
+    }
+
+    const profileCompleted = await this.userService.isProfileCompleted(user.id);
+    const profileVerified = await this.userService.ensureVerificationRecord(user.id);
+    const state: VerifyOtpResult['state'] = isNewUser
+      ? 'register'
+      : !profileCompleted
+        ? 'register'
+        : !profileVerified
+          ? 'resume_onboarding'
+          : 'login';
+
+    // Deliberately no endSession on the previous device session, unlike
+    // finalizeLogin: there the API minted the tokens and could safely retire
+    // the old ones, whereas here the caller is holding a live token from the
+    // very Authentik session a termination could take down.
+
+    const tokens = await this.sessionService.issueTokens(
+      user,
+      device.id,
+      params.refreshToken ?? '',
+      params.accessToken,
+      { profileVerify: profileVerified, expiresIn: this.tokenLifetime(claims) },
+    );
+
+    await this.userService.updateLastLogin(user.id);
+
+    console.log(`${logTag} userId=${user.id} completed state=${state}`);
+
+    return {
+      state,
+      isNewUser,
+      accessToken: tokens.accessToken,
+      accessTokenExpiresAt: tokens.accessTokenExpiresAt,
+      refreshToken: tokens.sessionId,
+      refreshTokenExpiresAt: tokens.sessionExpiresAt,
+    };
+  }
+
+  /**
+   * Seconds the adopted token has left, from its own `exp`. The Redis binding
+   * must not outlive the token it describes, and Authentik's lifetime is an
+   * IdP-side setting this service cannot read — so the token is asked instead
+   * of assuming a default.
+   */
+  private tokenLifetime(claims: Record<string, unknown>): number {
+    const exp = typeof claims.exp === 'number' ? claims.exp : undefined;
+    const remaining = exp ? exp - Math.floor(Date.now() / 1000) : 0;
+    return remaining > 0 ? remaining : 30 * 60;
   }
 
   private async finalizeLogin(

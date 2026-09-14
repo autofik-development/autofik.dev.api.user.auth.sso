@@ -5,7 +5,16 @@ import { User, UserProfile, Vehicle, VerifyProfile } from '../entities';
 import { LoginType, Role, UserStatus } from '../enum';
 
 export type UserProfileUpdate = Partial<
-  Pick<UserProfile, 'username' | 'profileImage' | 'gender' | 'dob'>
+  Pick<
+    UserProfile,
+    | 'username'
+    | 'profileImage'
+    | 'gender'
+    | 'dob'
+    | 'email'
+    | 'emergencyContactName'
+    | 'emergencyContactPhone'
+  >
 >;
 
 export class UserService {

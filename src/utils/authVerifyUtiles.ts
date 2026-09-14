@@ -2,24 +2,24 @@ import jwt from 'jsonwebtoken';
 import jwksRsa from 'jwks-rsa';
 import type { Request } from 'express';
 import { UUID_RE } from './errorsUtiles';
+import { getOidcEndpoints } from './oidcDiscoveryUtiles';
 
 const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
 const slug = process.env.AUTHENTIK_APP_SLUG || 'authentik-user';
 const mechanicSlug = process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG || '';
 
-const jwksClient = jwksRsa({
-  jwksUri: `${baseUrl}/application/o/${slug}/jwks/`,
-  cache: true,
-  rateLimit: true,
-});
+// One jwks-rsa client per resolved URI, kept because each holds its own key
+// cache and rate limiter — rebuilding one per request would defeat both.
+const jwksClients = new Map<string, jwksRsa.JwksClient>();
 
-const mechanicJwksClient = mechanicSlug
-  ? jwksRsa({
-      jwksUri: `${baseUrl}/application/o/${mechanicSlug}/jwks/`,
-      cache: true,
-      rateLimit: true,
-    })
-  : null;
+function jwksClientFor(jwksUri: string): jwksRsa.JwksClient {
+  const existing = jwksClients.get(jwksUri);
+  if (existing) return existing;
+
+  const client = jwksRsa({ jwksUri, cache: true, rateLimit: true });
+  jwksClients.set(jwksUri, client);
+  return client;
+}
 
 export async function verifyAuthentikJwt(
   token: string,
@@ -29,13 +29,21 @@ export async function verifyAuthentikJwt(
   const decoded = jwt.decode(token, { complete: true });
   const kid = (decoded?.header as jwt.JwtHeader)?.kid;
 
-  const expectedIssuer = issuer || `${baseUrl}/application/o/${slug}/`;
-  const client =
-    mechanicJwksClient && issuer?.startsWith(`${baseUrl}/application/o/${mechanicSlug}/`)
-      ? mechanicJwksClient
-      : jwksClient;
+  // Which application the token belongs to decides which key set can verify
+  // it. The caller says so by passing the mechanic issuer; everything else is
+  // a customer token.
+  const isMechanic =
+    !!mechanicSlug && !!issuer?.startsWith(`${baseUrl}/application/o/${mechanicSlug}/`);
+  const appSlug = isMechanic ? mechanicSlug : slug;
 
-  const signingKey = await client.getSigningKey(kid);
+  // jwks_uri and issuer come from the provider's own discovery document, so a
+  // provider that lays them out differently needs no change here. Falls back to
+  // the stock paths when discovery cannot be reached.
+  const endpoints = await getOidcEndpoints(appSlug);
+
+  const expectedIssuer = issuer || endpoints.issuer;
+
+  const signingKey = await jwksClientFor(endpoints.jwksUri).getSigningKey(kid);
   const publicKey = signingKey.getPublicKey();
 
   return jwt.verify(token, publicKey, {

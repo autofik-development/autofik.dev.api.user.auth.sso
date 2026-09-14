@@ -8,6 +8,8 @@ const hoisted = vi.hoisted(() => {
   process.env.AUTHENTIK_URL = 'https://authentik.example.com';
   process.env.AUTHENTIK_APP_SLUG = 'autofik';
   process.env.AUTHENTIK_CLIENT_ID = 'test-client-id';
+  // These tests pin the endpoints, so no discovery call should be attempted.
+  process.env.AUTHENTIK_OIDC_DISCOVERY = 'false';
 
   return {
     mockGetSigningKey: vi.fn(),

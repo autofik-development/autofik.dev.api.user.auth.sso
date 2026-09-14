@@ -14,6 +14,14 @@ const hoisted = vi.hoisted(() => ({
   mockBuildOAuthUrl: vi.fn(async () => 'https://auth.example.com'),
   mockHandleOAuthCallback: vi.fn(async () => ({ accessToken: 'jwt', refreshToken: 'rt' })),
   mockVerifyLogoutToken: vi.fn(async (): Promise<Record<string, unknown>> => ({})),
+  mockBootstrapSession: vi.fn(async () => ({
+    state: 'register',
+    isNewUser: true,
+    accessToken: 'authentik-jwt',
+    accessTokenExpiresAt: '2026-09-12 10:00:00',
+    refreshToken: 'session-id',
+    refreshTokenExpiresAt: '2026-10-12 10:00:00',
+  })),
 }));
 
 vi.mock('../../src/services/userAuthService', () => ({
@@ -30,6 +38,7 @@ vi.mock('../../src/services/userAuthService', () => ({
       handleBackchannelLogout: hoisted.mockHandleBackchannelLogout,
       buildOAuthUrl: hoisted.mockBuildOAuthUrl,
       handleOAuthCallback: hoisted.mockHandleOAuthCallback,
+      bootstrapSessionFromAuthentik: hoisted.mockBootstrapSession,
     };
   }),
 }));
@@ -1237,5 +1246,126 @@ describe('UserLoginController.backchannelLogout', () => {
     );
 
     warnSpy.mockRestore();
+  });
+});
+
+describe('UserLoginController.bootstrapSession', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const headers = {
+    authorization: 'Bearer authentik-jwt',
+    'service-code': 'customer-app',
+  };
+
+  it('passes the bearer token and client details to the service', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      headers,
+      body: { deviceId: 'device-abc', refreshToken: 'authentik-refresh' },
+      ip: '10.0.0.1',
+      get: () => 'AutoFik/1.0',
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(hoisted.mockBootstrapSession).toHaveBeenCalledWith({
+      accessToken: 'authentik-jwt',
+      refreshToken: 'authentik-refresh',
+      clientDeviceId: 'device-abc',
+      ipAddress: '10.0.0.1',
+      userAgent: 'AutoFik/1.0',
+      serviceCode: 'customer-app',
+    });
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'SESSION_BOOTSTRAP_SUCCESS',
+        state: 'user_auth_session_bootstrap',
+      }),
+    );
+  });
+
+  it('returns 401 when no bearer token is present', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      headers: { 'service-code': 'customer-app' },
+      body: {},
+      get: () => undefined,
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(hoisted.mockBootstrapSession).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when the bearer is a session uuid rather than an access token', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      headers: {
+        authorization: 'Bearer 123e4567-e89b-12d3-a456-426614174000',
+        'service-code': 'customer-app',
+      },
+      body: {},
+      get: () => undefined,
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(hoisted.mockBootstrapSession).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when the service-code header is missing', async () => {
+    const controller = new UserLoginController();
+    const req = {
+      headers: { authorization: 'Bearer authentik-jwt' },
+      body: {},
+      get: () => undefined,
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    expect(hoisted.mockBootstrapSession).not.toHaveBeenCalled();
+  });
+
+  it('tolerates a request with no body', async () => {
+    const controller = new UserLoginController();
+    const req = { headers, get: () => undefined } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(hoisted.mockBootstrapSession).toHaveBeenCalledWith(
+      expect.objectContaining({ clientDeviceId: undefined, refreshToken: undefined }),
+    );
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('surfaces the AuthError status and code from the service', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockBootstrapSession.mockRejectedValue(
+      new (AuthError as any)('ACCOUNT_DISABLED', 403, 'This account has been suspended'),
+    );
+
+    const controller = new UserLoginController();
+    const req = { headers, body: {}, get: () => undefined } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.bootstrapSession(req, res);
+
+    expect(status).toHaveBeenCalledWith(403);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'ACCOUNT_DISABLED',
+        state: 'user_auth_session_bootstrap',
+      }),
+    );
   });
 });

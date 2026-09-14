@@ -117,7 +117,8 @@ export class UserProfileController {
         );
       }
 
-      const { username, gender, dob } = req.body || {};
+      const { username, gender, dob, email, emergencyContactName, emergencyContactPhone } =
+        req.body || {};
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       const genderValue =
@@ -153,6 +154,13 @@ export class UserProfileController {
       if (profileImage) updates.profileImage = profileImage;
       if (genderValue) updates.gender = genderValue;
       if (dob) updates.dob = new Date(dob);
+      // Sent as-is so an explicit empty string clears the field; `undefined`
+      // (the key was omitted) leaves whatever is stored alone.
+      if (email !== undefined) updates.email = String(email) || null;
+      if (emergencyContactName !== undefined)
+        updates.emergencyContactName = String(emergencyContactName) || null;
+      if (emergencyContactPhone !== undefined)
+        updates.emergencyContactPhone = String(emergencyContactPhone) || null;
 
       await this.userService.updateProfile(auth.sub, updates);
 

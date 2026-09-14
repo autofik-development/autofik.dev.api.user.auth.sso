@@ -332,9 +332,23 @@ export class SessionServiceUtiles {
     return await this.repo.findOne({ where: { authentikSid } });
   }
 
-  async findById(sessionId: string): Promise<VerifyToken | null> {
+  /**
+   * `allowUnverified` includes sessions still in onboarding (`otp_verify` set
+   * but `profile_verify` not yet). Refresh and logout need it: a customer part
+   * way through onboarding still holds a real, OTP-backed session, and without
+   * this their access token expires after an hour with no way to renew it —
+   * the onboarding dead-ends and the only way out is a fresh OTP login.
+   */
+  async findById(
+    sessionId: string,
+    opts?: { allowUnverified?: boolean },
+  ): Promise<VerifyToken | null> {
     return await this.repo.findOne({
-      where: { id: sessionId, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
+      where: {
+        id: sessionId,
+        ...(opts?.allowUnverified ? {} : { status: TokenStatus.SUCCESS }),
+        expiresAt: MoreThan(new Date()),
+      },
       relations: { user: true },
     });
   }

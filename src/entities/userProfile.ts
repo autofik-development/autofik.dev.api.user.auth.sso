@@ -30,6 +30,15 @@ export class UserProfile {
   @Column({ type: 'date', nullable: true })
   dob?: Date;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  email?: string;
+
+  @Column({ name: 'emergency_contact_name', type: 'varchar', length: 100, nullable: true })
+  emergencyContactName?: string;
+
+  @Column({ name: 'emergency_contact_phone', type: 'varchar', length: 32, nullable: true })
+  emergencyContactPhone?: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -26,6 +26,7 @@ export class UserLoginController {
     this.backchannelLogout = this.backchannelLogout.bind(this);
     this.authStart = this.authStart.bind(this);
     this.authCallback = this.authCallback.bind(this);
+    this.bootstrapSession = this.bootstrapSession.bind(this);
   }
 
   private getClientInfo(req: Request) {
@@ -219,6 +220,61 @@ export class UserLoginController {
         result,
         'Session refreshed successfully',
         'TOKEN_REFRESH_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
+  }
+
+  /**
+   * Adopts an Authentik login the app completed on its own, so the token it is
+   * holding resolves on every later call. Deliberately not behind requireAuth:
+   * this is the call that creates the session requireAuth would look for.
+   */
+  async bootstrapSession(req: Request, res: Response) {
+    const state = 'user_auth_session_bootstrap';
+    try {
+      const accessToken = extractNonUuidBearer(req);
+      if (!accessToken) {
+        return ApiResponse.failure(
+          res,
+          'Missing bearer access token',
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+          state,
+        );
+      }
+
+      const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
+      if (!serviceCode) {
+        return ApiResponse.failure(
+          res,
+          'service-code header is required',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
+      const { deviceId, refreshToken } = req.body || {};
+      const { ipAddress, userAgent } = this.getClientInfo(req);
+
+      const result = await this.authService.bootstrapSessionFromAuthentik({
+        accessToken,
+        refreshToken: refreshToken ? String(refreshToken) : undefined,
+        clientDeviceId: deviceId ? String(deviceId) : undefined,
+        ipAddress,
+        userAgent,
+        serviceCode,
+      });
+
+      return ApiResponse.success(
+        res,
+        result,
+        'Session established successfully',
+        'SESSION_BOOTSTRAP_SUCCESS',
         200,
         state,
       );

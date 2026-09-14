@@ -18,6 +18,17 @@ export interface VerifySmsOtpParams {
   serviceCode: string;
 }
 
+export interface BootstrapSessionParams {
+  /** The token the app obtained from Authentik. Verified, never reissued. */
+  accessToken: string;
+  /** Authentik's refresh token, so the API can refresh on the app's behalf. */
+  refreshToken?: string;
+  clientDeviceId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  serviceCode: string;
+}
+
 export interface VerifyOtpResult {
   state: 'register' | 'resume_onboarding' | 'login';
   isNewUser: boolean;

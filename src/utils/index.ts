@@ -5,3 +5,4 @@ export * from './errorsUtiles';
 export * from './responseUtiles';
 export * from './translate.helper';
 export * from './telemetryUtiles';
+export * from './oidcDiscoveryUtiles';
