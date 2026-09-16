@@ -144,6 +144,38 @@ export async function verifyAuthentikJwt(
   }) as Record<string, unknown>;
 }
 
+/**
+ * Rejects anything that is not an Authentik *access* token.
+ *
+ * Both token types are RS256-signed by the same keys, carry the same `iss` and
+ * the same `aud`, so verifyAuthentikJwt alone cannot tell them apart — an
+ * id_token would sail straight through it. That matters because an id_token is
+ * handed to the client as a statement *about* the user, not as a credential
+ * for calling anything, and Authentik happily mints one for scopes this API
+ * would never authorize.
+ *
+ * Two tells, in order of certainty:
+ *
+ *  - `nonce` and `at_hash` are id_token-only claims (OIDC Core §2, §3.1.3.6).
+ *    The mobile app sends a nonce on every authorization request, so its
+ *    id_token always carries one. Always fatal.
+ *  - `scope` appears on access tokens and never on id_tokens. Required by
+ *    default; a provider that omits it can set AUTHENTIK_REQUIRE_SCOPE_CLAIM
+ *    to `false`, which leaves the two claim checks above as the only guard.
+ */
+export function assertAccessToken(payload: Record<string, unknown>): void {
+  if ('nonce' in payload || 'at_hash' in payload) {
+    throw new Error('id_token presented as a bearer credential; only access tokens are accepted');
+  }
+
+  if (process.env.AUTHENTIK_REQUIRE_SCOPE_CLAIM === 'false') return;
+
+  const scope = payload.scope;
+  if (typeof scope !== 'string' || !scope.trim()) {
+    throw new Error('bearer token carries no scope claim, so it is not an access token');
+  }
+}
+
 const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 // Spec (OIDC Back-Channel Logout 1.0) says receivers SHOULD reject stale
 // logout tokens; this is the replay window we accept.

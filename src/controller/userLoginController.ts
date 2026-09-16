@@ -27,6 +27,49 @@ export class UserLoginController {
     this.authStart = this.authStart.bind(this);
     this.authCallback = this.authCallback.bind(this);
     this.bootstrapSession = this.bootstrapSession.bind(this);
+    this.authState = this.authState.bind(this);
+  }
+
+  /**
+   * Where onboarding stands for the customer behind the bearer token.
+   *
+   * The app calls this straight after Authentik returns its tokens, in place of
+   * the old session handover: the middleware has already verified the token and
+   * provisioned the local user, so all that is left is to say which screen the
+   * customer belongs on. Nothing is created or issued here.
+   */
+  async authState(req: Request, res: Response) {
+    const state = 'user_auth_state';
+    try {
+      const auth = req.auth;
+      if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+          state,
+        );
+      }
+
+      const result = await this.authService.onboardingState(auth.sub);
+
+      return ApiResponse.success(
+        res,
+        {
+          state: result.state,
+          profileCompleted: result.profileCompleted,
+          verified: result.verified,
+          userId: auth.sub,
+        },
+        'Authentication state resolved successfully',
+        'AUTH_STATE_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
   }
 
   private getClientInfo(req: Request) {
@@ -206,6 +249,20 @@ export class UserLoginController {
           state,
         );
       }
+      // Legacy endpoint: it renews a token this API minted, using the refresh
+      // token it stored against the session. A customer on the resource-server
+      // flow has neither — their refresh token is theirs, held on the device
+      // and redeemed directly at Authentik — so there is nothing to renew here,
+      // and saying so plainly beats a confusing "session not found".
+      if (!auth.sessionId) {
+        return ApiResponse.failure(
+          res,
+          'This login has no API session; refresh the access token directly with Authentik',
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+          state,
+        );
+      }
       // Optional: the access token this refresh replaces. Only used to revoke
       // it at Authentik so its token list collapses to the new token alone —
       // the bearer here is the session UUID, so this is the only way the
@@ -258,12 +315,15 @@ export class UserLoginController {
         );
       }
 
-      const { deviceId, refreshToken } = req.body || {};
+      // `refreshToken` is deliberately not read from the body, even if an older
+      // client still sends one: the customer's refresh token is theirs to hold
+      // and redeem at Authentik, and accepting a copy here would make this API
+      // the custodian of a credential it cannot rotate and does not need.
+      const { deviceId } = req.body || {};
       const { ipAddress, userAgent } = this.getClientInfo(req);
 
       const result = await this.authService.bootstrapSessionFromAuthentik({
         accessToken,
-        refreshToken: refreshToken ? String(refreshToken) : undefined,
         clientDeviceId: deviceId ? String(deviceId) : undefined,
         ipAddress,
         userAgent,
@@ -353,7 +413,12 @@ export class UserLoginController {
   private async handleLogoutRequest(
     req: Request,
     res: Response,
-    doLogout: (sessionId: string, bearerToken?: string, bodyAccessToken?: string) => Promise<void>,
+    doLogout: (
+      sessionId: string | undefined,
+      bearerToken?: string,
+      bodyAccessToken?: string,
+      userId?: string,
+    ) => Promise<void>,
     successMsg: string,
     successCode: string,
     state: string,
@@ -375,6 +440,7 @@ export class UserLoginController {
         auth.sessionId,
         bearerToken,
         typeof bodyAccessToken === 'string' ? bodyAccessToken : undefined,
+        auth.sub,
       );
       return ApiResponse.success(
         res,
@@ -393,7 +459,8 @@ export class UserLoginController {
     return this.handleLogoutRequest(
       req,
       res,
-      (sessionId, bearer, bodyToken) => this.authService.logout(sessionId, bearer, bodyToken),
+      (sessionId, bearer, bodyToken, userId) =>
+        this.authService.logout(sessionId, bearer, bodyToken, userId),
       'Logged out successfully',
       'LOGOUT_SUCCESS',
       'user_logout',
@@ -404,8 +471,8 @@ export class UserLoginController {
     return this.handleLogoutRequest(
       req,
       res,
-      (sessionId, bearer, bodyToken) =>
-        this.authService.logoutAllDevices(sessionId, bearer, bodyToken),
+      (sessionId, bearer, bodyToken, userId) =>
+        this.authService.logoutAllDevices(sessionId, bearer, bodyToken, userId),
       'Logged out from all devices successfully',
       'LOGOUT_ALL_SUCCESS',
       'user_logout_all',

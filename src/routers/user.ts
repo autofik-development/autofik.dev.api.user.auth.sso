@@ -21,13 +21,20 @@ router.post('/otp/verify', controller.verifyTelegramOtp);
 router.post('/otp/sms/request', controller.requestSmsOtp);
 router.post('/otp/sms/verify', controller.verifySmsOtp);
 router.post('/otp/resend', controller.resendOtp);
-// Adopts a login the app completed against Authentik itself. No requireAuth:
-// this is what creates the session requireAuth resolves against, so the handler
-// verifies the bearer token via JWKS on its own.
+// Where onboarding stands for the holder of the bearer access token. This is
+// what a client calls once Authentik has handed it tokens: nothing is issued
+// and nothing is handed over, it only reports the screen the customer belongs
+// on. requireAuthForSetup provisions the local user as a side effect.
+router.get('/auth/state', requireAuthForSetup, controller.authState);
+// DEPRECATED — adopting a login is no longer necessary. Protected routes
+// resolve an Authentik access token on their own, so a client goes straight
+// from the token endpoint to /profile or /vehicles. No middleware because the
+// handler verifies the bearer itself. Kept only so already-installed builds
+// that still call it keep working; remove once those are out of circulation.
 router.post('/auth/session', controller.bootstrapSession);
 // requireAuthForSetup rather than requireAuth: both must work for a customer
-// still in onboarding, whose session is `unauth` until a profile and a vehicle
-// exist. Without that they cannot renew an expiring token or abandon a signup.
+// still in onboarding, who is not yet past the profile-and-vehicle bar.
+// Without that they cannot renew an expiring token or abandon a signup.
 router.post('/token/refresh', requireAuthForSetup, controller.refreshSession);
 router.post('/logout', requireAuthForSetup, controller.logout);
 router.post('/logout/all', requireAuth, controller.logoutAll);

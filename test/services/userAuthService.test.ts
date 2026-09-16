@@ -1557,7 +1557,6 @@ describe('UserAuthService', () => {
   describe('bootstrapSessionFromAuthentik', () => {
     const PARAMS = {
       accessToken: 'authentik-jwt',
-      refreshToken: 'authentik-refresh',
       clientDeviceId: 'device-abc',
       serviceCode: 'customer-app',
     };
@@ -1576,10 +1575,12 @@ describe('UserAuthService', () => {
       await service.bootstrapSessionFromAuthentik(PARAMS);
 
       // 4th arg is the access token issueTokens binds — it must be the caller's.
+      // The 3rd is empty on purpose: the customer's refresh token stays on the
+      // device and is redeemed at Authentik, so this API never stores one.
       expect(hoisted.mockIssueTokens).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'user-1' }),
         'device-id',
-        'authentik-refresh',
+        '',
         'authentik-jwt',
         expect.any(Object),
       );

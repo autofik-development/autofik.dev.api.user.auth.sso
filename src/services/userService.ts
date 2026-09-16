@@ -90,6 +90,15 @@ export class UserService {
     await this.userRepository.update(id, { authentikUserId });
   }
 
+  /**
+   * Records the OIDC `sub` this account authenticates as. It is the key every
+   * authenticated request resolves through, so it is written once — on the
+   * first token that carries it — and never rewritten afterwards.
+   */
+  async setAuthentikSub(id: string, authentikSub: string): Promise<void> {
+    await this.userRepository.update(id, { authentikSub });
+  }
+
   async updateLastLogin(id: string): Promise<void> {
     await this.userRepository.update(id, { lastLogin: new Date() });
   }

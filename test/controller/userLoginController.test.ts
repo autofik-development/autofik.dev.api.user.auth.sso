@@ -1035,7 +1035,12 @@ describe('UserLoginController.logout / logoutAll', () => {
 
     await controller.logout(req, res);
 
-    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', 'some.jwt.token', 'body-jwt');
+    expect(hoisted.mockLogout).toHaveBeenCalledWith(
+      'session-1',
+      'some.jwt.token',
+      'body-jwt',
+      'user-1',
+    );
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -1050,7 +1055,7 @@ describe('UserLoginController.logout / logoutAll', () => {
 
     await controller.logout(req, res);
 
-    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined);
+    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined, 'user-1');
   });
 
   it('logoutAll delegates to logoutAllDevices with the same argument shape', async () => {
@@ -1068,6 +1073,7 @@ describe('UserLoginController.logout / logoutAll', () => {
       'session-1',
       'some.jwt.token',
       undefined,
+      'user-1',
     );
     expect(hoisted.mockLogout).not.toHaveBeenCalled();
     expect(json).toHaveBeenCalledWith(
@@ -1085,7 +1091,7 @@ describe('UserLoginController.logout / logoutAll', () => {
 
     await controller.logout(req, res);
 
-    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined);
+    expect(hoisted.mockLogout).toHaveBeenCalledWith('session-1', undefined, undefined, 'user-1');
     expect(status).toHaveBeenCalledWith(200);
   });
 
@@ -1261,6 +1267,8 @@ describe('UserLoginController.bootstrapSession', () => {
     const controller = new UserLoginController();
     const req = {
       headers,
+      // A refresh token in the body must be ignored, not stored: it belongs
+      // to the device and is redeemed at Authentik, never here.
       body: { deviceId: 'device-abc', refreshToken: 'authentik-refresh' },
       ip: '10.0.0.1',
       get: () => 'AutoFik/1.0',
@@ -1271,7 +1279,6 @@ describe('UserLoginController.bootstrapSession', () => {
 
     expect(hoisted.mockBootstrapSession).toHaveBeenCalledWith({
       accessToken: 'authentik-jwt',
-      refreshToken: 'authentik-refresh',
       clientDeviceId: 'device-abc',
       ipAddress: '10.0.0.1',
       userAgent: 'AutoFik/1.0',
@@ -1343,8 +1350,9 @@ describe('UserLoginController.bootstrapSession', () => {
     await controller.bootstrapSession(req, res);
 
     expect(hoisted.mockBootstrapSession).toHaveBeenCalledWith(
-      expect.objectContaining({ clientDeviceId: undefined, refreshToken: undefined }),
+      expect.objectContaining({ clientDeviceId: undefined }),
     );
+    expect(hoisted.mockBootstrapSession.mock.calls[0][0]).not.toHaveProperty('refreshToken');
     expect(status).toHaveBeenCalledWith(200);
   });
 

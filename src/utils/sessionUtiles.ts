@@ -230,10 +230,17 @@ export async function isBackchannelLogoutSuppressed(userId: string): Promise<boo
 }
 
 export interface AccessTokenPayload {
+  /** The local `users.id` behind the credential. Always resolved. */
   sub: string;
-  deviceId: string;
   role: string;
-  sessionId: string;
+  /**
+   * Set only when the request was authenticated through a session — an opaque
+   * session-UUID bearer, or an access token still bound to one in Redis. A
+   * customer authenticated purely by their Authentik access token has neither,
+   * so both are optional and nothing may require them to do its work.
+   */
+  deviceId?: string;
+  sessionId?: string;
 }
 
 export interface IssuedTokens {
@@ -358,7 +365,15 @@ export class SessionServiceUtiles {
     await this.reapplyStatus(sessionId);
   }
 
-  async updateProfileVerify(sessionId: string, profileVerify: boolean): Promise<void> {
+  /**
+   * `sessionId` is absent when the request was authenticated by an Authentik
+   * access token with no session bound to it. There is then no row whose
+   * onboarding flag could go stale, so this is a no-op rather than an error —
+   * the authoritative answer lives in the profile and vehicle tables, which
+   * requireAuth reads directly.
+   */
+  async updateProfileVerify(sessionId: string | undefined, profileVerify: boolean): Promise<void> {
+    if (!sessionId) return;
     await this.repo.update(sessionId, { profileVerify });
     await this.reapplyStatus(sessionId);
   }

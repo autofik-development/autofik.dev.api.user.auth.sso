@@ -1,3 +1,18 @@
+Version: 1.0.4
+Date: 16-09-2026
+Feature:
+  - migrate customer auth to an Authentik OIDC resource-server model
+    - validate the Authentik access token on every protected route: JWKS signature, iss, aud, exp
+    - resolve token.sub to users.authentik_sub and provision the local user on first sight
+    - accept access tokens only; reject id_tokens by their nonce/at_hash claims and a required scope claim
+    - add GET /api/user/auth/state so a client can route onboarding without a session handover
+    - answer 403 (ACCOUNT_SUSPENDED / ONBOARDING_INCOMPLETE) where the token is valid but the account may not proceed
+  - support logout for a caller holding no API session: revoke the presented access token and end the Authentik side
+
+Changed:
+  - deprecate POST /api/user/auth/session — protected routes no longer need a session to exist
+  - stop accepting and storing the customer's Authentik refresh token; it stays on the device
+
 Version: 1.0.3
 Date: 29-08-2026
 Feature:
