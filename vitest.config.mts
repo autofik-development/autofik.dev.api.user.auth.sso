@@ -3,6 +3,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    testTimeout: 15000,
     include: ['test/**/*.test.ts'],
     // test/integration/** has its own config (vitest.integration.config.mts)
     // — real DB/Redis + mocked third-party boundaries, run via

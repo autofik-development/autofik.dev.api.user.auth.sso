@@ -432,6 +432,7 @@ describe('SessionServiceUtiles', () => {
         status: TokenStatus.UNAUTH,
         refreshToken: null,
         isLogout: true,
+        expiresAt: expect.any(Date),
       });
     });
   });
@@ -495,7 +496,7 @@ describe('SessionServiceUtiles', () => {
       await service.revokeAllForUser('user-1');
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith(
         { userId: 'user-1', status: TokenStatus.SUCCESS },
-        { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
+        { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true, expiresAt: expect.any(Date) },
       );
     });
   });

@@ -286,6 +286,15 @@ export class MechanicLoginController {
           state,
         );
       }
+      if (!auth.sessionId) {
+        return ApiResponse.failure(
+          res,
+          'This login has no API session; refresh the access token directly with Authentik',
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+          state,
+        );
+      }
       const { accessToken: bodyAccessToken } = req.body || {};
       const result = await this.authService.refreshSession(
         auth.sessionId,
@@ -315,6 +324,15 @@ export class MechanicLoginController {
     try {
       const auth = req.auth;
       if (!auth) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.INVALID_TOKEN.message,
+          ErrorCodeUtiles.INVALID_TOKEN.code,
+          401,
+          state,
+        );
+      }
+      if (!auth.sessionId) {
         return ApiResponse.failure(
           res,
           ErrorCodeUtiles.INVALID_TOKEN.message,

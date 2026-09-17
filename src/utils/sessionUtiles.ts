@@ -421,13 +421,14 @@ export class SessionServiceUtiles {
       status: TokenStatus.UNAUTH,
       refreshToken: null,
       isLogout: true,
+      expiresAt: new Date(Date.now()),
     });
   }
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.repo.update(
       { userId, status: TokenStatus.SUCCESS },
-      { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
+      { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true, expiresAt: new Date(Date.now()) },
     );
   }
 }
