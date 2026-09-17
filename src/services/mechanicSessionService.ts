@@ -203,7 +203,8 @@ export class MechanicSessionServiceUtiles {
     await this.reapplyStatus(sessionId);
   }
 
-  async updateProfileVerify(sessionId: string, profileVerified: boolean): Promise<void> {
+  async updateProfileVerify(sessionId: string | undefined, profileVerified: boolean): Promise<void> {
+    if (!sessionId) return;
     await this.repo.update(sessionId, { profileVerified });
     await this.reapplyStatus(sessionId);
   }
