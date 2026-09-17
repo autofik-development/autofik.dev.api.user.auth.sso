@@ -77,4 +77,17 @@ export const ErrorCodeUtiles = {
     statusCode: 400,
     message: 'Invalid service code',
   },
+  // 403, not 401: the caller proved who they are and the token is sound, so
+  // re-authenticating cannot help. Keeping these off INVALID_TOKEN is what lets
+  // a client tell "sign in again" from "you may not do this".
+  ACCOUNT_SUSPENDED: {
+    code: 'ACCOUNT_SUSPENDED',
+    statusCode: 403,
+    message: 'This account has been suspended',
+  },
+  ONBOARDING_INCOMPLETE: {
+    code: 'ONBOARDING_INCOMPLETE',
+    statusCode: 403,
+    message: 'Finish setting up your profile and vehicle first',
+  },
 };

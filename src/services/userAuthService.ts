@@ -268,21 +268,38 @@ export class UserAuthService {
   // tokens and sessions are never touched; the user-wide sweeps are reserved
   // for logoutAllDevices. Legacy rows without a captured uuid skip the
   // Authentik session delete — those sessions self-expire within ~a day.
-  async logout(sessionId: string, bearerToken?: string, bodyAccessToken?: string): Promise<void> {
+  /**
+   * Ends one device's login.
+   *
+   * `sessionId` is absent for a customer authenticated by their Authentik
+   * access token alone — the resource-server path, where this API never minted
+   * a session to end. There is still real work to do in that case: the
+   * presented token is marked revoked so it cannot be replayed for the rest of
+   * its lifetime, and Authentik is asked to drop the token behind it.
+   */
+  async logout(
+    sessionId: string | undefined,
+    bearerToken?: string,
+    bodyAccessToken?: string,
+    userId?: string,
+  ): Promise<void> {
     if (bearerToken) await markAccessTokenRevoked(bearerToken);
     if (bodyAccessToken) await markAccessTokenRevoked(bodyAccessToken);
 
-    const record = await this.sessionService.findById(sessionId, { allowUnverified: true });
+    const record = sessionId
+      ? await this.sessionService.findById(sessionId, { allowUnverified: true })
+      : null;
     // Deleting our own Authentik session below makes Authentik POST a
     // back-channel echo; its sid maps to this row, which may not be UNAUTH
     // yet when the echo lands. The flag closes that race window.
-    if (record?.userId) await suppressBackchannelLogout(record.userId);
+    const owner = record?.userId ?? userId;
+    if (owner) await suppressBackchannelLogout(owner);
     await this.authentikService.endSession({
       accessTokens: [bearerToken, bodyAccessToken].filter((t): t is string => !!t),
       refreshToken: record?.refreshToken ?? undefined,
       sessionUuid: record?.authentikSessionUuid ?? undefined,
     });
-    await this.sessionService.revoke(sessionId);
+    if (sessionId) await this.sessionService.revoke(sessionId);
   }
 
   // Handles an OIDC back-channel logout notification from Authentik (already
@@ -324,15 +341,21 @@ export class UserAuthService {
   // user via the admin API, and revokes all local sessions. Revoking the local
   // rows is what actually kills other devices' access tokens — the middleware
   // rejects a bound JWT once its session row is no longer SUCCESS.
+  /** As {@link logout}, for every device. `userId` covers the sessionless path. */
   async logoutAllDevices(
-    sessionId: string,
+    sessionId: string | undefined,
     bearerToken?: string,
     bodyAccessToken?: string,
+    userId?: string,
   ): Promise<void> {
     if (bearerToken) await markAccessTokenRevoked(bearerToken);
     if (bodyAccessToken) await markAccessTokenRevoked(bodyAccessToken);
 
-    const record = await this.sessionService.findById(sessionId);
+    const found = sessionId ? await this.sessionService.findById(sessionId) : null;
+    // With no session to read the user off, fall back to the identity the
+    // middleware already resolved from the access token.
+    const record =
+      found ?? (userId ? { userId, user: await this.userService.findById(userId) } : null);
     // Everything is being revoked here anyway — suppress the resulting
     // back-channel echo so it doesn't do redundant work.
     if (record?.userId) await suppressBackchannelLogout(record.userId);
@@ -352,7 +375,7 @@ export class UserAuthService {
     }
     if (record?.userId) {
       await this.sessionService.revokeAllForUser(record.userId);
-    } else {
+    } else if (sessionId) {
       await this.sessionService.revoke(sessionId);
     }
   }
@@ -578,28 +601,22 @@ export class UserAuthService {
       }
     }
 
-    const profileCompleted = await this.userService.isProfileCompleted(user.id);
-    const profileVerified = await this.userService.ensureVerificationRecord(user.id);
-    const state: VerifyOtpResult['state'] = isNewUser
-      ? 'register'
-      : !profileCompleted
-        ? 'register'
-        : !profileVerified
-          ? 'resume_onboarding'
-          : 'login';
+    const { state } = await this.onboardingState(user.id, { isNewUser });
+    const profileVerified = state === 'login';
 
     // Deliberately no endSession on the previous device session, unlike
     // finalizeLogin: there the API minted the tokens and could safely retire
     // the old ones, whereas here the caller is holding a live token from the
     // very Authentik session a termination could take down.
 
-    const tokens = await this.sessionService.issueTokens(
-      user,
-      device.id,
-      params.refreshToken ?? '',
-      params.accessToken,
-      { profileVerify: profileVerified, expiresIn: this.tokenLifetime(claims) },
-    );
+    // Empty refresh token, deliberately. The customer's refresh token belongs
+    // to the device and is redeemed directly at Authentik; storing a copy here
+    // would give this API a long-lived credential it has no reason to hold and
+    // no way to rotate. The session that remains is only a revocation handle.
+    const tokens = await this.sessionService.issueTokens(user, device.id, '', params.accessToken, {
+      profileVerify: profileVerified,
+      expiresIn: this.tokenLifetime(claims),
+    });
 
     await this.userService.updateLastLogin(user.id);
 
@@ -613,6 +630,32 @@ export class UserAuthService {
       refreshToken: tokens.sessionId,
       refreshTokenExpiresAt: tokens.sessionExpiresAt,
     };
+  }
+
+  /**
+   * How far through onboarding a customer is, read from their own data.
+   *
+   * This is what the app routes on after signing in. It used to be a byproduct
+   * of the session handover, which meant the app had to perform that handover
+   * to learn it; asking the profile and vehicle tables directly says the same
+   * thing and needs nothing but a valid access token.
+   *
+   * `ensureVerificationRecord` is not a pure read — it reconciles the
+   * verification row and the user's status with the underlying data, so a
+   * customer who deleted their last vehicle drops back out of `login` here
+   * rather than staying verified on a stale row.
+   */
+  async onboardingState(
+    userId: string,
+    opts?: { isNewUser?: boolean },
+  ): Promise<{ state: VerifyOtpResult['state']; profileCompleted: boolean; verified: boolean }> {
+    const profileCompleted = await this.userService.isProfileCompleted(userId);
+    const verified = await this.userService.ensureVerificationRecord(userId);
+
+    const state: VerifyOtpResult['state'] =
+      opts?.isNewUser || !profileCompleted ? 'register' : !verified ? 'resume_onboarding' : 'login';
+
+    return { state, profileCompleted, verified };
   }
 
   /**

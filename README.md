@@ -200,14 +200,43 @@ Every response from the API is wrapped in a standard envelope:
 
 **The backend never signs its own JWTs.** `accessToken` is issued directly by Authentik and verified via JWKS. `refreshToken` is a UUID that maps to a session row in the database.
 
+`refreshToken` above belongs to the **OTP login flow this API drives itself**. A
+client that runs its own Authentik flow (the mobile app) never gets one: it
+holds Authentik's own refresh token and renews at Authentik's token endpoint.
+
 ### requireAuth middleware
+
+This API is an **OIDC resource server**: Authentik owns authentication and
+tokens, the backend validates them and owns the business data. A client goes
+straight from Authentik's token endpoint to any protected route — there is no
+handover call, and no session has to exist first.
 
 Accepts two Bearer token shapes:
 
-1. **UUID** → looked up in `verify_token` (must be `status=SUCCESS` and `expiresAt > NOW()`)
-2. **Authentik JWT** → verified via JWKS, then cross-checked that an active session exists for the user
+1. **Authentik access token** (the normal path) → signature verified against the
+   application's JWKS, plus `iss`, `aud` and `exp`. The token's `sub` is then
+   resolved to `users.authentik_sub`, and the local user is **provisioned on
+   first sight** if the API has never seen that subject. No session row and no
+   Redis binding are required; when a binding does exist it is honoured, so a
+   token revoked at logout is still rejected.
+2. **UUID** → looked up in `verify_token` (must be `expiresAt > NOW()`, and for
+   `requireAuth` also `status=SUCCESS`). Legacy: kept so already-installed app
+   builds keep working. Nothing in the customer flow mints one any more.
 
-Both paths enforce session expiry and reject revoked (logged-out) sessions.
+**Only access tokens are accepted.** An id_token verifies identically — same
+keys, same `iss`, same `aud` — so it is rejected explicitly, by its
+id_token-only `nonce`/`at_hash` claims and by requiring the `scope` claim that
+only access tokens carry (see `AUTHENTIK_REQUIRE_SCOPE_CLAIM`).
+
+**The API never receives or stores a customer's refresh token.** It belongs to
+the device and is redeemed directly at Authentik.
+
+Status codes distinguish the two failure kinds:
+
+| Code | Meaning |
+|---|---|
+| **401** | Missing, malformed, unverifiable, expired, revoked, or an id_token. Signing in again fixes it. |
+| **403** | Token is sound and the caller is known, but the account may not do this — `ACCOUNT_SUSPENDED`, or `ONBOARDING_INCOMPLETE` on a route that requires a finished profile and vehicle. Signing in again changes nothing. |
 
 ---
 
@@ -345,6 +374,46 @@ Returns the Authentik authorization URL.
 #### `GET /auth/callback`
 
 OAuth2 redirect target. Exchanges the authorization code for tokens, creates/finds the user, and returns the same token pair as OTP verify.
+
+---
+
+#### `GET /auth/state`  `🔒 access token`
+
+Where the caller's onboarding stands. This is what a client that ran its own
+Authentik flow calls once it holds tokens: the middleware has already verified
+the token and provisioned the local user, so nothing is created or issued here.
+
+**Header:** `Authorization: Bearer <Authentik access token>`
+
+**Response `200`:**
+```json
+{
+  "status": "success",
+  "code": "AUTH_STATE_SUCCESS",
+  "data": {
+    "state": "register",
+    "profileCompleted": false,
+    "verified": false,
+    "userId": "…"
+  }
+}
+```
+
+`state` is `register` (no profile yet), `resume_onboarding` (profile but no
+vehicle) or `login` (done).
+
+---
+
+#### `POST /auth/session`  ⚠️ **Deprecated**
+
+Adopted an Authentik login by minting a local session for it. **No longer
+necessary** — protected routes resolve an Authentik access token on their own,
+so go straight from the token endpoint to `/profile` or `/vehicles`, and use
+`GET /auth/state` for onboarding routing.
+
+Kept only so already-installed app builds keep working. A `refreshToken` in the
+body is ignored rather than stored. Remove this endpoint once those builds are
+out of circulation.
 
 ---
 
