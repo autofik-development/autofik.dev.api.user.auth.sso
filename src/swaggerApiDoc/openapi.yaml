@@ -742,6 +742,12 @@ components:
           description: URL of the uploaded profile image.
           example: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
           nullable: true
+        dob:
+          type: string
+          format: date
+          description: Date of birth in YYYY-MM-DD format.
+          example: "2004-06-15"
+          nullable: true
 
     MechanicSkillService:
       type: object
@@ -929,6 +935,11 @@ components:
           type: string
           description: Mechanic email address.
           example: "john.doe@example.com"
+        dob:
+          type: string
+          format: date
+          description: Date of birth (YYYY-MM-DD).
+          example: "2004-06-15"
         image:
           type: string
           format: binary
@@ -2664,6 +2675,7 @@ paths:
                       fullName: "John Doe"
                       email: "john.doe@example.com"
                       profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
+                      dob: "2004-06-15"
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -2683,25 +2695,30 @@ paths:
       requestBody:
         required: true
         content:
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                fullName:
-                  type: string
-                  description: Mechanic full name.
-                  example: John Doe
-                email:
-                  type: string
-                  description: Mechanic email address.
-                  example: john.doe@example.com
-                image:
-                  type: string
-                  format: binary
-                  description: Profile image file (JPEG/PNG, max 5MB).
-              encoding:
-                image:
-                  contentType: image/jpeg,image/png
+           multipart/form-data:
+             schema:
+               type: object
+               properties:
+                 fullName:
+                   type: string
+                   description: Mechanic full name.
+                   example: John Doe
+                 email:
+                   type: string
+                   description: Mechanic email address.
+                   example: john.doe@example.com
+                 dob:
+                   type: string
+                   format: date
+                   description: Date of birth (YYYY-MM-DD).
+                   example: "2004-06-15"
+                 image:
+                   type: string
+                   format: binary
+                   description: Profile image file (JPEG/PNG, max 5MB).
+               encoding:
+                 image:
+                   contentType: image/jpeg,image/png
       responses:
         '200':
           description: Profile updated successfully

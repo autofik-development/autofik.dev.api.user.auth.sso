@@ -26,6 +26,9 @@ export class MechanicProfile {
   @Column({ type: 'varchar', name: 'profile_image', length: 255, nullable: true })
   profileImage?: string;
 
+  @Column({ type: 'date', name: 'dob', nullable: true })
+  dob?: Date;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -11,7 +11,7 @@ import { KycStatus } from '../enum';
 import { MechanicSessionServiceUtiles } from './mechanicSessionService';
 
 export type MechanicProfileUpdate = Partial<
-  Pick<MechanicProfile, 'fullName' | 'email' | 'profileImage'>
+  Pick<MechanicProfile, 'fullName' | 'email' | 'profileImage' | 'dob'>
 >;
 
 export class MechanicProfileService {

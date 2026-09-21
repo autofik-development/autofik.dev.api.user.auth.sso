@@ -97,7 +97,7 @@ export class MechanicProfileController {
         );
       }
 
-      const { fullName, email } = req.body || {};
+      const { fullName, email, dob } = req.body || {};
 
       if (fullName && !NAME_RE.test(String(fullName))) {
         return ApiResponse.failure(
@@ -148,6 +148,7 @@ export class MechanicProfileController {
       if (fullName) updates.fullName = String(fullName);
       if (profileImage) updates.profileImage = profileImage;
       if (email) updates.email = String(email);
+      if (dob) updates.dob = String(dob);
 
       await this.profileService.updateProfile(auth.sub, updates);
 
