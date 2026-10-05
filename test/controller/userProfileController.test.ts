@@ -11,6 +11,7 @@ const hoisted = vi.hoisted(() => ({
   mockSetProfileVerified: vi.fn(),
   mockAssignRoleGroup: vi.fn(),
   mockUpdateProfileVerify: vi.fn(),
+  mockListVehicles: vi.fn(),
 }));
 
 vi.mock('../../src/services/userService', () => ({
@@ -21,6 +22,14 @@ vi.mock('../../src/services/userService', () => ({
       uploadProfileImage: hoisted.mockUploadProfileImage,
       updateProfile: hoisted.mockUpdateProfile,
       ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
+    };
+  }),
+}));
+
+vi.mock('../../src/services/userVehicleService', () => ({
+  UserVehicleService: vi.fn().mockImplementation(function () {
+    return {
+      listVehicles: hoisted.mockListVehicles,
     };
   }),
 }));
@@ -118,6 +127,7 @@ function defaultResolvedValues() {
   hoisted.mockSetProfileVerified.mockResolvedValue(undefined);
   hoisted.mockAssignRoleGroup.mockResolvedValue(undefined);
   hoisted.mockUploadProfileImage.mockResolvedValue('https://minio/profile/image.png');
+  hoisted.mockListVehicles.mockResolvedValue([]);
 }
 
 describe('UserProfileController.getProfile', () => {
@@ -210,6 +220,44 @@ describe('UserProfileController.getProfile', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           user: expect.objectContaining({ serviceCode: undefined }),
+        }),
+      }),
+    );
+  });
+
+  it('returns only active vehicles, with userId stripped from each', async () => {
+    hoisted.mockListVehicles.mockResolvedValue([
+      { id: 'v1', userId: 'user-1', carBrand: 'Toyota', isActive: true },
+      { id: 'v2', userId: 'user-1', carBrand: 'Honda', isActive: false },
+    ]);
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          user: expect.objectContaining({
+            vehicles: [{ id: 'v1', carBrand: 'Toyota', isActive: true }],
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('returns an empty vehicles array when the user has no vehicles', async () => {
+    hoisted.mockListVehicles.mockResolvedValue([]);
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          user: expect.objectContaining({ vehicles: [] }),
         }),
       }),
     );

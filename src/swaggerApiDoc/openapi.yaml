@@ -340,6 +340,14 @@ components:
               example: booking
             profile:
               $ref: '#/components/schemas/Profile'
+            vehicles:
+              type: array
+              description: >
+                The user's active vehicles (isActive: true). Inactive
+                vehicles are omitted, and each vehicle's userId is omitted
+                since it is already given above as `uuid`.
+              items:
+                $ref: '#/components/schemas/Vehicle'
     Vehicle:
       type: object
       description: Vehicle details.
@@ -382,11 +390,11 @@ components:
 
     VehicleListResponse:
       type: object
-      description: List of vehicles for the authenticated user.
+      description: List of active vehicles for the authenticated user.
       properties:
         vehicles:
           type: array
-          description: Array of vehicle objects.
+          description: Array of active vehicle objects (isActive: true). Inactive vehicles are omitted.
           items:
             $ref: '#/components/schemas/Vehicle'
 
@@ -1380,6 +1388,15 @@ paths:
                       profileImage: "https://s3.amazonaws.com/bucket/profile/user-123.jpg"
                       gender: MALE
                       dob: "2004-06-15"
+                    vehicles:
+                      - id: "648123456789135"
+                        carBrand: Toyota
+                        carModel: Camry
+                        carModelYear: "2022"
+                        fuelType: petrol
+                        licensePlate: "1A 2345"
+                        image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
+                        isActive: true
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -1545,13 +1562,15 @@ paths:
     get:
       tags: [Vehicle]
       summary: List vehicles
-      description: Returns all vehicles registered by the authenticated user.
+      description: >
+        Returns the authenticated user's active vehicles (isActive: true).
+        Inactive vehicles are omitted.
       operationId: listVehicles
       security:
         - bearerAuth: []
       responses:
         '200':
-          description: List of vehicles retrieved successfully
+          description: List of active vehicles retrieved successfully
           content:
             application/json:
               schema:
@@ -1577,7 +1596,7 @@ paths:
                       fuelType: electric
                       licensePlate: "1BB 5678"
                       image: null
-                      isActive: false
+                      isActive: true
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token

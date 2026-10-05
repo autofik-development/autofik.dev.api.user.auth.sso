@@ -143,12 +143,14 @@ describe('UserVehicleController.listVehicles', () => {
       {
         id: 'v1',
         carBrand: 'Toyota',
+        isActive: true,
         createdAt: new Date('2024-03-05T10:15:30.000Z'),
         updatedAt: '2024-03-06T08:00:00.000Z',
       },
       {
         id: 'v2',
         carBrand: 'Honda',
+        isActive: true,
         createdAt: 'not-a-date',
         updatedAt: null,
       },
@@ -166,16 +168,38 @@ describe('UserVehicleController.listVehicles', () => {
             {
               id: 'v1',
               carBrand: 'Toyota',
+              isActive: true,
               createdAt: fmtExpected(vehicles[0].createdAt),
               updatedAt: fmtExpected(vehicles[0].updatedAt),
             },
             {
               id: 'v2',
               carBrand: 'Honda',
+              isActive: true,
               createdAt: null,
               updatedAt: null,
             },
           ],
+        },
+      }),
+    );
+  });
+
+  it('excludes inactive vehicles (isActive: false) from the list', async () => {
+    const vehicles = [
+      { id: 'v1', carBrand: 'Toyota', isActive: true },
+      { id: 'v2', carBrand: 'Honda', isActive: false },
+    ];
+    hoisted.mockListVehicles.mockResolvedValue(vehicles);
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.listVehicles(req, res);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          vehicles: [expect.objectContaining({ id: 'v1' })],
         },
       }),
     );
