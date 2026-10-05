@@ -13,6 +13,7 @@ const jwksClient = jwksRsa({
   rateLimit: true,
 });
 
+
 const mechanicJwksClient = mechanicSlug
   ? jwksRsa({
       jwksUri: `${baseUrl}/application/o/${mechanicSlug}/jwks/`,
