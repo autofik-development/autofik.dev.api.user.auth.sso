@@ -12,6 +12,7 @@ import {
 import { MechanicAuthIdentity } from './mechanicAuthIdentity';
 import { MechanicProfile } from './mechanicProfile';
 import { MechanicRate } from './mechanicRate';
+import { MechanicRatingLog } from './mechanicRatingLog';
 import { MechanicSkillService } from './mechanicSkillService';
 import { MechanicLocation } from './mechanicLocation';
 import { MechanicKyc } from './mechanicVerifyDocument';
@@ -97,6 +98,9 @@ export class Mechanic {
 
   @OneToMany(() => MechanicRate, (rate) => rate.mechanic)
   rates!: MechanicRate[];
+
+  @OneToMany(() => MechanicRatingLog, (ratingLog) => ratingLog.mechanic)
+  ratingLogs!: MechanicRatingLog[];
 
   @OneToMany(() => MechanicSkillService, (skill) => skill.mechanic)
   skillServices!: MechanicSkillService[];

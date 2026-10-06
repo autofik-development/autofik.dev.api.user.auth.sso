@@ -6,33 +6,13 @@ info:
     Single Sign-On (SSO) API supporting OTP-based authentication via Telegram
     and SMS, user profile management, vehicle management, session lifecycle
     control.
-
-    **Localized responses:** every endpoint accepts an optional `x-lang`
-    header (`en` or `km`) to select the language of the `message` field in
-    the response envelope — see the `x-lang` parameter on each operation
-    below. `status` and `code` are always returned as fixed English
-    identifiers so client apps can keep branching on them regardless of the
-    selected language.
-
-    **Service identification:** the OTP-verify endpoints
-    (`/api/user/otp/verify`, `/api/user/otp/sms/verify`,
-    `/api/mechanic/otp/verify`, `/api/mechanic/otp/sms/verify`) **require** a
-    `service-code` header identifying the calling microservice, assigned by
-    the API gateway — missing or blank returns HTTP 400 `VALIDATION_ERROR`.
-    The provided value is stored against the user/mechanic record. The
-    verify-token endpoints (`/api/user/verify-token`,
-    `/api/mechanic/verify-token`) accept the same header optionally — the
-    header is **not** written to the database there; instead it is compared
-    against the value stored during OTP-verify, and a mismatch returns HTTP
-    400 with code `INVALID_SERVICE_CODE`, otherwise the stored value is
-    echoed back in the response. All other endpoints ignore the header.
   contact:
     name: Autofik
 servers:
   - url: https://autofik-sso.evauto24.com
     description: Production API server
-  - url: https://Authentik.master.autofik.com
-    description: Master API server
+  - url: https://sso.testing.autofik.com
+    description: testing API server
   - url: http://localhost:4000
     description: Local development server
 
@@ -47,6 +27,8 @@ tags:
     description: User profile management
   - name: Vehicle
     description: Vehicle management
+  - name: Mechanic Rating
+    description: User-submitted mechanic ratings, tied to a completed SOS job owned by another service.
   - name: Session
     description: Session and token management
   - name: Webhook
@@ -781,6 +763,26 @@ components:
           example: 50
           nullable: true
 
+    MechanicProfileSkillService:
+      type: object
+      description: >
+        Mechanic skill service information as surfaced on the profile
+        endpoint — vehicleSpecializations is omitted here (see
+        MechanicSkillService for the full shape used on /mechanic/info).
+      properties:
+        skillTag:
+          type: array
+          description: List of skill tags for the mechanic.
+          items:
+            type: string
+          example: ["engine_repair", "brake_service", "oil_change"]
+        serviceRadiusKm:
+          type: integer
+          description: Service radius in kilometers.
+          minimum: 0
+          example: 50
+          nullable: true
+
     MechanicVerifyDocument:
       type: object
       description: Mechanic KYC verification document information.
@@ -808,7 +810,9 @@ components:
 
     MechanicProfileResponse:
       type: object
-      description: Mechanic profile response containing mechanic data and profile.
+      description: >
+        Mechanic profile response containing mechanic data, profile, skill
+        service, and average rating.
       properties:
         mechanic:
           type: object
@@ -854,6 +858,13 @@ components:
               example: booking
             profile:
               $ref: '#/components/schemas/MechanicProfile'
+            skillService:
+              $ref: '#/components/schemas/MechanicProfileSkillService'
+            avgRate:
+              type: string
+              description: Mechanic's running average rating score, or null if not yet rated.
+              example: "4.80"
+              nullable: true
 
     MechanicInfoResponse:
       type: object
@@ -930,6 +941,67 @@ components:
               example: PROFILE_VERIFY_SUCCESS
             data:
               $ref: '#/components/schemas/MechanicInfoResponse'
+
+    MechanicRatingRequest:
+      type: object
+      description: >
+        Rating submitted by a user for a mechanic on a completed SOS job.
+        The SOS job lifecycle is owned by another service — `sos_id` is
+        passed through as-is and used only to prevent rating the same job
+        twice.
+      required: [mechanic_id, sos_id, score]
+      properties:
+        mechanic_id:
+          type: string
+          description: UUID of the mechanic being rated.
+          example: "mechanic-uuid-123"
+        sos_id:
+          type: string
+          description: External identifier of the completed SOS job this rating belongs to.
+          example: "sos-job-456"
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Rating score, 1 (worst) to 5 (best).
+          example: 5
+        comment:
+          type: string
+          description: Optional free-text feedback.
+          example: "Arrived quickly and fixed the issue."
+          nullable: true
+
+    MechanicRatingResponse:
+      type: object
+      description: Updated mechanic rating aggregate after a new rating is recorded.
+      properties:
+        mechanicId:
+          type: string
+          description: UUID of the rated mechanic.
+          example: "mechanic-uuid-123"
+        ratingAvg:
+          type: string
+          description: Running average score across all ratings for this mechanic.
+          example: "4.80"
+        ratingCount:
+          type: integer
+          description: Total number of ratings recorded for this mechanic.
+          example: 5
+
+    MechanicRatingEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/ApiSuccessResponse'
+        - type: object
+          properties:
+            status:
+              type: string
+              enum: [success]
+              example: success
+            code:
+              type: string
+              example: MECHANIC_RATE_SUCCESS
+            data:
+              $ref: '#/components/schemas/MechanicRatingResponse'
 
     MechanicProfileUpdateRequest:
       type: object
@@ -1815,6 +1887,72 @@ paths:
           $ref: '#/components/responses/NotFound'
           description: Vehicle not found or access denied
 
+  # ========== Mechanic Rating ==========
+  /api/user/mechanic/rate:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    post:
+      tags: [Mechanic Rating]
+      summary: Rate a mechanic for a completed SOS job
+      description: >
+        Records the authenticated user's rating for a mechanic on a
+        completed SOS job and returns the mechanic's updated rating
+        aggregate. SOS job ownership/completion status is not re-verified
+        here — the SOS/booking service is expected to only present the
+        rating prompt once a job is actually completed. Each `sos_id` can
+        only be rated once per user; a repeat call for the same job returns
+        `409 ALREADY_RATED`.
+      operationId: rateMechanic
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MechanicRatingRequest'
+      responses:
+        '201':
+          description: Rating recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MechanicRatingEnvelope'
+              example:
+                status: success
+                message: "Mechanic rated successfully"
+                code: MECHANIC_RATE_SUCCESS
+                data:
+                  mechanicId: "mechanic-uuid-123"
+                  ratingAvg: "4.80"
+                  ratingCount: 5
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          description: Missing mechanic_id/sos_id or score out of range
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid access token
+        '404':
+          description: Mechanic not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Mechanic not found"
+                code: MECHANIC_NOT_FOUND
+        '409':
+          description: This SOS job has already been rated by this user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "This SOS job has already been rated"
+                code: ALREADY_RATED
+
   # ========== Session ==========
   /api/user/token/refresh:
     parameters:
@@ -2695,6 +2833,10 @@ paths:
                       email: "john.doe@example.com"
                       profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
                       dob: "2004-06-15"
+                    skillService:
+                      skillTag: ["engine_repair", "brake_service", "oil_change"]
+                      serviceRadiusKm: 50
+                    avgRate: "4.80"
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token

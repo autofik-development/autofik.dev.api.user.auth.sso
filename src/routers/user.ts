@@ -4,6 +4,7 @@ import {
   UserProfileController,
   UserInfoController,
   UserVehicleController,
+  MechanicRateController,
 } from '../controller';
 import { requireAuth, requireAuthForSetup } from '../middleware/userMiddleware';
 import { profileImageUpload, handleUploadError } from '../utils/uploadMiddleware';
@@ -13,6 +14,7 @@ const controller = new UserLoginController();
 const profileController = new UserProfileController();
 const infoController = new UserInfoController();
 const vehicleController = new UserVehicleController();
+const mechanicRateController = new MechanicRateController();
 
 router.get('/auth/start', controller.authStart);
 router.get('/auth/callback', controller.authCallback);
@@ -61,5 +63,7 @@ router.patch(
   vehicleController.updateVehicle,
 );
 router.delete('/vehicles/:id', requireAuthForSetup, vehicleController.deleteVehicle);
+
+router.post('/mechanic/rate', requireAuthForSetup, mechanicRateController.rateMechanic);
 
 export default router;
