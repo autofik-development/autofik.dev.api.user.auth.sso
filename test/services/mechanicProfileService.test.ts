@@ -172,9 +172,22 @@ describe('MechanicProfileService', () => {
 
       expect(hoisted.profileRepo.create).toHaveBeenCalledWith({
         mechanicId: 'mechanic-1',
+        mechanicProfileId: expect.stringMatching(/^\d{8}$/),
         fullName: 'New Mechanic',
       });
       expect(hoisted.profileRepo.save).toHaveBeenCalled();
+    });
+
+    it('regenerates the mechanicProfileId when the first candidate is already taken', async () => {
+      hoisted.profileRepo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'other-profile' })
+        .mockResolvedValueOnce(null);
+
+      await service.updateProfile('mechanic-1', { fullName: 'New Mechanic' });
+
+      const created = hoisted.profileRepo.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(created.mechanicProfileId).toMatch(/^\d{8}$/);
     });
 
     it('propagates a rejection from the repository save call', async () => {

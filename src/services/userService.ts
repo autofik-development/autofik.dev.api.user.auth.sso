@@ -98,8 +98,24 @@ export class UserService {
       return await this.profileRepository.save(existing);
     }
 
-    const created = this.profileRepository.create({ userId, ...updates });
+    const created = this.profileRepository.create({
+      userId,
+      userProfileId: await this.generateUserProfileId(),
+      ...updates,
+    });
     return await this.profileRepository.save(created);
+  }
+
+  // Random 8-digit public identifier. Regenerates on collision so it can
+  // never duplicate an existing profile's userProfileId.
+  private async generateUserProfileId(): Promise<string> {
+    let candidate: string;
+    let exists: UserProfile | null;
+    do {
+      candidate = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+      exists = await this.profileRepository.findOne({ where: { userProfileId: candidate } });
+    } while (exists);
+    return candidate;
   }
 
   async countVehicles(userId: string): Promise<number> {

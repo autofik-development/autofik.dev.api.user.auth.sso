@@ -165,7 +165,10 @@ describe('MechanicService', () => {
     it('creates and saves a profile for the given mechanic', async () => {
       const result = await service.createFreelanceProfile('mechanic-1');
 
-      expect(hoisted.profileRepo.create).toHaveBeenCalledWith({ mechanicId: 'mechanic-1' });
+      expect(hoisted.profileRepo.create).toHaveBeenCalledWith({
+        mechanicId: 'mechanic-1',
+        mechanicProfileId: expect.stringMatching(/^\d{8}$/),
+      });
       expect(hoisted.profileRepo.save).toHaveBeenCalled();
       expect(result.id).toBe('profile-1');
     });

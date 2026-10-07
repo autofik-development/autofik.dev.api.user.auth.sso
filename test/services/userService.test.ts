@@ -196,9 +196,25 @@ describe('UserService', () => {
       await service.updateProfile(USER_ID, { username: 'brand-new' });
 
       expect(hoisted.mockProfileRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: USER_ID, username: 'brand-new' }),
+        expect.objectContaining({
+          userId: USER_ID,
+          username: 'brand-new',
+          userProfileId: expect.stringMatching(/^\d{8}$/),
+        }),
       );
       expect(hoisted.mockProfileRepo.save).toHaveBeenCalled();
+    });
+
+    it('regenerates the userProfileId when the first candidate is already taken', async () => {
+      hoisted.mockProfileRepo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'other-profile' })
+        .mockResolvedValueOnce(null);
+
+      await service.updateProfile(USER_ID, { username: 'brand-new' });
+
+      const created = hoisted.mockProfileRepo.create.mock.calls[0][0] as Record<string, unknown>;
+      expect(created.userProfileId).toMatch(/^\d{8}$/);
     });
   });
 

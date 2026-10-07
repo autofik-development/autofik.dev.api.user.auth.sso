@@ -17,6 +17,11 @@ export class MechanicProfile {
   @Column({ type: 'uuid', name: 'mechanic_id' })
   mechanicId!: string;
 
+  // Public-facing short identifier for the profile. Random 8-digit number
+  // generated at profile creation (see MechanicProfileService.generateMechanicProfileId).
+  @Column({ type: 'varchar', name: 'mechanic_profile_id', length: 8, nullable: true, unique: true })
+  mechanicProfileId?: string;
+
   @Column({ type: 'varchar', name: 'full_name', length: 100, nullable: true })
   fullName?: string;
 
