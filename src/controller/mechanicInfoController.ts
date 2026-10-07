@@ -3,6 +3,7 @@ import {
   MechanicProfileService,
   MechanicSkillServiceService,
   MechanicVerifyDocumentService,
+  MechanicRateService,
 } from '../services';
 import { ErrorCodeUtiles, ApiResponse } from '../utils';
 
@@ -10,6 +11,7 @@ export class MechanicInfoController {
   private profileService = new MechanicProfileService();
   private skillService = new MechanicSkillServiceService();
   private verifyDocumentService = new MechanicVerifyDocumentService();
+  private rateService = new MechanicRateService();
 
   constructor() {
     this.info = this.info.bind(this);
@@ -75,11 +77,12 @@ export class MechanicInfoController {
         );
       }
 
-      const [mechanic, profile, skillService, verifyDocument] = await Promise.all([
+      const [mechanic, profile, skillService, verifyDocument, rate] = await Promise.all([
         this.profileService.findById(auth.sub),
         this.profileService.getProfile(auth.sub),
         this.skillService.getSkillService(auth.sub),
         this.verifyDocumentService.getKyc(auth.sub),
+        this.rateService.getRate(auth.sub),
       ]);
 
       if (!mechanic) {
@@ -99,6 +102,7 @@ export class MechanicInfoController {
             profile: this.formatProfile(profile),
             skillService: this.formatSkillService(skillService),
             verifyDocument: this.formatVerifyDocument(verifyDocument),
+            avgRate: rate?.ratingAvg ?? null,
           },
         },
         'Profile verified successfully',

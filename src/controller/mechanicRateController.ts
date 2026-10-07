@@ -42,13 +42,7 @@ export class MechanicRateController {
       const { mechanic_id, sos_id, score, comment } = req.body || {};
 
       if (!mechanic_id || typeof mechanic_id !== 'string') {
-        return ApiResponse.failure(
-          res,
-          'mechanic_id is required',
-          'VALIDATION_ERROR',
-          400,
-          state,
-        );
+        return ApiResponse.failure(res, 'mechanic_id is required', 'VALIDATION_ERROR', 400, state);
       }
 
       if (!sos_id || typeof sos_id !== 'string') {

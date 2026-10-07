@@ -33,6 +33,11 @@ const hoisted = vi.hoisted(() => ({
     idCardFrontUrl: 'https://s3.amazonaws.com/bucket/kyc/front.jpg',
     idCardBackUrl: 'https://s3.amazonaws.com/bucket/kyc/back.jpg',
   })),
+  mockGetRate: vi.fn(async (): Promise<any> => ({
+    mechanicId: 'mechanic-123',
+    ratingAvg: 4.8,
+    ratingCount: 5,
+  })),
 }));
 
 vi.mock('../../src/services/mechanicProfileService', () => ({
@@ -56,6 +61,14 @@ vi.mock('../../src/services/mechanicVerifyDocumentService', () => ({
   MechanicVerifyDocumentService: vi.fn().mockImplementation(function () {
     return {
       getKyc: hoisted.mockGetKyc,
+    };
+  }),
+}));
+
+vi.mock('../../src/services/mechanicRateService', () => ({
+  MechanicRateService: vi.fn().mockImplementation(function () {
+    return {
+      getRate: hoisted.mockGetRate,
     };
   }),
 }));
@@ -128,6 +141,7 @@ describe('MechanicInfoController', () => {
       expect(hoisted.mockGetProfile).toHaveBeenCalledWith('mechanic-123');
       expect(hoisted.mockGetSkillService).toHaveBeenCalledWith('mechanic-123');
       expect(hoisted.mockGetKyc).toHaveBeenCalledWith('mechanic-123');
+      expect(hoisted.mockGetRate).toHaveBeenCalledWith('mechanic-123');
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -154,6 +168,7 @@ describe('MechanicInfoController', () => {
                 idCardFrontUrl: 'https://s3.amazonaws.com/bucket/kyc/front.jpg',
                 idCardBackUrl: 'https://s3.amazonaws.com/bucket/kyc/back.jpg',
               }),
+              avgRate: 4.8,
             }),
           }),
         }),
@@ -164,10 +179,11 @@ describe('MechanicInfoController', () => {
       expect(payload.data.mechanic.verifyDocument.mechanicId).toBeUndefined();
     });
 
-    it('returns null nested fields when profile, skillService and verifyDocument are all null', async () => {
+    it('returns null nested fields when profile, skillService, verifyDocument and rate are all null', async () => {
       hoisted.mockGetProfile.mockResolvedValueOnce(null);
       hoisted.mockGetSkillService.mockResolvedValueOnce(null);
       hoisted.mockGetKyc.mockResolvedValueOnce(null);
+      hoisted.mockGetRate.mockResolvedValueOnce(null);
 
       const controller = new MechanicInfoController();
       const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
@@ -182,6 +198,7 @@ describe('MechanicInfoController', () => {
               profile: null,
               skillService: null,
               verifyDocument: null,
+              avgRate: null,
             }),
           }),
         }),

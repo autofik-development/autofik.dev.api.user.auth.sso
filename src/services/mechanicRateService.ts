@@ -66,18 +66,20 @@ export class MechanicRateService {
         throw err;
       }
 
-      const rate = (await rateRepo.findOne({ where: { mechanicId } })) ?? rateRepo.create({
-        mechanicId,
-        ratingCount: 0,
-      });
+      const rate =
+        (await rateRepo.findOne({ where: { mechanicId } })) ??
+        rateRepo.create({
+          mechanicId,
+          ratingCount: 0,
+        });
 
       const prevCount = rate.ratingCount;
-      const prevAvg = prevCount > 0 ? Number(rate.ratingAvg ?? 0) : 0;
+      const prevAvg = prevCount > 0 ? (rate.ratingAvg ?? 0) : 0;
       const newCount = prevCount + 1;
       const newAvg = (prevAvg * prevCount + score) / newCount;
 
       rate.ratingCount = newCount;
-      rate.ratingAvg = newAvg.toFixed(2);
+      rate.ratingAvg = Math.round(newAvg * 100) / 100;
 
       return await rateRepo.save(rate);
     });
@@ -85,7 +87,9 @@ export class MechanicRateService {
 
   private isUniqueViolation(err: unknown): boolean {
     return (
-      typeof err === 'object' && err !== null && (err as { code?: string }).code === UNIQUE_VIOLATION
+      typeof err === 'object' &&
+      err !== null &&
+      (err as { code?: string }).code === UNIQUE_VIOLATION
     );
   }
 }

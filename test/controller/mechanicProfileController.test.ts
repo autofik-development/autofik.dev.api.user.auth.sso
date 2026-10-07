@@ -28,7 +28,7 @@ const mockGetSkillService = vi.fn(async () => ({
 
 const mockGetRate = vi.fn(async () => ({
   mechanicId: 'mechanic-123',
-  ratingAvg: '4.80',
+  ratingAvg: 4.8,
   ratingCount: 5,
 }));
 
@@ -192,7 +192,7 @@ describe('MechanicProfileController', () => {
                 skillTag: ['engine_repair'],
                 serviceRadiusKm: 50,
               }),
-              avgRate: '4.80',
+              avgRate: 4.8,
             }),
           }),
         }),

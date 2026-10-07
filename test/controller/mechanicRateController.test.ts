@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 
 const mockRateMechanic = vi.fn(async () => ({
   mechanicId: 'mechanic-1',
-  ratingAvg: '5.00',
+  ratingAvg: 5,
   ratingCount: 1,
 }));
 
@@ -135,7 +135,7 @@ describe('MechanicRateController', () => {
         expect.objectContaining({
           status: 'success',
           code: 'MECHANIC_RATE_SUCCESS',
-          data: { mechanicId: 'mechanic-1', ratingAvg: '5.00', ratingCount: 1 },
+          data: { mechanicId: 'mechanic-1', ratingAvg: 5, ratingCount: 1 },
         }),
       );
     });

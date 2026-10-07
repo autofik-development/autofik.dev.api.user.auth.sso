@@ -115,24 +115,24 @@ describe('MechanicRateService', () => {
         }),
       );
       expect(hoisted.txRateRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ mechanicId: 'mechanic-1', ratingCount: 1, ratingAvg: '5.00' }),
+        expect.objectContaining({ mechanicId: 'mechanic-1', ratingCount: 1, ratingAvg: 5 }),
       );
       expect(result.ratingCount).toBe(1);
-      expect(result.ratingAvg).toBe('5.00');
+      expect(result.ratingAvg).toBe(5);
     });
 
     it('recomputes the weighted average against an existing aggregate', async () => {
       hoisted.txRateRepo.findOne.mockResolvedValue({
         mechanicId: 'mechanic-1',
         ratingCount: 3,
-        ratingAvg: '4.00',
+        ratingAvg: 4,
       });
 
       const result = await service.rateMechanic({ ...input, score: 2 });
 
       // (4.00 * 3 + 2) / 4 = 3.50
       expect(result.ratingCount).toBe(4);
-      expect(result.ratingAvg).toBe('3.50');
+      expect(result.ratingAvg).toBe(3.5);
     });
 
     it('converts a unique-violation on the rating log insert into ALREADY_RATED', async () => {

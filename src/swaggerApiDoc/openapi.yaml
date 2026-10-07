@@ -861,9 +861,10 @@ components:
             skillService:
               $ref: '#/components/schemas/MechanicProfileSkillService'
             avgRate:
-              type: string
+              type: number
+              format: float
               description: Mechanic's running average rating score, or null if not yet rated.
-              example: "4.80"
+              example: 4.8
               nullable: true
 
     MechanicInfoResponse:
@@ -911,6 +912,12 @@ components:
               $ref: '#/components/schemas/MechanicSkillService'
             verifyDocument:
               $ref: '#/components/schemas/MechanicVerifyDocument'
+            avgRate:
+              type: number
+              format: float
+              description: Mechanic's running average rating score, or null if not yet rated.
+              example: 4.8
+              nullable: true
 
     MechanicProfileEnvelope:
       allOf:
@@ -980,9 +987,10 @@ components:
           description: UUID of the rated mechanic.
           example: "mechanic-uuid-123"
         ratingAvg:
-          type: string
+          type: number
+          format: float
           description: Running average score across all ratings for this mechanic.
-          example: "4.80"
+          example: 4.8
         ratingCount:
           type: integer
           description: Total number of ratings recorded for this mechanic.
@@ -1924,7 +1932,7 @@ paths:
                 code: MECHANIC_RATE_SUCCESS
                 data:
                   mechanicId: "mechanic-uuid-123"
-                  ratingAvg: "4.80"
+                  ratingAvg: 4.8
                   ratingCount: 5
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -2836,7 +2844,7 @@ paths:
                     skillService:
                       skillTag: ["engine_repair", "brake_service", "oil_change"]
                       serviceRadiusKm: 50
-                    avgRate: "4.80"
+                    avgRate: 4.8
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
@@ -2990,6 +2998,7 @@ paths:
                       workVideoPath: "https://s3.amazonaws.com/bucket/kyc/work-video/mechanic-123.mp4"
                       identityCardPath: "https://s3.amazonaws.com/bucket/kyc/national-id/mechanic-123.jpg"
                       status: pending
+                    avgRate: 4.8
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
