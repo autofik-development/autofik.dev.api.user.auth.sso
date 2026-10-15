@@ -82,7 +82,7 @@ export class AuthentikClient {
   constructor(private config: AuthentikConfig) {
     this.client = axios.create({
       baseURL: config.baseUrl.replace(/\/$/, ''),
-      timeout: 15000,
+      timeout: 60000,
       headers: {
         'Content-Type': 'application/json',
       },
