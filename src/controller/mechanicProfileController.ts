@@ -5,7 +5,14 @@ import {
   MechanicSkillServiceService,
   MechanicRateService,
 } from '../services';
-import { AuthError, ErrorCodeUtiles, ApiResponse, NAME_RE, EMAIL_RE } from '../utils';
+import {
+  AuthError,
+  ErrorCodeUtiles,
+  ApiResponse,
+  NAME_RE,
+  EMAIL_RE,
+  setEndUserAttributes,
+} from '../utils';
 
 export class MechanicProfileController {
   private profileService = new MechanicProfileService();
@@ -67,6 +74,7 @@ export class MechanicProfileController {
           state,
         );
       }
+      setEndUserAttributes('mechanic', auth.sub);
 
       const mechanic = await this.profileService.findById(auth.sub);
 

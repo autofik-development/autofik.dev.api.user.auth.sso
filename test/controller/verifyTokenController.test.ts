@@ -5,6 +5,7 @@ const hoisted = vi.hoisted(() => ({
   mockFindByUserId: vi.fn(async (): Promise<unknown[]> => []),
   mockToResponseList: vi.fn((tokens: unknown[]) => tokens),
   mockFindById: vi.fn(async (): Promise<unknown> => null),
+  mockSetEndUserAttributes: vi.fn(),
 }));
 
 vi.mock('../../src/services/userVerifyTokenService', () => ({
@@ -25,6 +26,7 @@ vi.mock('../../src/services/userService', () => ({
 }));
 
 vi.mock('../../src/utils', () => ({
+  setEndUserAttributes: hoisted.mockSetEndUserAttributes,
   ApiResponse: {
     success: vi.fn(
       (
@@ -213,6 +215,27 @@ describe('VerifyTokenController.list', () => {
         data: [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }],
       }),
     );
+  });
+
+  it('tags the trace with the verified account id and the user role only', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = { auth: { sub: USER_ID, deviceId: 'device-1' }, headers: { 'service-code': SERVICE_CODE } } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(hoisted.mockSetEndUserAttributes).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockSetEndUserAttributes).toHaveBeenCalledWith('user', USER_ID);
+  });
+
+  it('does not tag the trace when the request is unauthenticated', async () => {
+    const req = { auth: undefined } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(hoisted.mockSetEndUserAttributes).not.toHaveBeenCalled();
   });
 
   it('returns 500 when the service throws an Error', async () => {

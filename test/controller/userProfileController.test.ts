@@ -12,6 +12,7 @@ const hoisted = vi.hoisted(() => ({
   mockAssignRoleGroup: vi.fn(),
   mockUpdateProfileVerify: vi.fn(),
   mockListVehicles: vi.fn(),
+  mockSetEndUserAttributes: vi.fn(),
 }));
 
 vi.mock('../../src/services/userService', () => ({
@@ -56,6 +57,7 @@ vi.mock('../../src/utils', () => ({
   ErrorCodeUtiles: {
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
   },
+  setEndUserAttributes: hoisted.mockSetEndUserAttributes,
   ApiResponse: {
     success: vi.fn(
       (
@@ -160,6 +162,25 @@ describe('UserProfileController.getProfile', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'USER_NOT_FOUND', state: 'user_profile_get' }),
     );
+  });
+
+  it('tags the trace with the verified account id and the user role only', async () => {
+    const req = { auth: AUTH } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(hoisted.mockSetEndUserAttributes).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockSetEndUserAttributes).toHaveBeenCalledWith('user', AUTH.sub);
+  });
+
+  it('does not tag the trace when the request is unauthenticated', async () => {
+    const req = { auth: undefined } as unknown as Request;
+    const { res } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(hoisted.mockSetEndUserAttributes).not.toHaveBeenCalled();
   });
 
   it('returns 200 with the formatted profile on success', async () => {

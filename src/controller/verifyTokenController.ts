@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { UserVerifyTokenService, VerifyTokenResponse } from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
-import { ApiResponse, ErrorCodeUtiles } from '../utils';
+import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
 
 export class VerifyTokenController {
   private verifyTokenService = new UserVerifyTokenService();
@@ -18,6 +18,7 @@ export class VerifyTokenController {
       if (!userId) {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
       }
+      setEndUserAttributes('user', userId);
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
       const user = await this.userService.findById(String(userId));
       if (user?.serviceCode && user.serviceCode !== serviceCode) {

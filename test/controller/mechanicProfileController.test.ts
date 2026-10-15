@@ -65,6 +65,7 @@ vi.mock('../../src/utils', () => ({
   },
   NAME_RE: /^[\p{L}\p{M}\s'.-]+$/u,
   EMAIL_RE: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  setEndUserAttributes: vi.fn(),
   ApiResponse: {
     success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
       res.status(200).json({ status: 'success', code, data }),
@@ -116,7 +117,7 @@ vi.mock('../../src/services/mechanicRateService', () => ({
 }));
 
 import { MechanicProfileController } from '../../src/controller/mechanicProfileController';
-import { AuthError } from '../../src/utils';
+import { AuthError, setEndUserAttributes } from '../../src/utils';
 
 function makeRes() {
   const json = vi.fn();
@@ -161,6 +162,26 @@ describe('MechanicProfileController', () => {
       expect(mockFindById).toHaveBeenCalledWith('mechanic-123');
       expect(status).toHaveBeenCalledWith(404);
       expect(mockGetProfile).not.toHaveBeenCalled();
+    });
+
+    it('tags the trace with the verified account id and the mechanic role only', async () => {
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123', deviceId: 'device-1' } } as unknown as Request;
+      const { res } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(setEndUserAttributes).toHaveBeenCalledTimes(1);
+      expect(setEndUserAttributes).toHaveBeenCalledWith('mechanic', 'mechanic-123');
+    });
+
+    it('does not tag the trace when the request is unauthenticated', async () => {
+      const controller = new MechanicProfileController();
+      const { res } = makeRes();
+
+      await controller.getProfile({} as unknown as Request, res);
+
+      expect(setEndUserAttributes).not.toHaveBeenCalled();
     });
 
     it('returns formatted profile data', async () => {

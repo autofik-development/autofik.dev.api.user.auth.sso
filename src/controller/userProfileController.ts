@@ -7,6 +7,7 @@ import {
   AuthError,
   ErrorCodeUtiles,
   ApiResponse,
+  setEndUserAttributes,
 } from '../utils';
 
 export class UserProfileController {
@@ -71,6 +72,7 @@ export class UserProfileController {
           state,
         );
       }
+      setEndUserAttributes('user', auth.sub);
 
       const user = await this.userService.findById(auth.sub);
 

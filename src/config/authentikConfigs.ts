@@ -33,6 +33,24 @@ function parseAuthentikError(error: AuthentikError): string {
   return error.message || 'Unknown Authentik error';
 }
 
+// Low-cardinality form of an Authentik request path for span names and
+// attributes: origin, query and fragment dropped, and the object-lookup
+// segment of a DRF API route (/api/v3/<app>/<model>/<lookup>/...) replaced
+// with {id}. Raw paths carry user pks, session uuids and app-password
+// identifiers (tg-<pk>-<deviceId>), and lookups put the phone-derived
+// username in the query string. Other paths (/application/o/token/ etc.)
+// are fixed and pass through minus the query.
+export function authentikEndpointTemplate(url = ''): string {
+  const segments = url
+    .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '')
+    .split(/[?#]/)[0]
+    .split('/');
+  if (segments[1] === 'api' && segments[2] === 'v3' && segments[5]) {
+    segments[5] = '{id}';
+  }
+  return segments.join('/');
+}
+
 export interface AuthentikConfig {
   baseUrl: string;
   clientId?: string;
@@ -71,9 +89,10 @@ export class AuthentikClient {
     });
 
     this.client.interceptors.request.use((config) => {
+      const endpoint = authentikEndpointTemplate(config.url);
       const span = authentikTracer.startSpan(
-        `authentik.${(config.method || 'request').toUpperCase()} ${config.url}`,
-        { attributes: { 'peer.service': 'authentik', 'authentik.endpoint': config.url || '' } },
+        `authentik.${(config.method || 'request').toUpperCase()} ${endpoint}`,
+        { attributes: { 'peer.service': 'authentik', 'authentik.endpoint': endpoint } },
       );
       (config as { otelSpan?: Span }).otelSpan = span;
       return config;
