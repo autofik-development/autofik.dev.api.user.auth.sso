@@ -144,7 +144,13 @@ describe('postgresqlConfigs', () => {
 
       expect(hoisted.mockDataSourceCtor).toHaveBeenCalledWith(
         expect.objectContaining({
-          extra: { max: 5, idleTimeoutMillis: 1000, connectionTimeoutMillis: 2000 },
+          extra: {
+            max: 5,
+            idleTimeoutMillis: 1000,
+            connectionTimeoutMillis: 2000,
+            keepAlive: true,
+            keepAliveInitialDelayMillis: 10000,
+          },
         }),
       );
     });

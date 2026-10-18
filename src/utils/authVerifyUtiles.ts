@@ -7,9 +7,17 @@ const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
 const slug = process.env.AUTHENTIK_APP_SLUG || 'authentik-user';
 const mechanicSlug = process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG || '';
 
+// Signing keys are cached per kid. jwks-rsa's default 10 minutes meant a
+// JWKS download from Authentik, over the public internet, every 10 minutes,
+// and every token check on the pod waited for it: the gateway saw that as
+// verify-token / profile timing out. A rotated key has a new kid, so it is
+// still fetched the first time a token signed with it shows up.
+const JWKS_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 const jwksClient = jwksRsa({
   jwksUri: `${baseUrl}/application/o/${slug}/jwks/`,
   cache: true,
+  cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
   rateLimit: true,
 });
 
@@ -17,6 +25,7 @@ const mechanicJwksClient = mechanicSlug
   ? jwksRsa({
       jwksUri: `${baseUrl}/application/o/${mechanicSlug}/jwks/`,
       cache: true,
+      cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
       rateLimit: true,
     })
   : null;
