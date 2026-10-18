@@ -11,8 +11,17 @@ const hoisted = vi.hoisted(() => {
   process.env.AUTHENTIK_APP_SLUG = 'autofik';
   process.env.AUTHENTIK_CLIENT_ID = 'test-client-id';
 
+  const mockTokenRepoFindOne = vi.fn();
+
   return {
-    mockTokenRepoFindOne: vi.fn(),
+    mockTokenRepoFindOne,
+    // Session-by-id lookups go through find() so they cost one query (see
+    // findSessionWithUser). By default it serves whatever findOne is stubbed with,
+    // so a test stubs "the session row" in one place.
+    mockTokenRepoFind: vi.fn(async (opts: unknown) => {
+      const session = await mockTokenRepoFindOne(opts);
+      return session ? [session] : [];
+    }),
     mockUserRepoFindOne: vi.fn(),
     mockGetSigningKey: vi.fn(),
     // Default: no Redis binding — JWTs take the legacy preferred_username path,
@@ -29,7 +38,9 @@ vi.mock('../../src/utils', async (importOriginal) => ({
 vi.mock('../../src/config/postgresqlConfigs', () => ({
   AppDataSource: {
     getRepository: vi.fn((entity: { name: string }) => {
-      if (entity?.name === 'VerifyToken') return { findOne: hoisted.mockTokenRepoFindOne };
+      if (entity?.name === 'VerifyToken') {
+        return { findOne: hoisted.mockTokenRepoFindOne, find: hoisted.mockTokenRepoFind };
+      }
       return { findOne: hoisted.mockUserRepoFindOne };
     }),
   },
@@ -847,5 +858,67 @@ describe('requireAuthForVerifyToken', () => {
       expect(hoisted.mockUserRepoFindOne).toHaveBeenCalled();
       expect(req.auth).toMatchObject({ sub: 'user-1', sessionId: 'legacy-session-1' });
     });
+  });
+});
+
+// ── req.authUser ─────────────────────────────────────────────────────────────
+// Every guard hands the user row it loaded to the controller, so the
+// gateway's per-request verify-token / profile calls don't fetch it twice.
+
+describe.each([
+  ['requireAuthForSetup', requireAuthForSetup],
+  ['requireAuth', requireAuth],
+  ['requireAuthForVerifyToken', requireAuthForVerifyToken],
+])('%s exposes the loaded user as req.authUser', (_name, middleware) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+  });
+
+  it('on the UUID session path', async () => {
+    const user = { id: 'user-1', role: 'user', userStatus: UserStatus.ACTIVE };
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({
+      id: UUID_SESSION,
+      deviceId: 'device-1',
+      user,
+    });
+    const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authUser).toBe(user);
+    // One find(), not findOne(): LIMIT plus a join costs TypeORM two queries.
+    expect(hoisted.mockTokenRepoFind).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the bound access-token path', async () => {
+    const user = { id: 'user-1', role: 'user', userStatus: UserStatus.ACTIVE };
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({
+      id: 'bound-session-1',
+      deviceId: 'device-1',
+      user,
+    });
+    const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authUser).toBe(user);
+    // One find(), not findOne(): LIMIT plus a join costs TypeORM two queries.
+    expect(hoisted.mockTokenRepoFind).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the legacy unbound-token path', async () => {
+    const user = { id: 'user-1', phoneNumber: '+15551234567', role: 'user' };
+    hoisted.mockUserRepoFindOne.mockResolvedValue(user);
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({ id: 'session-1', deviceId: 'device-1' });
+    const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authUser).toBe(user);
   });
 });

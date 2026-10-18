@@ -74,14 +74,16 @@ export class UserProfileController {
       }
       setEndUserAttributes('user', auth.sub);
 
-      const user = await this.userService.findById(auth.sub);
+      const [user, profile, vehicles] = await Promise.all([
+        req.authUser ?? this.userService.findById(auth.sub),
+        this.userService.getProfile(auth.sub),
+        this.vehicleService.listVehicles(auth.sub),
+      ]);
 
       if (!user) {
         return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404, state);
       }
 
-      const profile = await this.userService.getProfile(auth.sub);
-      const vehicles = await this.vehicleService.listVehicles(auth.sub);
       const activeVehicles = vehicles
         .filter((vehicle) => vehicle.isActive)
         .map(({ userId: _userId, ...rest }) => rest);

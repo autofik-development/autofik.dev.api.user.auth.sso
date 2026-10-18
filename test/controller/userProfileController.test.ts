@@ -868,3 +868,49 @@ describe('UserProfileController.updateProfileImage', () => {
     errSpy.mockRestore();
   });
 });
+
+describe('UserProfileController.getProfile database round trips', () => {
+  let controller: UserProfileController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    defaultResolvedValues();
+    controller = new UserProfileController();
+  });
+
+  it('answers from req.authUser without querying the user again', async () => {
+    const req = {
+      auth: AUTH,
+      authUser: { ...baseUser, serviceCode: 'from-middleware' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          user: expect.objectContaining({ uuid: 'user-1', serviceCode: 'from-middleware' }),
+        },
+      }),
+    );
+  });
+
+  it('reads the profile and vehicles without waiting for the user lookup', async () => {
+    let resolveUser!: (user: unknown) => void;
+    hoisted.mockFindById.mockReturnValue(new Promise((resolve) => (resolveUser = resolve)));
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, status } = makeRes();
+
+    const pending = controller.getProfile(req, res);
+
+    expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
+    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+
+    resolveUser({ ...baseUser });
+    await pending;
+    expect(status).toHaveBeenCalledWith(200);
+  });
+});

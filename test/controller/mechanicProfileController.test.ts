@@ -161,7 +161,6 @@ describe('MechanicProfileController', () => {
 
       expect(mockFindById).toHaveBeenCalledWith('mechanic-123');
       expect(status).toHaveBeenCalledWith(404);
-      expect(mockGetProfile).not.toHaveBeenCalled();
     });
 
     it('tags the trace with the verified account id and the mechanic role only', async () => {
@@ -888,5 +887,67 @@ describe('MechanicProfileController', () => {
         }),
       );
     });
+  });
+});
+
+describe('MechanicProfileController.getProfile database round trips', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('answers from req.authMechanic without querying the mechanic again', async () => {
+    const controller = new MechanicProfileController();
+    const req = {
+      auth: { sub: 'mechanic-123' },
+      authMechanic: { id: 'mechanic-123', mechanicId: '11112222', serviceCode: 'from-middleware' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(mockFindById).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          mechanic: expect.objectContaining({
+            uuid: 'mechanic-123',
+            mechanicId: '11112222',
+            serviceCode: 'from-middleware',
+          }),
+        },
+      }),
+    );
+  });
+
+  it('reads the profile, skill service and rate without waiting for the mechanic lookup', async () => {
+    let resolveMechanic!: () => void;
+    mockFindById.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMechanic = () =>
+            resolve({
+              id: 'mechanic-123',
+              mechanicId: '87654321',
+              phoneNumber: '+855123456789',
+              role: 'MECHANIC',
+              mechanicType: 'freelance',
+              status: 'pending',
+              referralCode: 'REF-123',
+              serviceCode: 'booking',
+            });
+        }),
+    );
+    const controller = new MechanicProfileController();
+    const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+    const { res, status } = makeRes();
+
+    const pending = controller.getProfile(req, res);
+
+    expect(mockGetProfile).toHaveBeenCalledWith('mechanic-123');
+    expect(mockGetSkillService).toHaveBeenCalledWith('mechanic-123');
+    expect(mockGetRate).toHaveBeenCalledWith('mechanic-123');
+
+    resolveMechanic();
+    await pending;
+    expect(status).toHaveBeenCalledWith(200);
   });
 });

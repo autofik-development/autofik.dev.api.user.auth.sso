@@ -15,8 +15,17 @@ const hoisted = vi.hoisted(() => {
   process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG = 'autofik-mechanic';
   process.env.AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID = 'test-mechanic-client-id';
 
+  const mockTokenRepoFindOne = vi.fn();
+
   return {
-    mockTokenRepoFindOne: vi.fn(),
+    mockTokenRepoFindOne,
+    // Session-by-id lookups go through find() so they cost one query (see
+    // findSessionWithMechanic). By default it serves whatever findOne is stubbed with,
+    // so a test stubs "the session row" in one place.
+    mockTokenRepoFind: vi.fn(async (opts: unknown) => {
+      const session = await mockTokenRepoFindOne(opts);
+      return session ? [session] : [];
+    }),
     mockMechanicRepoFindOne: vi.fn(),
     mockGetSigningKey: vi.fn(),
     // Default: no Redis binding — JWTs take the legacy preferred_username path,
@@ -33,7 +42,9 @@ vi.mock('../../src/utils', async (importOriginal) => ({
 vi.mock('../../src/config/postgresqlConfigs', () => ({
   AppDataSource: {
     getRepository: vi.fn((entity: { name: string }) => {
-      if (entity?.name === 'MechanicVerifyToken') return { findOne: hoisted.mockTokenRepoFindOne };
+      if (entity?.name === 'MechanicVerifyToken') {
+        return { findOne: hoisted.mockTokenRepoFindOne, find: hoisted.mockTokenRepoFind };
+      }
       return { findOne: hoisted.mockMechanicRepoFindOne };
     }),
   },
@@ -43,7 +54,11 @@ vi.mock('jwks-rsa', () => ({
   default: vi.fn(() => ({ getSigningKey: hoisted.mockGetSigningKey })),
 }));
 
-import { requireAuth, requireAuthForSetup } from '../../src/middleware/mechanicMiddleware';
+import {
+  requireAuth,
+  requireAuthForSetup,
+  requireAuthForVerifyToken,
+} from '../../src/middleware/mechanicMiddleware';
 import { TokenStatus } from '../../src/enum';
 
 // The JWKS mock will return this string as the "public key".
@@ -511,5 +526,67 @@ describe('requireAuth', () => {
         expect(where.status).toBe(TokenStatus.SUCCESS);
       });
     });
+  });
+});
+
+// ── req.authMechanic ─────────────────────────────────────────────────────────
+// Every guard hands the mechanic row it loaded to the controller, so the
+// gateway's per-request verify-token / profile calls don't fetch it twice.
+
+describe.each([
+  ['requireAuthForSetup', requireAuthForSetup],
+  ['requireAuth', requireAuth],
+  ['requireAuthForVerifyToken', requireAuthForVerifyToken],
+])('%s exposes the loaded mechanic as req.authMechanic', (_name, middleware) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+  });
+
+  it('on the UUID session path', async () => {
+    const mechanic = { id: 'mechanic-1', role: 'mechanic' };
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({
+      id: UUID_SESSION,
+      deviceId: 'device-1',
+      mechanic,
+    });
+    const { req, res, next } = makeReqRes(`Bearer ${UUID_SESSION}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authMechanic).toBe(mechanic);
+    // One find(), not findOne(): LIMIT plus a join costs TypeORM two queries.
+    expect(hoisted.mockTokenRepoFind).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the bound access-token path', async () => {
+    const mechanic = { id: 'mechanic-1', role: 'mechanic' };
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({
+      id: 'bound-session-1',
+      deviceId: 'device-1',
+      mechanic,
+    });
+    const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authMechanic).toBe(mechanic);
+    // One find(), not findOne(): LIMIT plus a join costs TypeORM two queries.
+    expect(hoisted.mockTokenRepoFind).toHaveBeenCalledTimes(1);
+  });
+
+  it('on the legacy unbound-token path', async () => {
+    const mechanic = { id: 'mechanic-1', phoneNumber: '+15559876543', role: 'mechanic' };
+    hoisted.mockMechanicRepoFindOne.mockResolvedValue(mechanic);
+    hoisted.mockTokenRepoFindOne.mockResolvedValue({ id: 'session-1', deviceId: 'device-1' });
+    const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(req.authMechanic).toBe(mechanic);
   });
 });
