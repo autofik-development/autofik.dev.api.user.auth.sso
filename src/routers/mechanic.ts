@@ -37,6 +37,12 @@ router.post('/auth/logout', controller.backchannelLogout);
 
 router.get('/profile', requireAuthForSetup, profileController.getProfile);
 router.get('/info', requireAuthForSetup, infoController.info);
+
+// No auth middleware — internal-only, called by an upstream admin
+// gateway to list/review mechanics before approving/rejecting their KYC.
+// Must never be exposed publicly.
+router.get('/all', profileController.listMechanics);
+router.get('/:mechanicId/verify-document', verifyDocumentController.getVerifyDocument);
 router.put(
   '/profile',
   requireAuthForSetup,
@@ -69,5 +75,10 @@ router.put(
   handleUploadError,
   verifyDocumentController.updateVerifyDocument,
 );
+
+// No auth middleware — internal-only, called by an upstream admin
+// gateway to approve/reject a mechanic's submitted KYC documents.
+// Must never be exposed publicly.
+router.put('/verify-document/status', verifyDocumentController.updateVerifyDocumentStatus);
 
 export default router;

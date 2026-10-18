@@ -4,6 +4,12 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockUploadDocument: vi.fn(async (): Promise<string> => 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg'),
   mockUpdateVerifyDocument: vi.fn(async (): Promise<any> => ({ id: 'kyc-id', mechanicId: 'mechanic-123' })),
+  mockUpdateKycStatus: vi.fn(async (): Promise<any> => ({
+    id: 'kyc-id',
+    mechanicId: 'mechanic-123',
+    status: 'approved',
+  })),
+  mockGetKyc: vi.fn(async (): Promise<any> => null),
   mockEnsureVerificationRecord: vi.fn(async (): Promise<boolean> => true),
   mockUpdateProfileVerify: vi.fn(async (): Promise<void> => undefined),
 }));
@@ -13,6 +19,8 @@ vi.mock('../../src/services/mechanicVerifyDocumentService', () => ({
     return {
       uploadDocument: hoisted.mockUploadDocument,
       updateVerifyDocument: hoisted.mockUpdateVerifyDocument,
+      updateKycStatus: hoisted.mockUpdateKycStatus,
+      getKyc: hoisted.mockGetKyc,
     };
   }),
 }));
@@ -38,6 +46,13 @@ vi.mock('../../src/utils', () => ({
     constructor(public code: string, public statusCode: number, message: string) {
       super(message);
     }
+  },
+  ErrorCodeUtiles: {
+    KYC_NOT_FOUND: {
+      code: 'KYC_NOT_FOUND',
+      statusCode: 404,
+      message: 'Verify documents not found for this mechanic',
+    },
   },
   ApiResponse: {
     success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
@@ -437,5 +452,256 @@ describe('MechanicVerifyDocumentController.updateVerifyDocument', () => {
 
     expect(hoisted.mockUploadDocument).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledWith(400);
+  });
+});
+
+describe('MechanicVerifyDocumentController.updateVerifyDocumentStatus', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when mechanicId is missing', async () => {
+    const controller = new MechanicVerifyDocumentController();
+    const req = { body: { status: 'approved' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VALIDATION_ERROR', message: 'mechanicId is required' }),
+    );
+    expect(hoisted.mockUpdateKycStatus).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 when req.body itself is missing', async () => {
+    const controller = new MechanicVerifyDocumentController();
+    const req = {} as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockUpdateKycStatus).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when status is neither 'approved' nor 'rejected'", async () => {
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'pending' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: "status must be 'approved' or 'rejected'",
+      }),
+    );
+    expect(hoisted.mockUpdateKycStatus).not.toHaveBeenCalled();
+  });
+
+  it('sets status to approved and returns the updated status with verified flag', async () => {
+    hoisted.mockUpdateKycStatus.mockResolvedValue({
+      id: 'kyc-1',
+      mechanicId: 'mechanic-123',
+      status: 'approved',
+    });
+    hoisted.mockEnsureVerificationRecord.mockResolvedValue(true);
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'approved' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('mechanic-123', 'approved');
+    expect(hoisted.mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-123');
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'success',
+        code: 'VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS',
+        data: { mechanicId: 'mechanic-123', status: 'approved', verified: true },
+      }),
+    );
+  });
+
+  it('sets status to rejected and returns verified: false', async () => {
+    hoisted.mockUpdateKycStatus.mockResolvedValue({
+      id: 'kyc-1',
+      mechanicId: 'mechanic-123',
+      status: 'rejected',
+    });
+    hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'rejected' },
+    } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('mechanic-123', 'rejected');
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { mechanicId: 'mechanic-123', status: 'rejected', verified: false },
+      }),
+    );
+  });
+
+  it('returns the AuthError response when the mechanic has no kyc record', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockUpdateKycStatus.mockRejectedValueOnce(
+      new AuthError('KYC_NOT_FOUND', 404, 'Verify documents not found for this mechanic'),
+    );
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'approved' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Verify documents not found for this mechanic',
+        code: 'KYC_NOT_FOUND',
+      }),
+    );
+    expect(hoisted.mockEnsureVerificationRecord).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 and logs when updateKycStatus throws a generic Error', async () => {
+    hoisted.mockUpdateKycStatus.mockRejectedValueOnce(new Error('db down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'approved' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'db down' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+
+  it('returns a generic 500 message when a non-Error value is thrown', async () => {
+    hoisted.mockUpdateKycStatus.mockRejectedValueOnce('boom');
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: 'mechanic-123', status: 'approved' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Internal server error' }),
+    );
+
+    consoleSpy.mockRestore();
+  });
+});
+
+describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('returns 400 when mechanicId param is missing', async () => {
+    const controller = new MechanicVerifyDocumentController();
+    const req = { params: {} } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'VALIDATION_ERROR', message: 'mechanicId is required' }),
+    );
+    expect(hoisted.mockGetKyc).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 KYC_NOT_FOUND when the mechanic has no kyc record', async () => {
+    hoisted.mockGetKyc.mockResolvedValueOnce(null);
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getVerifyDocument(req, res);
+
+    expect(hoisted.mockGetKyc).toHaveBeenCalledWith('mechanic-123');
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'KYC_NOT_FOUND',
+        message: 'Verify documents not found for this mechanic',
+      }),
+    );
+  });
+
+  it('returns the kyc document paths and status on success', async () => {
+    hoisted.mockGetKyc.mockResolvedValueOnce({
+      mechanicId: 'mechanic-123',
+      selfiePath: 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg',
+      workVideoPath: null,
+      nationalIdPath: null,
+      status: 'pending',
+    });
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'success',
+        code: 'VERIFY_DOCUMENT_GET_SUCCESS',
+        data: {
+          mechanicId: 'mechanic-123',
+          selfiePath: 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg',
+          workVideoPath: null,
+          nationalIdPath: null,
+          status: 'pending',
+        },
+      }),
+    );
+  });
+
+  it('returns 500 and logs when getKyc throws a generic Error', async () => {
+    hoisted.mockGetKyc.mockRejectedValueOnce(new Error('db down'));
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getVerifyDocument(req, res);
+
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'db down' }),
+    );
+
+    consoleSpy.mockRestore();
   });
 });

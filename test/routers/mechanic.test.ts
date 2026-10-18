@@ -28,10 +28,15 @@ vi.mock('../../src/controller', () => ({
     'updateProfile',
     'updateProfileImage',
     'updateOnlineStatus',
+    'listMechanics',
   ]),
   MechanicInfoController: makeController(['info']),
   MechanicSkillServiceController: makeController(['updateSkillService']),
-  MechanicVerifyDocumentController: makeController(['updateVerifyDocument']),
+  MechanicVerifyDocumentController: makeController([
+    'updateVerifyDocument',
+    'updateVerifyDocumentStatus',
+    'getVerifyDocument',
+  ]),
   MechanicLocationController: makeController(['updateLocation']),
 }));
 
@@ -77,12 +82,15 @@ describe('mechanic router', () => {
       { path: '/auth/logout', methods: ['post'] },
       { path: '/profile', methods: ['get'] },
       { path: '/info', methods: ['get'] },
+      { path: '/all', methods: ['get'] },
+      { path: '/:mechanicId/verify-document', methods: ['get'] },
       { path: '/profile', methods: ['put'] },
       { path: '/profile/image', methods: ['put'] },
       { path: '/update-status', methods: ['put'] },
       { path: '/skill-service', methods: ['put'] },
       { path: '/location', methods: ['put'] },
       { path: '/verify-document', methods: ['put'] },
+      { path: '/verify-document/status', methods: ['put'] },
     ]);
   });
 
@@ -111,4 +119,24 @@ describe('mechanic router', () => {
       true,
     );
   });
+
+  it('registers /verify-document/status with no auth middleware (internal-only, gateway-called)', () => {
+    const layer = (router.stack as RouteLayer[]).find(
+      (l) => l.route?.path === '/verify-document/status',
+    ) as unknown as { route: { stack: unknown[] } };
+
+    // Only the controller handler is in the chain — no requireAuth/requireAuthForSetup.
+    expect(layer.route.stack).toHaveLength(1);
+  });
+
+  it.each(['/all', '/:mechanicId/verify-document'])(
+    'registers %s with no auth middleware (internal-only, gateway-called)',
+    (path) => {
+      const layer = (router.stack as RouteLayer[]).find(
+        (l) => l.route?.path === path,
+      ) as unknown as { route: { stack: unknown[] } };
+
+      expect(layer.route.stack).toHaveLength(1);
+    },
+  );
 });

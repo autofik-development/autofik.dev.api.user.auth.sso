@@ -1,6 +1,8 @@
 import { Repository } from 'typeorm';
 import { AppDataSource, getMinioClient } from '../config';
 import { Mechanic, MechanicKyc } from '../entities';
+import { KycStatus } from '../enum';
+import { AuthError, ErrorCodeUtiles } from '../utils';
 
 export class MechanicVerifyDocumentService {
   private kycRepository: Repository<MechanicKyc>;
@@ -70,6 +72,25 @@ export class MechanicVerifyDocumentService {
       created.nationalIdPath = filePath;
     }
     return await this.kycRepository.save(created);
+  }
+
+  // Sets the KYC review status directly from the caller's value (e.g.
+  // 'approved'/'rejected' from an upstream admin gateway) — this endpoint has
+  // no app-level auth, so it must only ever be reachable from a trusted
+  // internal caller, never exposed publicly.
+  async updateKycStatus(mechanicId: string, status: KycStatus): Promise<MechanicKyc> {
+    const existing = await this.kycRepository.findOne({ where: { mechanicId } });
+
+    if (!existing) {
+      throw new AuthError(
+        ErrorCodeUtiles.KYC_NOT_FOUND.code,
+        ErrorCodeUtiles.KYC_NOT_FOUND.statusCode,
+        ErrorCodeUtiles.KYC_NOT_FOUND.message,
+      );
+    }
+
+    existing.status = status;
+    return await this.kycRepository.save(existing);
   }
 
   async uploadDocument(
