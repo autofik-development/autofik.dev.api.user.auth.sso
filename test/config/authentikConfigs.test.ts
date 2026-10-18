@@ -81,7 +81,7 @@ describe('AuthentikClient', () => {
       expect(hoisted.mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           baseURL: 'https://authentik.example.com',
-          timeout: 15000,
+          timeout: 60000,
           headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
         }),
       );
