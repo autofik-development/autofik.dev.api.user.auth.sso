@@ -22,6 +22,8 @@ import {
 import {
   QueryRedactionSpanProcessor,
   QuietSpanExporter,
+  UNTRACKED_ENDPOINTS,
+  buildAutoInstrumentationConfig,
   createTextMapPropagator,
   parseSampleRatio,
   redactQueryString,
@@ -171,6 +173,51 @@ describe('redactUrlQuery', () => {
     ['https://h/api/user/verify-token', 'https://h/api/user/verify-token'],
   ])('redacts %j to %j', (url, expected) => {
     expect(redactUrlQuery(url)).toBe(expected);
+  });
+});
+
+describe('buildAutoInstrumentationConfig', () => {
+  it('disables the background infra instrumentations (net, dns, pg, redis, ioredis)', () => {
+    const config = buildAutoInstrumentationConfig();
+
+    expect(config['@opentelemetry/instrumentation-net']).toEqual({ enabled: false });
+    expect(config['@opentelemetry/instrumentation-dns']).toEqual({ enabled: false });
+    expect(config['@opentelemetry/instrumentation-pg']).toEqual({ enabled: false });
+    expect(config['@opentelemetry/instrumentation-redis']).toEqual({ enabled: false });
+    expect(config['@opentelemetry/instrumentation-ioredis']).toEqual({ enabled: false });
+  });
+
+  it('disables fs and router (express 5 routes through router, already covered)', () => {
+    const config = buildAutoInstrumentationConfig();
+
+    expect(config['@opentelemetry/instrumentation-fs']).toEqual({ enabled: false });
+    expect(config['@opentelemetry/instrumentation-router']).toEqual({ enabled: false });
+  });
+
+  it('drops express middleware/request_handler layer spans but keeps router spans', () => {
+    const config = buildAutoInstrumentationConfig();
+    const expressConfig = config['@opentelemetry/instrumentation-express'] as {
+      ignoreLayersType: string[];
+    };
+
+    expect(expressConfig.ignoreLayersType).toEqual(['middleware', 'request_handler']);
+    expect(expressConfig.ignoreLayersType).not.toContain('router');
+  });
+
+  it('ignores incoming requests to untracked endpoints only', () => {
+    const config = buildAutoInstrumentationConfig();
+    const httpConfig = config['@opentelemetry/instrumentation-http'] as {
+      ignoreIncomingRequestHook: (req: { url?: string }) => boolean;
+    };
+
+    expect(httpConfig.ignoreIncomingRequestHook({ url: '/health' })).toBe(true);
+    expect(httpConfig.ignoreIncomingRequestHook({ url: '/api-docs/index.html' })).toBe(true);
+    expect(httpConfig.ignoreIncomingRequestHook({ url: '/api/user/profile' })).toBe(false);
+    expect(httpConfig.ignoreIncomingRequestHook({ url: undefined })).toBe(false);
+  });
+
+  it('UNTRACKED_ENDPOINTS matches what the http hook actually ignores', () => {
+    expect(UNTRACKED_ENDPOINTS).toEqual(['/health', '/api-docs']);
   });
 });
 

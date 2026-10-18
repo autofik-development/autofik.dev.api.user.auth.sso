@@ -24,6 +24,7 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic
 import {
   QueryRedactionSpanProcessor,
   QuietSpanExporter,
+  buildAutoInstrumentationConfig,
   createTextMapPropagator,
   parseSampleRatio,
 } from './utils/telemetryUtiles';
@@ -32,11 +33,6 @@ import {
 // span export off — trace context still passes through (see spanProcessors).
 const isTest = process.env.NODE_ENV === 'test';
 const isExportEnabled = process.env.JAEGER_ENABLED !== 'false';
-
-// Endpoints excluded from tracking — health checks and swagger docs (its UI
-// assets live under /api-docs/* too) would otherwise flood every trace
-// backend with noise.
-const UNTRACKED_ENDPOINTS = ['/health', '/api-docs'];
 
 // Upper bound on the final span flush at SIGTERM/SIGINT, so an unreachable
 // Jaeger can't hold the process past the orchestrator's grace period (each
@@ -78,26 +74,10 @@ if (!isTest) {
     // answers with 404.
     metricReaders: [],
     logRecordProcessors: [],
-    instrumentations: [
-      getNodeAutoInstrumentations({
-        '@opentelemetry/instrumentation-http': {
-          ignoreIncomingRequestHook: (req) =>
-            UNTRACKED_ENDPOINTS.some((endpoint) => req.url?.startsWith(endpoint)),
-        },
-        // Command name only: the default serializer records the key (every
-        // argument, for GET/DEL), and keys here embed phone numbers
-        // (otp_active:<phone>, sms_otp:<phone>) and session/user ids.
-        '@opentelemetry/instrumentation-ioredis': {
-          dbStatementSerializer: (cmdName) => cmdName,
-        },
-        '@opentelemetry/instrumentation-fs': { enabled: false },
-        // Express 5 routes through the standalone `router` package, which
-        // instrumentation-express already covers; leaving this on as well
-        // wraps every layer twice (duplicate "request handler" spans and a
-        // "middleware - patched" span per middleware).
-        '@opentelemetry/instrumentation-router': { enabled: false },
-      }),
-    ],
+    // See buildAutoInstrumentationConfig for what's disabled/configured and
+    // why — kept there, not inline, so it's unit testable without booting
+    // the real NodeSDK.
+    instrumentations: [getNodeAutoInstrumentations(buildAutoInstrumentationConfig() as any)],
   });
 
   sdk.start();
