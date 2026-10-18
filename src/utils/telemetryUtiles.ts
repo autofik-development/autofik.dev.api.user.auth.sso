@@ -162,6 +162,46 @@ export class QueryRedactionSpanProcessor implements SpanProcessor {
   }
 }
 
+// Endpoints excluded from tracking — health checks and swagger docs (its UI
+// assets live under /api-docs/* too) would otherwise flood every trace
+// backend with noise.
+export const UNTRACKED_ENDPOINTS = ['/health', '/api-docs'];
+
+// Config map for getNodeAutoInstrumentations() in src/tracing.ts, pulled out
+// here (plain data/functions, no @opentelemetry/auto-instrumentations-node
+// import) so the specific instrumentations it turns off/configures are unit
+// testable without booting the real NodeSDK. net/dns/pg/redis/ioredis are
+// disabled entirely — one span per socket/lookup/query/command with no
+// per-span way to quiet just the noisy ones — and Express's per-middleware
+// and per-request-handler layers are dropped, keeping only the route-match
+// span. http keeps ignoreIncomingRequestHook so health checks and the
+// swagger UI's own asset requests don't show up either.
+export function buildAutoInstrumentationConfig(): Record<string, Record<string, unknown>> {
+  return {
+    '@opentelemetry/instrumentation-http': {
+      ignoreIncomingRequestHook: (req: { url?: string }) =>
+        UNTRACKED_ENDPOINTS.some((endpoint) => req.url?.startsWith(endpoint)),
+    },
+    '@opentelemetry/instrumentation-fs': { enabled: false },
+    // Express 5 routes through the standalone `router` package, which
+    // instrumentation-express already covers; leaving this on as well wraps
+    // every layer twice (duplicate "request handler" spans and a
+    // "middleware - patched" span per middleware).
+    '@opentelemetry/instrumentation-router': { enabled: false },
+    '@opentelemetry/instrumentation-net': { enabled: false },
+    '@opentelemetry/instrumentation-dns': { enabled: false },
+    '@opentelemetry/instrumentation-pg': { enabled: false },
+    '@opentelemetry/instrumentation-redis': { enabled: false },
+    '@opentelemetry/instrumentation-ioredis': { enabled: false },
+    '@opentelemetry/instrumentation-express': {
+      // Typed as ExpressLayerType[] upstream; these two string values are
+      // exactly its enum values ('router' is kept, so route-match spans
+      // still show which endpoint matched).
+      ignoreLayersType: ['middleware', 'request_handler'],
+    },
+  };
+}
+
 // Wraps the OTLP exporter so a Jaeger outage is logged once when export
 // starts failing and once when it recovers, instead of once per failed batch
 // (every few seconds) for as long as the outage lasts. The BatchSpanProcessor
