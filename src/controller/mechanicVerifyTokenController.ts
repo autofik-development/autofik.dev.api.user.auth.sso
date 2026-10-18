@@ -4,7 +4,7 @@ import {
   MechanicVerifyTokenResponse,
 } from '../services/mechanicVerifyTokenService';
 import { MechanicService } from '../services/mechanicService';
-import { ApiResponse, ErrorCodeUtiles } from '../utils';
+import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
 
 export class MechanicVerifyTokenController {
   private verifyTokenService = new MechanicVerifyTokenService();
@@ -21,6 +21,7 @@ export class MechanicVerifyTokenController {
       if (!mechanicId) {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
       }
+      setEndUserAttributes('mechanic', mechanicId);
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
       const mechanic = await this.mechanicService.findById(String(mechanicId));
       if (mechanic?.serviceCode && mechanic.serviceCode !== serviceCode) {

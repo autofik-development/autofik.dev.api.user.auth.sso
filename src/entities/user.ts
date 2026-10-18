@@ -15,6 +15,7 @@ import { OtpVerification } from './userVerifyOtp';
 import { VerifyProfile } from './userVerifyProfile';
 import { VerifyToken } from './userVerifyToken';
 import { GarageProfile } from './userGarageProfile';
+import { MechanicRatingLog } from './mechanicRatingLog';
 import { Role, LoginType, UserStatus } from '../enum';
 
 @Entity('users')
@@ -102,4 +103,7 @@ export class User {
 
   @OneToOne(() => GarageProfile, (garageProfile) => garageProfile.user)
   garageProfile?: GarageProfile;
+
+  @OneToMany(() => MechanicRatingLog, (ratingLog) => ratingLog.user)
+  ratingLogs!: MechanicRatingLog[];
 }

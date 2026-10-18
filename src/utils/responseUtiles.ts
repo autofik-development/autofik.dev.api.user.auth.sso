@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { Language } from '../enum';
 import { translateMessage } from './translate.helper';
+import { traceLogFields } from './telemetryUtiles';
 
 export type ApiStatus = 'success' | 'failure' | 'error';
 
@@ -84,6 +85,16 @@ export class ApiResponse {
     details?: Record<string, unknown>,
     state?: string,
   ): void {
+    // Every error response funnels through here, so this one line is what
+    // joins a 5xx in the logs to its trace in Jaeger (trace_id/span_id) and
+    // to the endpoint (state). Never `message`/`details`: upstream error text
+    // can carry phone numbers.
+    console.error('[ApiResponse] error response', {
+      status: statusCode,
+      code,
+      ...(state ? { state } : {}),
+      ...traceLogFields(),
+    });
     res.status(statusCode).json({
       status: 'error',
       message: translateMessage(message, resolveLang(res)),

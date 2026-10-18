@@ -6,6 +6,7 @@ export * from './mechanic';
 export * from './mechanicAuthIdentity';
 export * from './mechanicProfile';
 export * from './mechanicRate';
+export * from './mechanicRatingLog';
 export * from './mechanicSkillService';
 export * from './mechanicLocation';
 export * from './mechanicVerifyDocument';

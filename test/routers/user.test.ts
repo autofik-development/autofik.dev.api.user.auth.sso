@@ -31,6 +31,7 @@ vi.mock('../../src/controller', () => ({
     'updateVehicle',
     'deleteVehicle',
   ]),
+  MechanicRateController: makeController(['rateMechanic']),
 }));
 
 vi.mock('../../src/middleware/userMiddleware', () => ({
@@ -81,6 +82,7 @@ describe('user router', () => {
       { path: '/vehicles/:id', methods: ['get'] },
       { path: '/vehicles/:id', methods: ['patch'] },
       { path: '/vehicles/:id', methods: ['delete'] },
+      { path: '/mechanic/rate', methods: ['post'] },
     ]);
   });
 });

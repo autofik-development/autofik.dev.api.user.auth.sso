@@ -1,10 +1,24 @@
 import { Request, Response } from 'express';
-import { MechanicProfileService, MechanicSessionServiceUtiles } from '../services';
-import { AuthError, ErrorCodeUtiles, ApiResponse } from '../utils';
+import {
+  MechanicProfileService,
+  MechanicSessionServiceUtiles,
+  MechanicSkillServiceService,
+  MechanicRateService,
+} from '../services';
+import {
+  AuthError,
+  ErrorCodeUtiles,
+  ApiResponse,
+  NAME_RE,
+  EMAIL_RE,
+  setEndUserAttributes,
+} from '../utils';
 
 export class MechanicProfileController {
   private profileService = new MechanicProfileService();
   private sessionService = new MechanicSessionServiceUtiles();
+  private skillService = new MechanicSkillServiceService();
+  private rateService = new MechanicRateService();
 
   constructor() {
     this.getProfile = this.getProfile.bind(this);
@@ -16,6 +30,18 @@ export class MechanicProfileController {
   private formatProfile(profile: Record<string, any> | null) {
     if (!profile) return null;
     const { createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = profile;
+    return rest;
+  }
+
+  private formatSkillService(skillService: Record<string, any> | null) {
+    if (!skillService) return null;
+    const {
+      mechanicId: _mechanicId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      vehicleSpecializations: _vehicleSpecializations,
+      ...rest
+    } = skillService;
     return rest;
   }
 
@@ -48,6 +74,7 @@ export class MechanicProfileController {
           state,
         );
       }
+      setEndUserAttributes('mechanic', auth.sub);
 
       const mechanic = await this.profileService.findById(auth.sub);
 
@@ -55,7 +82,11 @@ export class MechanicProfileController {
         return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
       }
 
-      const profile = await this.profileService.getProfile(auth.sub);
+      const [profile, skillService, rate] = await Promise.all([
+        this.profileService.getProfile(auth.sub),
+        this.skillService.getSkillService(auth.sub),
+        this.rateService.getRate(auth.sub),
+      ]);
 
       return ApiResponse.success(
         res,
@@ -70,6 +101,8 @@ export class MechanicProfileController {
             referralCode: mechanic.referralCode,
             serviceCode: mechanic.serviceCode,
             profile: this.formatProfile(profile),
+            skillService: this.formatSkillService(skillService),
+            avgRate: rate?.ratingAvg ?? null,
           },
         },
         'Profile retrieved successfully',
@@ -97,7 +130,28 @@ export class MechanicProfileController {
         );
       }
 
-      const { fullName, email } = req.body || {};
+      const { fullName, email, dob } = req.body || {};
+
+      if (fullName && !NAME_RE.test(String(fullName))) {
+        return ApiResponse.failure(
+          res,
+          'fullName must not contain numbers',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
+      if (email && !EMAIL_RE.test(String(email))) {
+        return ApiResponse.failure(
+          res,
+          'email must be a valid email address',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
       const uploadedFile = (req as any).file as Express.Multer.File | undefined;
 
       let profileImage: string | undefined;
@@ -127,6 +181,7 @@ export class MechanicProfileController {
       if (fullName) updates.fullName = String(fullName);
       if (profileImage) updates.profileImage = profileImage;
       if (email) updates.email = String(email);
+      if (dob) updates.dob = String(dob);
 
       await this.profileService.updateProfile(auth.sub, updates);
 

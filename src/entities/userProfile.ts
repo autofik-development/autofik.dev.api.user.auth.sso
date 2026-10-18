@@ -18,6 +18,11 @@ export class UserProfile {
   @Column({ type: 'uuid', name: 'user_id' })
   userId!: string;
 
+  // Public-facing short identifier for the profile. Random 8-digit number
+  // generated at profile creation (see UserService.generateUserProfileId).
+  @Column({ type: 'varchar', name: 'user_profile_id', length: 8, nullable: true, unique: true })
+  userProfileId?: string;
+
   @Column({ type: 'varchar', length: 100, nullable: true })
   username?: string;
 

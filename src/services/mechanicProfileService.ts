@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Repository } from 'typeorm';
 import { AppDataSource, getMinioClient } from '../config';
 import {
@@ -11,7 +12,7 @@ import { KycStatus } from '../enum';
 import { MechanicSessionServiceUtiles } from './mechanicSessionService';
 
 export type MechanicProfileUpdate = Partial<
-  Pick<MechanicProfile, 'fullName' | 'email' | 'profileImage'>
+  Pick<MechanicProfile, 'fullName' | 'email' | 'profileImage' | 'dob'>
 >;
 
 export class MechanicProfileService {
@@ -61,8 +62,24 @@ export class MechanicProfileService {
       return await this.profileRepository.save(existing);
     }
 
-    const created = this.profileRepository.create({ mechanicId, ...updates });
+    const created = this.profileRepository.create({
+      mechanicId,
+      mechanicProfileId: await this.generateMechanicProfileId(),
+      ...updates,
+    });
     return await this.profileRepository.save(created);
+  }
+
+  // Random 8-digit public identifier. Regenerates on collision so it can
+  // never duplicate an existing profile's mechanicProfileId.
+  private async generateMechanicProfileId(): Promise<string> {
+    let candidate: string;
+    let exists: MechanicProfile | null;
+    do {
+      candidate = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+      exists = await this.profileRepository.findOne({ where: { mechanicProfileId: candidate } });
+    } while (exists);
+    return candidate;
   }
 
   async uploadProfileImage(

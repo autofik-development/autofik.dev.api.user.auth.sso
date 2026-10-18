@@ -19,6 +19,19 @@ const mockGetProfile = vi.fn(async () => ({
   profileImage: 'https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg',
 }));
 
+const mockGetSkillService = vi.fn(async () => ({
+  mechanicId: 'mechanic-123',
+  skillTag: ['engine_repair'],
+  vehicleSpecializations: ['sedan'],
+  serviceRadiusKm: 50,
+}));
+
+const mockGetRate = vi.fn(async () => ({
+  mechanicId: 'mechanic-123',
+  ratingAvg: 4.8,
+  ratingCount: 5,
+}));
+
 const mockUpdateProfile = vi.fn(async () => ({
   id: 'profile-123',
   mechanicId: 'mechanic-123',
@@ -50,6 +63,9 @@ vi.mock('../../src/utils', () => ({
   ErrorCodeUtiles: {
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
   },
+  NAME_RE: /^[\p{L}\p{M}\s'.-]+$/u,
+  EMAIL_RE: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  setEndUserAttributes: vi.fn(),
   ApiResponse: {
     success: vi.fn((res: Response, data: unknown, _msg: string, code: string) =>
       res.status(200).json({ status: 'success', code, data }),
@@ -84,8 +100,24 @@ vi.mock('../../src/services/mechanicProfileService', () => ({
   }),
 }));
 
+vi.mock('../../src/services/mechanicSkillService', () => ({
+  MechanicSkillServiceService: vi.fn().mockImplementation(function () {
+    return {
+      getSkillService: mockGetSkillService,
+    };
+  }),
+}));
+
+vi.mock('../../src/services/mechanicRateService', () => ({
+  MechanicRateService: vi.fn().mockImplementation(function () {
+    return {
+      getRate: mockGetRate,
+    };
+  }),
+}));
+
 import { MechanicProfileController } from '../../src/controller/mechanicProfileController';
-import { AuthError } from '../../src/utils';
+import { AuthError, setEndUserAttributes } from '../../src/utils';
 
 function makeRes() {
   const json = vi.fn();
@@ -132,6 +164,26 @@ describe('MechanicProfileController', () => {
       expect(mockGetProfile).not.toHaveBeenCalled();
     });
 
+    it('tags the trace with the verified account id and the mechanic role only', async () => {
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123', deviceId: 'device-1' } } as unknown as Request;
+      const { res } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(setEndUserAttributes).toHaveBeenCalledTimes(1);
+      expect(setEndUserAttributes).toHaveBeenCalledWith('mechanic', 'mechanic-123');
+    });
+
+    it('does not tag the trace when the request is unauthenticated', async () => {
+      const controller = new MechanicProfileController();
+      const { res } = makeRes();
+
+      await controller.getProfile({} as unknown as Request, res);
+
+      expect(setEndUserAttributes).not.toHaveBeenCalled();
+    });
+
     it('returns formatted profile data', async () => {
       const controller = new MechanicProfileController();
       const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
@@ -141,6 +193,8 @@ describe('MechanicProfileController', () => {
 
       expect(mockFindById).toHaveBeenCalledWith('mechanic-123');
       expect(mockGetProfile).toHaveBeenCalledWith('mechanic-123');
+      expect(mockGetSkillService).toHaveBeenCalledWith('mechanic-123');
+      expect(mockGetRate).toHaveBeenCalledWith('mechanic-123');
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -155,7 +209,51 @@ describe('MechanicProfileController', () => {
                 fullName: 'John Doe',
                 email: 'john@example.com',
               }),
+              skillService: expect.objectContaining({
+                skillTag: ['engine_repair'],
+                serviceRadiusKm: 50,
+              }),
+              avgRate: 4.8,
             }),
+          }),
+        }),
+      );
+      const payload = json.mock.calls[0][0];
+      expect(payload.data.mechanic.skillService.mechanicId).toBeUndefined();
+      expect(payload.data.mechanic.skillService.vehicleSpecializations).toBeUndefined();
+    });
+
+    it('returns avgRate: null when the mechanic has no rating aggregate yet', async () => {
+      mockGetRate.mockResolvedValueOnce(null);
+
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mechanic: expect.objectContaining({ avgRate: null }),
+          }),
+        }),
+      );
+    });
+
+    it('returns a null skillService when the skill-service record does not exist', async () => {
+      mockGetSkillService.mockResolvedValueOnce(null);
+
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            mechanic: expect.objectContaining({ skillService: null }),
           }),
         }),
       );
@@ -324,6 +422,36 @@ describe('MechanicProfileController', () => {
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({ code: 'PROFILE_UPDATE_SUCCESS' }),
       );
+    });
+
+    it('returns 400 when fullName contains a number', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { fullName: 'John Doe 2' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
+    });
+
+    it('returns 400 when email is not a valid email address', async () => {
+      const controller = new MechanicProfileController();
+      const req = {
+        auth: { sub: 'mechanic-123', sessionId: 'session-123' },
+        body: { email: 'not-an-email' },
+      } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.updateProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(mockUpdateProfile).not.toHaveBeenCalled();
     });
 
     it('uploads a new profile image when file is provided', async () => {

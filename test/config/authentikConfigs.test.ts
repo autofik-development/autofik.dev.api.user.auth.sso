@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 
 const hoisted = vi.hoisted(() => {
   const mockPost = vi.fn();
@@ -38,7 +44,11 @@ vi.mock('axios', () => {
   return { default: fn };
 });
 
-import { AuthentikClient, AuthentikConfig } from '../../src/config/authentikConfigs';
+import {
+  AuthentikClient,
+  AuthentikConfig,
+  authentikEndpointTemplate,
+} from '../../src/config/authentikConfigs';
 
 const baseConfig: AuthentikConfig = {
   baseUrl: 'https://authentik.example.com/',
@@ -71,7 +81,7 @@ describe('AuthentikClient', () => {
       expect(hoisted.mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
           baseURL: 'https://authentik.example.com',
-          timeout: 15000,
+          timeout: 60000,
           headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
         }),
       );
@@ -1843,5 +1853,93 @@ describe('AuthentikClient', () => {
       const initialCallUrl = hoisted.mockAxiosCallable.mock.calls[0][0].url as string;
       expect(initialCallUrl).toContain('/api/v3/flows/executor/default-recovery-flow/');
     });
+  });
+});
+
+describe('authentikEndpointTemplate', () => {
+  it.each([
+    ['/api/v3/core/users/', '/api/v3/core/users/'],
+    ['/api/v3/core/users/?username=85512345678', '/api/v3/core/users/'],
+    ['/api/v3/core/users/42/set_password/', '/api/v3/core/users/{id}/set_password/'],
+    ['/api/v3/core/users/42/', '/api/v3/core/users/{id}/'],
+    [
+      '/api/v3/core/authenticated_sessions/1c9a2f0e-6a43-4f7b-9d3e-0b8e5b8f2a11/',
+      '/api/v3/core/authenticated_sessions/{id}/',
+    ],
+    ['/api/v3/core/tokens/tg-42-device-abc/view_key/', '/api/v3/core/tokens/{id}/view_key/'],
+    ['/api/v3/oauth2/access_tokens/?user=42&ordering=-pk', '/api/v3/oauth2/access_tokens/'],
+    ['/api/v3/oauth2/access_tokens/7/', '/api/v3/oauth2/access_tokens/{id}/'],
+    ['/api/v3/core/groups/3/add_user/', '/api/v3/core/groups/{id}/add_user/'],
+    ['/application/o/token/', '/application/o/token/'],
+    ['https://authentik.example.com/api/v3/core/users/42/?x=1', '/api/v3/core/users/{id}/'],
+    [undefined, ''],
+  ])('maps %j to %j', (url, expected) => {
+    expect(authentikEndpointTemplate(url)).toBe(expected);
+  });
+});
+
+describe('AuthentikClient request spans', () => {
+  const exporter = new InMemorySpanExporter();
+
+  // The client's tracer was taken from the global API at import time; it
+  // starts delegating to this provider once it is registered globally.
+  beforeAll(() => {
+    trace.setGlobalTracerProvider(
+      new BasicTracerProvider({ spanProcessors: [new SimpleSpanProcessor(exporter)] }),
+    );
+  });
+
+  afterAll(() => {
+    trace.disable();
+  });
+
+  beforeEach(() => {
+    resetMocks();
+    exporter.reset();
+  });
+
+  function interceptors() {
+    new AuthentikClient(baseConfig);
+    const [onRequest] = hoisted.mockRequestInterceptorUse.mock.calls[0];
+    const [onFulfilled, onRejected] = hoisted.mockInterceptorUse.mock.calls[0];
+    return { onRequest, onFulfilled, onRejected };
+  }
+
+  it('names the span after the route template — no query string, ids or phone number', () => {
+    const { onRequest, onFulfilled } = interceptors();
+
+    const config = onRequest({ method: 'get', url: '/api/v3/core/users/?username=85512345678' });
+    onFulfilled({ config });
+
+    const [span] = exporter.getFinishedSpans();
+    expect(span.name).toBe('authentik.GET /api/v3/core/users/');
+    expect(span.attributes).toEqual({
+      'peer.service': 'authentik',
+      'authentik.endpoint': '/api/v3/core/users/',
+    });
+    expect(span.status.code).toBe(SpanStatusCode.OK);
+    expect(JSON.stringify(span.attributes)).not.toContain('85512345678');
+  });
+
+  it('templates object lookups and records failures on the span', async () => {
+    const { onRequest, onRejected } = interceptors();
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const config = onRequest({
+      method: 'delete',
+      url: '/api/v3/core/tokens/tg-42-device-abc/',
+    });
+    const err = { config, response: { status: 500, data: { detail: 'boom' } } };
+    await expect(onRejected(err)).rejects.toBe(err);
+
+    const [span] = exporter.getFinishedSpans();
+    expect(span.name).toBe('authentik.DELETE /api/v3/core/tokens/{id}/');
+    expect(span.attributes['error.message']).toBe('boom');
+    expect(span.status).toEqual({ code: SpanStatusCode.ERROR, message: 'boom' });
+    expect(
+      JSON.stringify({ name: span.name, attributes: span.attributes, events: span.events }),
+    ).not.toContain('device-abc');
+
+    consoleErrorSpy.mockRestore();
   });
 });

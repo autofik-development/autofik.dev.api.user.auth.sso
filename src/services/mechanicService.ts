@@ -68,9 +68,22 @@ export class MechanicService {
   async createFreelanceProfile(mechanicId: string): Promise<MechanicProfile> {
     const profile = this.profileRepository.create({
       mechanicId,
+      mechanicProfileId: await this.generateMechanicProfileId(),
     });
 
     return await this.profileRepository.save(profile);
+  }
+
+  // Random 8-digit public identifier. Regenerates on collision so it can
+  // never duplicate an existing profile's mechanicProfileId.
+  private async generateMechanicProfileId(): Promise<string> {
+    let candidate: string;
+    let exists: MechanicProfile | null;
+    do {
+      candidate = String(crypto.randomInt(0, 100000000)).padStart(8, '0');
+      exists = await this.profileRepository.findOne({ where: { mechanicProfileId: candidate } });
+    } while (exists);
+    return candidate;
   }
 
   async updateLoginType(id: string, loginType: LoginType): Promise<void> {

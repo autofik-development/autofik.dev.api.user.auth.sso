@@ -129,10 +129,14 @@ docker compose -f docker/docker-compose.yaml up jaeger
 # http://localhost:16686
 ```
 
-- `JAEGER_ENABLED=false` turns tracing off entirely (it's always off when `NODE_ENV=test`).
-- `JAEGER_EXPORTER_OTLP_ENDPOINT` points at Jaeger's OTLP/HTTP receiver — swap it for any other OTLP-compatible collector.
-- `JAEGER_SAMPLE_RATIO` (0–1) controls what fraction of requests get traced; lower it in high-traffic environments.
-- The `/health` endpoint is excluded from tracing to avoid noise from health checks.
+- `JAEGER_ENABLED=false` turns span export off; W3C trace context (`traceparent`) is still passed through, so a trace from the gateway is not cut in two here. Tracing is always off when `NODE_ENV=test`.
+- `JAEGER_EXPORTER_OTLP_ENDPOINT` points at Jaeger's OTLP/HTTP receiver (protobuf) — swap it for any other OTLP-compatible collector.
+- `JAEGER_SAMPLE_RATIO` (0–1, clamped; unparseable means 1) controls what fraction of traces *started here* are kept. A request carrying the gateway's `traceparent` follows the gateway's sampling decision.
+- The `/health` and `/api-docs` endpoints are excluded from tracing to avoid noise from health checks.
+
+**One trace across services.** The SOS internal gateway (`autofik-sos-gateway`) and the SOS service (`autofik-sos-service`) use the same four `JAEGER_*` variables and W3C `traceparent`/`tracestate`/`baggage` propagation (set explicitly in `src/tracing.ts`). A request through the gateway therefore shows up in Jaeger as one trace: the gateway's `sso verify-token` / `sso profile` calls have this service's server spans under them, and the SOS request follows in the same trace.
+
+**What never reaches Jaeger.** Query-string values are replaced with `REDACTED` before export (the OAuth callback's `code`/`state`, Authentik's `?username=` lookups); Redis spans record the command name only, because keys embed phone numbers; Authentik span names use a path template, not the raw path. No request headers are recorded. Verified requests carry `enduser.id` (the opaque account UUID) and `enduser.role` on the server span. Error responses are logged with the request's `trace_id`/`span_id`.
 
 ---
 

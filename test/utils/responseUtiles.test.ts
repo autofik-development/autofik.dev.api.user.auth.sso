@@ -1,5 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Response } from 'express';
+
+const hoisted = vi.hoisted(() => ({
+  mockTraceLogFields: vi.fn((): { trace_id?: string; span_id?: string } => ({})),
+}));
+
+vi.mock('../../src/utils/telemetryUtiles', () => ({
+  traceLogFields: hoisted.mockTraceLogFields,
+}));
 
 import { ApiResponse } from '../../src/utils/responseUtiles';
 import { Language } from '../../src/enum';
@@ -160,6 +168,73 @@ describe('ApiResponse', () => {
       const failurePayload = failure.json.mock.calls[0][0];
       expect(successPayload.state).toBe('user_otp_resend');
       expect(failurePayload.state).toBe('user_otp_resend');
+    });
+  });
+
+  describe('error correlation log line', () => {
+    let consoleErrorSpy: MockInstance<typeof console.error>;
+
+    beforeEach(() => {
+      consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      hoisted.mockTraceLogFields.mockClear();
+    });
+
+    afterEach(() => {
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('logs status, code, state and the active trace/span id once per error response', () => {
+      hoisted.mockTraceLogFields.mockReturnValueOnce({
+        trace_id: '0af7651916cd43dd8448eb211c80319c',
+        span_id: 'b7ad6b7169203331',
+      });
+      const { res } = makeRes();
+
+      ApiResponse.error(res, 'boom', 'INTERNAL_SERVER_ERROR', 500, undefined, 'user_profile_get');
+
+      expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[ApiResponse] error response', {
+        status: 500,
+        code: 'INTERNAL_SERVER_ERROR',
+        state: 'user_profile_get',
+        trace_id: '0af7651916cd43dd8448eb211c80319c',
+        span_id: 'b7ad6b7169203331',
+      });
+    });
+
+    it('omits state and trace fields when there are none', () => {
+      const { res } = makeRes();
+
+      ApiResponse.error(res, 'Service degraded', 'HEALTH_DEGRADED', 503);
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith('[ApiResponse] error response', {
+        status: 503,
+        code: 'HEALTH_DEGRADED',
+      });
+    });
+
+    it('never logs the message or details, which can carry upstream error text', () => {
+      const { res, json } = makeRes();
+
+      ApiResponse.error(res, 'getTokensByPassword(85512345678): failed', 'INTERNAL_SERVER_ERROR', 500, {
+        phone: '+85512345678',
+      });
+
+      expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain('85512345678');
+      // The response body itself is unchanged.
+      expect(json).toHaveBeenCalledWith({
+        status: 'error',
+        message: 'getTokensByPassword(85512345678): failed',
+        code: 'INTERNAL_SERVER_ERROR',
+        details: { phone: '+85512345678' },
+      });
+    });
+
+    it('is not written for success or failure responses', () => {
+      ApiResponse.success(makeRes().res, { ok: true });
+      ApiResponse.failure(makeRes().res, 'Bad input', 'BAD_INPUT');
+
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
   });
 

@@ -13,11 +13,11 @@ export class MechanicRate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'uuid', name: 'mechanic_id' })
+  @Column({ type: 'uuid', name: 'mechanic_id', unique: true })
   mechanicId!: string;
 
-  @Column({ type: 'decimal', name: 'rating_avg', precision: 3, scale: 2, nullable: true })
-  ratingAvg?: string;
+  @Column({ type: 'float', name: 'rating_avg', nullable: true })
+  ratingAvg?: number;
 
   @Column({ type: 'int', name: 'rating_count', default: 0 })
   ratingCount!: number;

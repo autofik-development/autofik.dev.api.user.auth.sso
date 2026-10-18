@@ -5,6 +5,7 @@ export * from './userInfoController';
 export * from './userVehicleController';
 export * from './mechanicProfileController';
 export * from './mechanicInfoController';
+export * from './mechanicRateController';
 export * from './mechanicSkillServiceController';
 export * from './mechanicLocationController';
 export * from './mechanicVerifyDocumentController';

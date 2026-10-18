@@ -1,17 +1,19 @@
 import { Request, Response } from 'express';
 import { UserGender } from '../enum';
-import { UserOtpService, UserService } from '../services';
+import { UserOtpService, UserService, UserVehicleService } from '../services';
 import {
   AuthentikServiceUtiles,
   SessionServiceUtiles,
   AuthError,
   ErrorCodeUtiles,
   ApiResponse,
+  setEndUserAttributes,
 } from '../utils';
 
 export class UserProfileController {
   private otpService = new UserOtpService();
   private userService = new UserService();
+  private vehicleService = new UserVehicleService();
   private authentikService = new AuthentikServiceUtiles();
   private sessionService = new SessionServiceUtiles();
 
@@ -70,6 +72,7 @@ export class UserProfileController {
           state,
         );
       }
+      setEndUserAttributes('user', auth.sub);
 
       const user = await this.userService.findById(auth.sub);
 
@@ -78,6 +81,10 @@ export class UserProfileController {
       }
 
       const profile = await this.userService.getProfile(auth.sub);
+      const vehicles = await this.vehicleService.listVehicles(auth.sub);
+      const activeVehicles = vehicles
+        .filter((vehicle) => vehicle.isActive)
+        .map(({ userId: _userId, ...rest }) => rest);
 
       return ApiResponse.success(
         res,
@@ -90,6 +97,7 @@ export class UserProfileController {
             userStatus: user.userStatus,
             serviceCode: user.serviceCode,
             profile: this.formatProfile(profile),
+            vehicles: activeVehicles,
           },
         },
         'Profile retrieved successfully',

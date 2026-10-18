@@ -50,6 +50,16 @@ export class UserVehicleController {
     return undefined;
   }
 
+  private parseBoolean(value: unknown): boolean | undefined {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === 'true') return true;
+      if (normalized === 'false') return false;
+    }
+    return undefined;
+  }
+
   async listVehicles(req: Request, res: Response) {
     const state = 'user_vehicle_list';
     try {
@@ -63,9 +73,10 @@ export class UserVehicleController {
           state,
         );
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
+      const activeVehicles = vehicles.filter((v) => v.isActive);
       return ApiResponse.success(
         res,
-        { vehicles: vehicles.map((v) => this.formatVehicle(v)) },
+        { vehicles: activeVehicles.map((v) => this.formatVehicle(v)) },
         'Vehicles retrieved successfully',
         'VEHICLE_LIST_SUCCESS',
         200,
@@ -114,13 +125,39 @@ export class UserVehicleController {
           401,
           state,
         );
-      const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
+      const { carBrand, carModel, carModelYear, fuelType, licensePlate, isActive } = req.body || {};
+      const uploadedFile = (req as any).file as Express.Multer.File | undefined;
+
+      let image: string | undefined;
+      if (uploadedFile) {
+        try {
+          image = await this.vehicleService.uploadNewVehicleImage(
+            auth.sub,
+            uploadedFile.buffer,
+            uploadedFile.mimetype,
+            uploadedFile.originalname,
+          );
+        } catch (uploadErr) {
+          console.error('[createVehicle] Minio upload failed:', uploadErr);
+          return ApiResponse.error(
+            res,
+            uploadErr instanceof Error ? uploadErr.message : 'Failed to upload vehicle image',
+            'UPLOAD_ERROR',
+            500,
+            undefined,
+            state,
+          );
+        }
+      }
+
       const vehicle = await this.vehicleService.createVehicle(auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
         carModel: carModel ? String(carModel) : undefined,
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
         licensePlate: licensePlate ? String(licensePlate) : undefined,
+        image,
+        isActive: this.parseBoolean(isActive),
       });
 
       const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
@@ -155,13 +192,44 @@ export class UserVehicleController {
           401,
           state,
         );
-      const { carBrand, carModel, carModelYear, fuelType, licensePlate } = req.body || {};
-      const vehicle = await this.vehicleService.updateVehicle(String(req.params.id), auth.sub, {
+      const { carBrand, carModel, carModelYear, fuelType, licensePlate, isActive } = req.body || {};
+      const uploadedFile = (req as any).file as Express.Multer.File | undefined;
+      const vehicleId = String(req.params.id);
+
+      let image: string | undefined;
+      if (uploadedFile) {
+        try {
+          image = await this.vehicleService.replaceVehicleImage(
+            vehicleId,
+            auth.sub,
+            uploadedFile.buffer,
+            uploadedFile.mimetype,
+            uploadedFile.originalname,
+          );
+        } catch (uploadErr) {
+          if (uploadErr instanceof AuthError) {
+            return this.handleError(res, uploadErr, state);
+          }
+          console.error('[updateVehicle] Minio upload failed:', uploadErr);
+          return ApiResponse.error(
+            res,
+            uploadErr instanceof Error ? uploadErr.message : 'Failed to upload vehicle image',
+            'UPLOAD_ERROR',
+            500,
+            undefined,
+            state,
+          );
+        }
+      }
+
+      const vehicle = await this.vehicleService.updateVehicle(vehicleId, auth.sub, {
         carBrand: carBrand ? String(carBrand) : undefined,
         carModel: carModel ? String(carModel) : undefined,
         carModelYear: carModelYear ? String(carModelYear) : undefined,
         fuelType: this.parseFuelType(fuelType),
         licensePlate: licensePlate ? String(licensePlate) : undefined,
+        image,
+        isActive: this.parseBoolean(isActive),
       });
       return ApiResponse.success(
         res,
