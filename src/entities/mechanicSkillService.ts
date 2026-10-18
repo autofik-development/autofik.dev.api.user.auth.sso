@@ -5,10 +5,12 @@ import {
   CreateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { Mechanic } from './mechanic';
 
 @Entity('mechanic_skill_services')
+@Index(['mechanicId'])
 export class MechanicSkillService {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

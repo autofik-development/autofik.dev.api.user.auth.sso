@@ -269,3 +269,49 @@ describe('MechanicVerifyTokenController.list', () => {
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ message: 'Internal server error' }));
   });
 });
+
+describe('MechanicVerifyTokenController.list with the mechanic loaded by the auth middleware', () => {
+  let controller: MechanicVerifyTokenController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockToResponseList.mockImplementation((tokens: unknown[]) => tokens);
+    controller = new MechanicVerifyTokenController();
+  });
+
+  it('answers from req.authMechanic without querying the mechanic again', async () => {
+    hoisted.mockFindByMechanicId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = {
+      auth: { sub: MECHANIC_ID },
+      authMechanic: { serviceCode: SERVICE_CODE, mechanicId: '87654321' },
+      headers: { 'service-code': SERVICE_CODE },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [{ ...verifiedToken, mechanicId: '87654321', serviceCode: SERVICE_CODE }],
+      }),
+    );
+  });
+
+  it('still rejects a service-code mismatch, before any query', async () => {
+    const req = {
+      auth: { sub: MECHANIC_ID },
+      authMechanic: { serviceCode: 'stored-service-code' },
+      headers: { 'service-code': SERVICE_CODE },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(hoisted.mockFindByMechanicId).not.toHaveBeenCalled();
+  });
+});

@@ -76,17 +76,16 @@ export class MechanicProfileController {
       }
       setEndUserAttributes('mechanic', auth.sub);
 
-      const mechanic = await this.profileService.findById(auth.sub);
-
-      if (!mechanic) {
-        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
-      }
-
-      const [profile, skillService, rate] = await Promise.all([
+      const [mechanic, profile, skillService, rate] = await Promise.all([
+        req.authMechanic ?? this.profileService.findById(auth.sub),
         this.profileService.getProfile(auth.sub),
         this.skillService.getSkillService(auth.sub),
         this.rateService.getRate(auth.sub),
       ]);
+
+      if (!mechanic) {
+        return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
+      }
 
       return ApiResponse.success(
         res,

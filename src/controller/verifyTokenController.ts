@@ -20,7 +20,7 @@ export class VerifyTokenController {
       }
       setEndUserAttributes('user', userId);
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
-      const user = await this.userService.findById(String(userId));
+      const user = req.authUser ?? (await this.userService.findById(String(userId)));
       if (user?.serviceCode && user.serviceCode !== serviceCode) {
         const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
         return ApiResponse.failure(res, message, code, statusCode, state);

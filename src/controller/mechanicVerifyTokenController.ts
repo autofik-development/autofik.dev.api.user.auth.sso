@@ -23,7 +23,8 @@ export class MechanicVerifyTokenController {
       }
       setEndUserAttributes('mechanic', mechanicId);
       const serviceCode = (req.headers['service-code'] as string | undefined)?.trim();
-      const mechanic = await this.mechanicService.findById(String(mechanicId));
+      const mechanic =
+        req.authMechanic ?? (await this.mechanicService.findById(String(mechanicId)));
       if (mechanic?.serviceCode && mechanic.serviceCode !== serviceCode) {
         const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
         return ApiResponse.failure(res, message, code, statusCode, state);

@@ -6,10 +6,12 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { Mechanic } from './mechanic';
 
 @Entity('mechanic_profiles')
+@Index(['mechanicId'])
 export class MechanicProfile {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

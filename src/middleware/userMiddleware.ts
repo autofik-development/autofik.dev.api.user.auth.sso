@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { MoreThan } from 'typeorm';
+import { FindOptionsWhere, MoreThan } from 'typeorm';
 import { AppDataSource } from '../config';
 import { VerifyToken, User } from '../entities';
 import { TokenStatus, UserStatus } from '../enum';
@@ -17,6 +17,10 @@ declare global {
   namespace Express {
     interface Request {
       auth?: AccessTokenPayload;
+      // The user row loaded here to authenticate the request. The gateway calls
+      // verify-token and profile on every request, so controllers reuse it
+      // instead of fetching the same row again over the database round trip.
+      authUser?: User;
     }
   }
 }
@@ -28,6 +32,21 @@ const UNAUTHORIZED = (res: Response) =>
     ErrorCodeUtiles.INVALID_TOKEN.code,
     401,
   );
+
+// Loads a session together with its user. Deliberately find(), not
+// findOne(): findOne() adds LIMIT 1, and TypeORM runs any LIMIT-plus-join query
+// as two sequential queries (distinct ids first, then the rows). Every caller
+// matches on the primary key through a many-to-one join, so at most one row
+// comes back, and find() returns it in one database round trip instead of two.
+async function findSessionWithUser(
+  where: FindOptionsWhere<VerifyToken>,
+): Promise<VerifyToken | undefined> {
+  const [session] = await AppDataSource.getRepository(VerifyToken).find({
+    where,
+    relations: { user: true },
+  });
+  return session;
+}
 
 export async function requireAuthForSetup(
   req: Request,
@@ -50,11 +69,7 @@ export async function requireAuthForSetup(
 
   if (UUID_RE.test(token)) {
     try {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: token, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
-      });
+      const session = await findSessionWithUser({ id: token, expiresAt: MoreThan(new Date()) });
 
       if (!session?.user) {
         UNAUTHORIZED(res);
@@ -72,6 +87,7 @@ export async function requireAuthForSetup(
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
     } catch {
@@ -90,10 +106,9 @@ export async function requireAuthForSetup(
       return;
     }
     if (boundSessionId) {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: boundSessionId, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
+      const session = await findSessionWithUser({
+        id: boundSessionId,
+        expiresAt: MoreThan(new Date()),
       });
 
       if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
@@ -107,6 +122,7 @@ export async function requireAuthForSetup(
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
       return;
@@ -148,6 +164,7 @@ export async function requireAuthForSetup(
       role: user.role,
       sessionId: session.id,
     };
+    req.authUser = user;
 
     next();
   } catch (err) {
@@ -177,10 +194,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   // Refresh token path: token is a session UUID
   if (UUID_RE.test(token)) {
     try {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: token, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
+      const session = await findSessionWithUser({
+        id: token,
+        status: TokenStatus.SUCCESS,
+        expiresAt: MoreThan(new Date()),
       });
 
       if (!session?.user) {
@@ -199,6 +216,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
     } catch {
@@ -218,10 +236,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
     if (boundSessionId) {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: boundSessionId, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
+      const session = await findSessionWithUser({
+        id: boundSessionId,
+        status: TokenStatus.SUCCESS,
+        expiresAt: MoreThan(new Date()),
       });
 
       if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
@@ -235,6 +253,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
       return;
@@ -276,6 +295,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       role: user.role,
       sessionId: session.id,
     };
+    req.authUser = user;
 
     next();
   } catch (err) {
@@ -309,11 +329,7 @@ export async function requireAuthForVerifyToken(
   // Refresh token path: token is a session UUID
   if (UUID_RE.test(token)) {
     try {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: token, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
-      });
+      const session = await findSessionWithUser({ id: token, expiresAt: MoreThan(new Date()) });
 
       if (!session?.user) {
         UNAUTHORIZED(res);
@@ -330,6 +346,7 @@ export async function requireAuthForVerifyToken(
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
     } catch {
@@ -349,10 +366,9 @@ export async function requireAuthForVerifyToken(
       return;
     }
     if (boundSessionId) {
-      const tokenRepo = AppDataSource.getRepository(VerifyToken);
-      const session = await tokenRepo.findOne({
-        where: { id: boundSessionId, expiresAt: MoreThan(new Date()) },
-        relations: { user: true },
+      const session = await findSessionWithUser({
+        id: boundSessionId,
+        expiresAt: MoreThan(new Date()),
       });
 
       if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
@@ -365,6 +381,7 @@ export async function requireAuthForVerifyToken(
         role: session.user.role,
         sessionId: session.id,
       };
+      req.authUser = session.user;
 
       next();
       return;
@@ -406,6 +423,7 @@ export async function requireAuthForVerifyToken(
       role: user.role,
       sessionId: session.id,
     };
+    req.authUser = user;
 
     next();
   } catch (err) {

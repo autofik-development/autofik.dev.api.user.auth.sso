@@ -268,3 +268,49 @@ describe('VerifyTokenController.list', () => {
     );
   });
 });
+
+describe('VerifyTokenController.list with the user loaded by the auth middleware', () => {
+  let controller: VerifyTokenController;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockToResponseList.mockImplementation((tokens: unknown[]) => tokens);
+    controller = new VerifyTokenController();
+  });
+
+  it('answers from req.authUser without querying the user again', async () => {
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = {
+      auth: { sub: USER_ID },
+      authUser: { serviceCode: SERVICE_CODE, userId: '12345678' },
+      headers: { 'service-code': SERVICE_CODE },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }],
+      }),
+    );
+  });
+
+  it('still rejects a service-code mismatch, before any query', async () => {
+    const req = {
+      auth: { sub: USER_ID },
+      authUser: { serviceCode: 'stored-service-code' },
+      headers: { 'service-code': SERVICE_CODE },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+  });
+});
