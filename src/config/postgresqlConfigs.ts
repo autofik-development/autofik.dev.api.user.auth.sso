@@ -52,6 +52,11 @@ export const createDataSource = (): DataSource => {
       max: dbConfig.maxConnections,
       idleTimeoutMillis: dbConfig.idleTimeoutMillis,
       connectionTimeoutMillis: dbConfig.connectionTimeoutMillis,
+      // The database is reached over a public IP. Without keep-alive probes a
+      // NAT or firewall can drop an idle pooled connection silently, and the
+      // next query on it hangs instead of failing.
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
     },
   };
 
