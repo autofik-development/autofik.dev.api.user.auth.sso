@@ -50,6 +50,8 @@ const mockUpdateProfileVerify = vi.fn(async () => undefined);
 
 const mockSetOnlineStatus = vi.fn(async (_id: string, onlineStatus: string) => onlineStatus);
 
+const mockListAll = vi.fn(async (): Promise<any[]> => []);
+
 vi.mock('../../src/utils', () => ({
   AuthError: class AuthError extends Error {
     constructor(
@@ -96,6 +98,7 @@ vi.mock('../../src/services/mechanicProfileService', () => ({
       uploadProfileImage: mockUploadProfileImage,
       ensureVerificationRecord: mockEnsureVerificationRecord,
       setOnlineStatus: mockSetOnlineStatus,
+      listAll: mockListAll,
     };
   }),
 }));
@@ -886,6 +889,123 @@ describe('MechanicProfileController', () => {
           code: 'SESSION_EXPIRED',
         }),
       );
+    });
+  });
+
+  describe('listMechanics', () => {
+    it('returns an empty list when there are no mechanics', async () => {
+      mockListAll.mockResolvedValueOnce([]);
+
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.listMechanics(req, res);
+
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'success',
+          code: 'MECHANIC_LIST_SUCCESS',
+          data: { mechanics: [] },
+        }),
+      );
+    });
+
+    it('maps each mechanic to a summary with profile, kycStatus and verified', async () => {
+      mockListAll.mockResolvedValueOnce([
+        {
+          id: 'mechanic-1',
+          mechanicId: '11111111',
+          phoneNumber: '+855111111111',
+          role: 'MECHANIC',
+          mechanicType: 'freelance',
+          status: 'online',
+          referralCode: 'REF-1',
+          profile: {
+            fullName: 'Alice',
+            email: 'alice@example.com',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+          kyc: { status: 'approved' },
+          verifyProfiles: [{ verified: true }],
+        },
+      ]);
+
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.listMechanics(req, res);
+
+      expect(status).toHaveBeenCalledWith(200);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            mechanics: [
+              expect.objectContaining({
+                uuid: 'mechanic-1',
+                mechanicId: '11111111',
+                kycStatus: 'approved',
+                verified: true,
+                profile: expect.objectContaining({ fullName: 'Alice' }),
+              }),
+            ],
+          },
+        }),
+      );
+    });
+
+    it('defaults kycStatus to null and verified to false when neither relation is loaded', async () => {
+      mockListAll.mockResolvedValueOnce([
+        {
+          id: 'mechanic-1',
+          mechanicId: '11111111',
+          phoneNumber: '+855111111111',
+          role: 'MECHANIC',
+          mechanicType: 'freelance',
+          status: 'offline',
+          referralCode: 'REF-1',
+          profile: null,
+          kyc: undefined,
+          verifyProfiles: [],
+        },
+      ]);
+
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, json } = makeRes();
+
+      await controller.listMechanics(req, res);
+
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            mechanics: [
+              expect.objectContaining({ kycStatus: null, verified: false, profile: null }),
+            ],
+          },
+        }),
+      );
+    });
+
+    it('returns 500 and logs when listAll throws a generic Error', async () => {
+      mockListAll.mockRejectedValueOnce(new Error('db down'));
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const controller = new MechanicProfileController();
+      const req = {} as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.listMechanics(req, res);
+
+      expect(status).toHaveBeenCalledWith(500);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'db down' }),
+      );
+
+      consoleSpy.mockRestore();
     });
   });
 });

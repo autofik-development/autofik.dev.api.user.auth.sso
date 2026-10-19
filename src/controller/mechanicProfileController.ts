@@ -25,6 +25,7 @@ export class MechanicProfileController {
     this.updateProfile = this.updateProfile.bind(this);
     this.updateProfileImage = this.updateProfileImage.bind(this);
     this.updateOnlineStatus = this.updateOnlineStatus.bind(this);
+    this.listMechanics = this.listMechanics.bind(this);
   }
 
   private formatProfile(profile: Record<string, any> | null) {
@@ -292,6 +293,39 @@ export class MechanicProfileController {
         { onlineStatus },
         'Online status updated successfully',
         'ONLINE_STATUS_UPDATE_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
+  }
+
+  // Admin/gateway triage list of all mechanics. No app-level auth on this
+  // route — it must stay internal-only, never exposed publicly.
+  async listMechanics(req: Request, res: Response) {
+    const state = 'mechanic_list_all';
+    try {
+      const mechanics = await this.profileService.listAll();
+
+      const data = mechanics.map((mechanic) => ({
+        uuid: mechanic.id,
+        mechanicId: mechanic.mechanicId,
+        phoneNumber: mechanic.phoneNumber,
+        role: mechanic.role,
+        mechanicType: mechanic.mechanicType,
+        status: mechanic.status,
+        referralCode: mechanic.referralCode,
+        profile: this.formatProfile(mechanic.profile ?? null),
+        kycStatus: mechanic.kyc?.status ?? null,
+        verified: mechanic.verifyProfiles?.[0]?.verified ?? false,
+      }));
+
+      return ApiResponse.success(
+        res,
+        { mechanics: data },
+        'Mechanics retrieved successfully',
+        'MECHANIC_LIST_SUCCESS',
         200,
         state,
       );

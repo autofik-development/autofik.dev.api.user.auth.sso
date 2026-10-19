@@ -3250,3 +3250,200 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
           description: Missing or invalid access token
+
+  /api/mechanic/verify-document/status:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    put:
+      tags: [Mechanic KYC]
+      summary: Approve or reject a mechanic's verify documents
+      description: >
+        Sets the review status (`approved`/`rejected`) on a mechanic's
+        submitted KYC documents and re-evaluates whether the mechanic is now
+        fully verified. **Internal-only — no bearer token or other
+        application-level auth on this route.** It is meant to be called by a
+        trusted upstream caller (e.g. an admin gateway/service) that is never
+        exposed to the public internet; access must be restricted at the
+        network/gateway layer. On `approved`, all of the mechanic's active
+        sessions are immediately marked profile-verified.
+      operationId: updateMechanicVerifyDocumentStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mechanicId, status]
+              properties:
+                mechanicId:
+                  type: string
+                  description: >
+                    The mechanic's public-facing 8-digit identifier
+                    (`mechanicId`, as returned by `GET /api/mechanic/all`) —
+                    not the internal uuid.
+                  example: "87654321"
+                status:
+                  type: string
+                  enum: [approved, rejected]
+                  description: The review outcome to set.
+                  example: approved
+      responses:
+        '200':
+          description: Verify document status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Verify document status updated successfully"
+                code: VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS
+                data:
+                  mechanicId: "87654321"
+                  status: approved
+                  verified: true
+        '400':
+          description: Missing mechanicId, or status is not 'approved'/'rejected'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingMechanicId:
+                  value:
+                    status: failure
+                    message: "mechanicId is required"
+                    code: VALIDATION_ERROR
+                invalidStatus:
+                  value:
+                    status: failure
+                    message: "status must be 'approved' or 'rejected'"
+                    code: VALIDATION_ERROR
+        '404':
+          description: >
+            No mechanic matches the given mechanicId, or the mechanic has not
+            submitted any KYC documents yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                mechanicNotFound:
+                  value:
+                    status: failure
+                    message: "Mechanic not found"
+                    code: MECHANIC_NOT_FOUND
+                kycNotFound:
+                  value:
+                    status: failure
+                    message: "Verify documents not found for this mechanic"
+                    code: KYC_NOT_FOUND
+
+  /api/mechanic/all:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    get:
+      tags: [Mechanic KYC]
+      summary: List all mechanics (admin/gateway triage)
+      description: >
+        Returns every mechanic with enough information to decide whether they
+        are ready for KYC review — profile summary, current KYC status, and
+        the overall `verified` flag. **Internal-only — no bearer token or
+        other application-level auth on this route.** Meant to be called by a
+        trusted upstream caller (e.g. an admin gateway/service); access must
+        be restricted at the network/gateway layer.
+      operationId: listMechanics
+      responses:
+        '200':
+          description: Mechanics retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Mechanics retrieved successfully"
+                code: MECHANIC_LIST_SUCCESS
+                data:
+                  mechanics:
+                    - uuid: "mechanic-uuid-123"
+                      mechanicId: "87654321"
+                      phoneNumber: "+855123456789"
+                      role: MECHANIC
+                      mechanicType: freelance
+                      status: offline
+                      referralCode: "USC-123-4567"
+                      profile:
+                        fullName: John Doe
+                        email: john@example.com
+                        profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
+                      kycStatus: pending
+                      verified: false
+
+  /api/mechanic/{mechanicId}/verify-document:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+      - name: mechanicId
+        in: path
+        required: true
+        description: >
+          The mechanic's public-facing 8-digit identifier (`mechanicId`, as
+          returned by `GET /api/mechanic/all`) — not the internal uuid.
+        schema:
+          type: string
+        example: "87654321"
+    get:
+      tags: [Mechanic KYC]
+      summary: Get a mechanic's submitted verify documents (admin/gateway review)
+      description: >
+        Returns a mechanic's submitted KYC document URLs and current review
+        status, for review before approving/rejecting via `PUT
+        /api/mechanic/verify-document/status`. **Internal-only — no bearer
+        token or other application-level auth on this route.** Meant to be
+        called by a trusted upstream caller (e.g. an admin gateway/service);
+        access must be restricted at the network/gateway layer.
+      operationId: getMechanicVerifyDocument
+      responses:
+        '200':
+          description: Verify documents retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Verify documents retrieved successfully"
+                code: VERIFY_DOCUMENT_GET_SUCCESS
+                data:
+                  mechanicId: "87654321"
+                  selfiePath: "https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg"
+                  workVideoPath: "https://s3.amazonaws.com/bucket/kyc/work-video/mechanic-123.mp4"
+                  nationalIdPath: null
+                  status: pending
+        '400':
+          description: mechanicId is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "mechanicId is required"
+                code: VALIDATION_ERROR
+        '404':
+          description: No mechanic matches the given mechanicId, or it has no submitted KYC documents yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                mechanicNotFound:
+                  value:
+                    status: failure
+                    message: "Mechanic not found"
+                    code: MECHANIC_NOT_FOUND
+                kycNotFound:
+                  value:
+                    status: failure
+                    message: "Verify documents not found for this mechanic"
+                    code: KYC_NOT_FOUND

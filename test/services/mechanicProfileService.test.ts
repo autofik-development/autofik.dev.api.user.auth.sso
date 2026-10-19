@@ -4,6 +4,7 @@ const hoisted = vi.hoisted(() => ({
   mechanicRepo: {
     findOne: vi.fn(async (): Promise<any> => null),
     update: vi.fn(async () => undefined),
+    find: vi.fn(async (): Promise<any[]> => []),
   },
   profileRepo: {
     findOne: vi.fn(async (): Promise<any> => null),
@@ -84,6 +85,7 @@ describe('MechanicProfileService', () => {
     vi.clearAllMocks();
     hoisted.mechanicRepo.findOne.mockResolvedValue(null);
     hoisted.mechanicRepo.update.mockResolvedValue(undefined);
+    hoisted.mechanicRepo.find.mockResolvedValue([]);
     hoisted.profileRepo.findOne.mockResolvedValue(null);
     hoisted.profileRepo.create.mockImplementation((x: unknown) => x);
     hoisted.profileRepo.save.mockImplementation(async (x: Record<string, unknown>) => ({
@@ -132,6 +134,26 @@ describe('MechanicProfileService', () => {
     it('returns null when no mechanic matches the id', async () => {
       const result = await service.findById('missing-id');
       expect(result).toBeNull();
+    });
+  });
+
+  describe('listAll', () => {
+    it('fetches mechanics with profile, kyc and verifyProfiles relations, newest first', async () => {
+      const mechanics = [{ id: 'mechanic-1' }, { id: 'mechanic-2' }];
+      hoisted.mechanicRepo.find.mockResolvedValue(mechanics);
+
+      const result = await service.listAll();
+
+      expect(hoisted.mechanicRepo.find).toHaveBeenCalledWith({
+        relations: { profile: true, kyc: true, verifyProfiles: true },
+        order: { createdAt: 'DESC' },
+      });
+      expect(result).toEqual(mechanics);
+    });
+
+    it('returns an empty array when there are no mechanics', async () => {
+      const result = await service.listAll();
+      expect(result).toEqual([]);
     });
   });
 

@@ -1,19 +1,30 @@
 import { Repository } from 'typeorm';
 import { AppDataSource, getMinioClient } from '../config';
 import { Mechanic, MechanicKyc } from '../entities';
+import { KycStatus } from '../enum';
+import { AuthError, ErrorCodeUtiles } from '../utils';
 
 export class MechanicVerifyDocumentService {
   private kycRepository: Repository<MechanicKyc>;
+  private mechanicRepository: Repository<Mechanic>;
 
   constructor() {
     this.kycRepository = AppDataSource.getRepository(MechanicKyc);
+    this.mechanicRepository = AppDataSource.getRepository(Mechanic);
   }
 
   async findById(id: string): Promise<Mechanic | null> {
-    return await AppDataSource.getRepository(Mechanic).findOne({
+    return await this.mechanicRepository.findOne({
       where: { id },
       relations: { kyc: true },
     });
+  }
+
+  // Resolves the admin/gateway-facing public mechanicId (8-digit) to the
+  // Mechanic row — MechanicKyc/MechanicProfile are keyed by the internal
+  // uuid, not this public identifier.
+  async findByMechanicId(mechanicId: string): Promise<Mechanic | null> {
+    return await this.mechanicRepository.findOne({ where: { mechanicId } });
   }
 
   async getKyc(mechanicId: string): Promise<MechanicKyc | null> {
@@ -70,6 +81,41 @@ export class MechanicVerifyDocumentService {
       created.nationalIdPath = filePath;
     }
     return await this.kycRepository.save(created);
+  }
+
+  // Sets the KYC review status directly from the caller's value (e.g.
+  // 'approved'/'rejected' from an upstream admin gateway) — this endpoint has
+  // no app-level auth, so it must only ever be reachable from a trusted
+  // internal caller, never exposed publicly. Takes the public mechanicId
+  // (8-digit), not the internal uuid, since that's what an admin/gateway
+  // caller has on hand.
+  async updateKycStatus(
+    mechanicId: string,
+    status: KycStatus,
+  ): Promise<{ mechanic: Mechanic; kyc: MechanicKyc }> {
+    const mechanic = await this.mechanicRepository.findOne({ where: { mechanicId } });
+
+    if (!mechanic) {
+      throw new AuthError(
+        ErrorCodeUtiles.MECHANIC_NOT_FOUND.code,
+        ErrorCodeUtiles.MECHANIC_NOT_FOUND.statusCode,
+        ErrorCodeUtiles.MECHANIC_NOT_FOUND.message,
+      );
+    }
+
+    const existing = await this.kycRepository.findOne({ where: { mechanicId: mechanic.id } });
+
+    if (!existing) {
+      throw new AuthError(
+        ErrorCodeUtiles.KYC_NOT_FOUND.code,
+        ErrorCodeUtiles.KYC_NOT_FOUND.statusCode,
+        ErrorCodeUtiles.KYC_NOT_FOUND.message,
+      );
+    }
+
+    existing.status = status;
+    const kyc = await this.kycRepository.save(existing);
+    return { mechanic, kyc };
   }
 
   async uploadDocument(

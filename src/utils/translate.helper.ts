@@ -58,6 +58,10 @@ const KM_TRANSLATIONS: Record<string, string> = {
   Unauthorized: 'គ្មានសិទ្ធិចូលប្រើ',
   'Verify token not found': 'រកមិនឃើញ Verify token',
   'Mechanic not found': 'រកមិនឃើញជាង',
+  'Verify documents not found for this mechanic': 'រកមិនឃើញឯកសារផ្ទៀងផ្ទាត់សម្រាប់ជាងនេះ',
+  "status must be 'approved' or 'rejected'": "status ត្រូវតែជា 'approved' ឬ 'rejected'",
+  'mechanicId is required': 'តម្រូវឱ្យមាន mechanicId',
+  'Verify document status updated successfully': 'ស្ថានភាពឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
 
   // Validation
   'code is required (phone or requestId)': 'តម្រូវឱ្យមានកូដ (លេខទូរស័ព្ទ ឬ requestId)',

@@ -39,6 +39,16 @@ export class MechanicProfileService {
     });
   }
 
+  // Admin/gateway triage list — profile, kyc status and the overall verified
+  // flag together, so a caller can tell at a glance whether a mechanic is
+  // ready for review/approval without a second round trip per mechanic.
+  async listAll(): Promise<Mechanic[]> {
+    return await this.mechanicRepository.find({
+      relations: { profile: true, kyc: true, verifyProfiles: true },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
   async getProfile(mechanicId: string): Promise<MechanicProfile | null> {
     return await this.profileRepository.findOne({ where: { mechanicId } });
   }

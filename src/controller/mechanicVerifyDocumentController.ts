@@ -4,7 +4,8 @@ import {
   MechanicProfileService,
   MechanicSessionServiceUtiles,
 } from '../services';
-import { AuthError, ApiResponse } from '../utils';
+import { KycStatus } from '../enum';
+import { AuthError, ApiResponse, ErrorCodeUtiles } from '../utils';
 
 export class MechanicVerifyDocumentController {
   private verifyDocumentService = new MechanicVerifyDocumentService();
@@ -13,6 +14,8 @@ export class MechanicVerifyDocumentController {
 
   constructor() {
     this.updateVerifyDocument = this.updateVerifyDocument.bind(this);
+    this.updateVerifyDocumentStatus = this.updateVerifyDocumentStatus.bind(this);
+    this.getVerifyDocument = this.getVerifyDocument.bind(this);
   }
 
   private handleError(res: Response, err: unknown, state: string) {
@@ -122,6 +125,101 @@ export class MechanicVerifyDocumentController {
         uploaded,
         'Verify documents updated successfully',
         'VERIFY_DOCUMENT_UPDATE_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
+  }
+
+  // Sets a mechanic's KYC status from an upstream caller's value (e.g. an
+  // admin gateway sending `approved`/`rejected`). No app-level auth on this
+  // route — it must stay internal-only, never exposed publicly.
+  async updateVerifyDocumentStatus(req: Request, res: Response) {
+    const state = 'mechanic_verify_document_status_update';
+    try {
+      const { mechanicId, status } = req.body || {};
+
+      if (!mechanicId) {
+        return ApiResponse.failure(res, 'mechanicId is required', 'VALIDATION_ERROR', 400, state);
+      }
+
+      if (status !== KycStatus.APPROVED && status !== KycStatus.REJECTED) {
+        return ApiResponse.failure(
+          res,
+          "status must be 'approved' or 'rejected'",
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
+      const { mechanic, kyc } = await this.verifyDocumentService.updateKycStatus(
+        String(mechanicId),
+        status,
+      );
+      const verified = await this.profileService.ensureVerificationRecord(mechanic.id);
+
+      return ApiResponse.success(
+        res,
+        { mechanicId: mechanic.mechanicId, status: kyc.status, verified },
+        'Verify document status updated successfully',
+        'VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
+  }
+
+  // Admin/gateway lookup of a single mechanic's submitted KYC documents, to
+  // review before approving/rejecting. No app-level auth on this route — it
+  // must stay internal-only, never exposed publicly. Takes the public
+  // mechanicId (8-digit), not the internal uuid, matching
+  // updateVerifyDocumentStatus.
+  async getVerifyDocument(req: Request, res: Response) {
+    const state = 'mechanic_verify_document_get';
+    try {
+      const mechanicId = String(req.params.mechanicId || '');
+      if (!mechanicId) {
+        return ApiResponse.failure(res, 'mechanicId is required', 'VALIDATION_ERROR', 400, state);
+      }
+
+      const mechanic = await this.verifyDocumentService.findByMechanicId(mechanicId);
+      if (!mechanic) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.message,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.code,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.statusCode,
+          state,
+        );
+      }
+
+      const kyc = await this.verifyDocumentService.getKyc(mechanic.id);
+      if (!kyc) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.KYC_NOT_FOUND.message,
+          ErrorCodeUtiles.KYC_NOT_FOUND.code,
+          ErrorCodeUtiles.KYC_NOT_FOUND.statusCode,
+          state,
+        );
+      }
+
+      return ApiResponse.success(
+        res,
+        {
+          mechanicId: mechanic.mechanicId,
+          selfiePath: kyc.selfiePath,
+          workVideoPath: kyc.workVideoPath,
+          nationalIdPath: kyc.nationalIdPath,
+          status: kyc.status,
+        },
+        'Verify documents retrieved successfully',
+        'VERIFY_DOCUMENT_GET_SUCCESS',
         200,
         state,
       );

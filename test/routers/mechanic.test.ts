@@ -28,10 +28,15 @@ vi.mock('../../src/controller', () => ({
     'updateProfile',
     'updateProfileImage',
     'updateOnlineStatus',
+    'listMechanics',
   ]),
   MechanicInfoController: makeController(['info']),
   MechanicSkillServiceController: makeController(['updateSkillService']),
-  MechanicVerifyDocumentController: makeController(['updateVerifyDocument']),
+  MechanicVerifyDocumentController: makeController([
+    'updateVerifyDocument',
+    'updateVerifyDocumentStatus',
+    'getVerifyDocument',
+  ]),
   MechanicLocationController: makeController(['updateLocation']),
 }));
 
@@ -77,12 +82,15 @@ describe('mechanic router', () => {
       { path: '/auth/logout', methods: ['post'] },
       { path: '/profile', methods: ['get'] },
       { path: '/info', methods: ['get'] },
+      { path: '/all', methods: ['get'] },
+      { path: '/:mechanicId/verify-document', methods: ['get'] },
       { path: '/profile', methods: ['put'] },
       { path: '/profile/image', methods: ['put'] },
       { path: '/update-status', methods: ['put'] },
       { path: '/skill-service', methods: ['put'] },
       { path: '/location', methods: ['put'] },
       { path: '/verify-document', methods: ['put'] },
+      { path: '/verify-document/status', methods: ['put'] },
     ]);
   });
 
@@ -109,6 +117,47 @@ describe('mechanic router', () => {
     const registered = routes();
     expect(registered.some((r) => r.path === '/update-status' && r.methods.includes('put'))).toBe(
       true,
+    );
+  });
+
+  it('registers /verify-document/status with no auth middleware (internal-only, gateway-called)', () => {
+    const layer = (router.stack as RouteLayer[]).find(
+      (l) => l.route?.path === '/verify-document/status',
+    ) as unknown as { route: { stack: unknown[] } };
+
+    // Only the controller handler is in the chain — no requireAuth/requireAuthForSetup.
+    expect(layer.route.stack).toHaveLength(1);
+  });
+
+  it.each(['/all', '/:mechanicId/verify-document'])(
+    'registers %s with no auth middleware (internal-only, gateway-called)',
+    (path) => {
+      const layer = (router.stack as RouteLayer[]).find(
+        (l) => l.route?.path === path,
+      ) as unknown as { route: { stack: unknown[] } };
+
+      expect(layer.route.stack).toHaveLength(1);
+    },
+  );
+
+  it('wires /verify-document through handleVerifyDocumentUploadError + validateVerifyDocumentSizes, in order, before the controller', () => {
+    const layer = (router.stack as RouteLayer[]).find(
+      (l) => l.route?.path === '/verify-document',
+    ) as unknown as { route: { stack: { name: string }[] } };
+
+    const handlerNames = layer.route.stack.map((s) => s.name);
+
+    // requireAuthForSetup -> multer -> handleVerifyDocumentUploadError ->
+    // validateVerifyDocumentSizes -> the controller handler. The size-cap fix
+    // only works if the error handler and the per-field size check both run,
+    // in this order, ahead of updateVerifyDocument.
+    expect(handlerNames).toContain('handleVerifyDocumentUploadError');
+    expect(handlerNames).toContain('validateVerifyDocumentSizes');
+    expect(handlerNames.indexOf('handleVerifyDocumentUploadError')).toBeLessThan(
+      handlerNames.indexOf('validateVerifyDocumentSizes'),
+    );
+    expect(handlerNames.indexOf('validateVerifyDocumentSizes')).toBeLessThan(
+      handlerNames.length - 1,
     );
   });
 });
