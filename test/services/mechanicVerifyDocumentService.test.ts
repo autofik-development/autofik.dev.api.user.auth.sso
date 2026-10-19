@@ -96,6 +96,25 @@ describe('MechanicVerifyDocumentService', () => {
     });
   });
 
+  describe('findByMechanicId', () => {
+    it('resolves a mechanic by the public mechanicId', async () => {
+      const mechanic = { id: 'mechanic-uuid-1', mechanicId: '87654321' };
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
+
+      const result = await service.findByMechanicId('87654321');
+
+      expect(hoisted.mechanicRepo.findOne).toHaveBeenCalledWith({
+        where: { mechanicId: '87654321' },
+      });
+      expect(result).toEqual(mechanic);
+    });
+
+    it('returns null when no mechanic has that public mechanicId', async () => {
+      const result = await service.findByMechanicId('00000000');
+      expect(result).toBeNull();
+    });
+  });
+
   describe('getKyc', () => {
     it('returns the kyc record for the mechanic', async () => {
       const kyc = { id: 'kyc-1', mechanicId: 'mechanic-1' };
@@ -271,48 +290,76 @@ describe('MechanicVerifyDocumentService', () => {
   });
 
   describe('updateKycStatus', () => {
-    it('sets the status to approved and saves', async () => {
-      const existing = { id: 'kyc-1', mechanicId: 'mechanic-1', status: KycStatus.PENDING };
+    const mechanic = { id: 'mechanic-uuid-1', mechanicId: '87654321' };
+
+    it('resolves the mechanic by public mechanicId, sets status to approved and saves', async () => {
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
+      const existing = { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: KycStatus.PENDING };
       hoisted.kycRepo.findOne.mockResolvedValue(existing);
 
-      const result = await service.updateKycStatus('mechanic-1', KycStatus.APPROVED);
+      const result = await service.updateKycStatus('87654321', KycStatus.APPROVED);
 
+      expect(hoisted.mechanicRepo.findOne).toHaveBeenCalledWith({
+        where: { mechanicId: '87654321' },
+      });
+      expect(hoisted.kycRepo.findOne).toHaveBeenCalledWith({
+        where: { mechanicId: 'mechanic-uuid-1' },
+      });
       expect(hoisted.kycRepo.save).toHaveBeenCalledWith(
-        expect.objectContaining({ mechanicId: 'mechanic-1', status: KycStatus.APPROVED }),
+        expect.objectContaining({ mechanicId: 'mechanic-uuid-1', status: KycStatus.APPROVED }),
       );
-      expect(result.status).toBe(KycStatus.APPROVED);
+      expect(result.mechanic).toEqual(mechanic);
+      expect(result.kyc.status).toBe(KycStatus.APPROVED);
     });
 
     it('sets the status to rejected and saves', async () => {
-      const existing = { id: 'kyc-1', mechanicId: 'mechanic-1', status: KycStatus.PENDING };
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
+      const existing = { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: KycStatus.PENDING };
       hoisted.kycRepo.findOne.mockResolvedValue(existing);
 
-      await service.updateKycStatus('mechanic-1', KycStatus.REJECTED);
+      const result = await service.updateKycStatus('87654321', KycStatus.REJECTED);
 
       expect(hoisted.kycRepo.save).toHaveBeenCalledWith(
         expect.objectContaining({ status: KycStatus.REJECTED }),
       );
+      expect(result.kyc.status).toBe(KycStatus.REJECTED);
+    });
+
+    it('throws MECHANIC_NOT_FOUND when no mechanic matches the public mechanicId', async () => {
+      hoisted.mechanicRepo.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.updateKycStatus('87654321', KycStatus.APPROVED),
+      ).rejects.toMatchObject({
+        code: 'MECHANIC_NOT_FOUND',
+        statusCode: 404,
+        message: 'Mechanic not found',
+      });
+      expect(hoisted.kycRepo.findOne).not.toHaveBeenCalled();
+      expect(hoisted.kycRepo.save).not.toHaveBeenCalled();
     });
 
     it('throws KYC_NOT_FOUND when the mechanic has no kyc record', async () => {
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
       hoisted.kycRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.updateKycStatus('mechanic-1', KycStatus.APPROVED)).rejects.toMatchObject(
-        {
-          code: 'KYC_NOT_FOUND',
-          statusCode: 404,
-          message: 'Verify documents not found for this mechanic',
-        },
-      );
+      await expect(
+        service.updateKycStatus('87654321', KycStatus.APPROVED),
+      ).rejects.toMatchObject({
+        code: 'KYC_NOT_FOUND',
+        statusCode: 404,
+        message: 'Verify documents not found for this mechanic',
+      });
       expect(hoisted.kycRepo.save).not.toHaveBeenCalled();
     });
 
     it('throws an AuthError instance when not found', async () => {
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
       hoisted.kycRepo.findOne.mockResolvedValue(null);
 
-      await expect(service.updateKycStatus('mechanic-1', KycStatus.APPROVED)).rejects.toBeInstanceOf(
-        AuthError,
-      );
+      await expect(
+        service.updateKycStatus('87654321', KycStatus.APPROVED),
+      ).rejects.toBeInstanceOf(AuthError);
     });
   });
 

@@ -155,12 +155,15 @@ export class MechanicVerifyDocumentController {
         );
       }
 
-      const kyc = await this.verifyDocumentService.updateKycStatus(String(mechanicId), status);
-      const verified = await this.profileService.ensureVerificationRecord(String(mechanicId));
+      const { mechanic, kyc } = await this.verifyDocumentService.updateKycStatus(
+        String(mechanicId),
+        status,
+      );
+      const verified = await this.profileService.ensureVerificationRecord(mechanic.id);
 
       return ApiResponse.success(
         res,
-        { mechanicId: kyc.mechanicId, status: kyc.status, verified },
+        { mechanicId: mechanic.mechanicId, status: kyc.status, verified },
         'Verify document status updated successfully',
         'VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS',
         200,
@@ -173,7 +176,9 @@ export class MechanicVerifyDocumentController {
 
   // Admin/gateway lookup of a single mechanic's submitted KYC documents, to
   // review before approving/rejecting. No app-level auth on this route — it
-  // must stay internal-only, never exposed publicly.
+  // must stay internal-only, never exposed publicly. Takes the public
+  // mechanicId (8-digit), not the internal uuid, matching
+  // updateVerifyDocumentStatus.
   async getVerifyDocument(req: Request, res: Response) {
     const state = 'mechanic_verify_document_get';
     try {
@@ -182,7 +187,18 @@ export class MechanicVerifyDocumentController {
         return ApiResponse.failure(res, 'mechanicId is required', 'VALIDATION_ERROR', 400, state);
       }
 
-      const kyc = await this.verifyDocumentService.getKyc(mechanicId);
+      const mechanic = await this.verifyDocumentService.findByMechanicId(mechanicId);
+      if (!mechanic) {
+        return ApiResponse.failure(
+          res,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.message,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.code,
+          ErrorCodeUtiles.MECHANIC_NOT_FOUND.statusCode,
+          state,
+        );
+      }
+
+      const kyc = await this.verifyDocumentService.getKyc(mechanic.id);
       if (!kyc) {
         return ApiResponse.failure(
           res,
@@ -196,7 +212,7 @@ export class MechanicVerifyDocumentController {
       return ApiResponse.success(
         res,
         {
-          mechanicId: kyc.mechanicId,
+          mechanicId: mechanic.mechanicId,
           selfiePath: kyc.selfiePath,
           workVideoPath: kyc.workVideoPath,
           nationalIdPath: kyc.nationalIdPath,

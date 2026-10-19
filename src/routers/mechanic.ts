@@ -12,6 +12,8 @@ import {
   profileImageUpload,
   handleUploadError,
   verifyDocumentUpload,
+  handleVerifyDocumentUploadError,
+  validateVerifyDocumentSizes,
 } from '../utils/uploadMiddleware';
 
 const router = express.Router();
@@ -72,7 +74,8 @@ router.put(
     { name: 'work-video', maxCount: 1 },
     { name: 'national-id', maxCount: 1 },
   ]),
-  handleUploadError,
+  handleVerifyDocumentUploadError,
+  validateVerifyDocumentSizes,
   verifyDocumentController.updateVerifyDocument,
 );
 

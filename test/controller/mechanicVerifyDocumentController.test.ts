@@ -5,10 +5,10 @@ const hoisted = vi.hoisted(() => ({
   mockUploadDocument: vi.fn(async (): Promise<string> => 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg'),
   mockUpdateVerifyDocument: vi.fn(async (): Promise<any> => ({ id: 'kyc-id', mechanicId: 'mechanic-123' })),
   mockUpdateKycStatus: vi.fn(async (): Promise<any> => ({
-    id: 'kyc-id',
-    mechanicId: 'mechanic-123',
-    status: 'approved',
+    mechanic: { id: 'mechanic-uuid-1', mechanicId: '87654321' },
+    kyc: { id: 'kyc-id', mechanicId: 'mechanic-uuid-1', status: 'approved' },
   })),
+  mockFindByMechanicId: vi.fn(async (): Promise<any> => null),
   mockGetKyc: vi.fn(async (): Promise<any> => null),
   mockEnsureVerificationRecord: vi.fn(async (): Promise<boolean> => true),
   mockUpdateProfileVerify: vi.fn(async (): Promise<void> => undefined),
@@ -20,6 +20,7 @@ vi.mock('../../src/services/mechanicVerifyDocumentService', () => ({
       uploadDocument: hoisted.mockUploadDocument,
       updateVerifyDocument: hoisted.mockUpdateVerifyDocument,
       updateKycStatus: hoisted.mockUpdateKycStatus,
+      findByMechanicId: hoisted.mockFindByMechanicId,
       getKyc: hoisted.mockGetKyc,
     };
   }),
@@ -52,6 +53,11 @@ vi.mock('../../src/utils', () => ({
       code: 'KYC_NOT_FOUND',
       statusCode: 404,
       message: 'Verify documents not found for this mechanic',
+    },
+    MECHANIC_NOT_FOUND: {
+      code: 'MECHANIC_NOT_FOUND',
+      statusCode: 404,
+      message: 'Mechanic not found',
     },
   },
   ApiResponse: {
@@ -502,56 +508,80 @@ describe('MechanicVerifyDocumentController.updateVerifyDocumentStatus', () => {
     expect(hoisted.mockUpdateKycStatus).not.toHaveBeenCalled();
   });
 
-  it('sets status to approved and returns the updated status with verified flag', async () => {
+  it('sets status to approved using the public mechanicId and returns it (not the uuid)', async () => {
     hoisted.mockUpdateKycStatus.mockResolvedValue({
-      id: 'kyc-1',
-      mechanicId: 'mechanic-123',
-      status: 'approved',
+      mechanic: { id: 'mechanic-uuid-1', mechanicId: '87654321' },
+      kyc: { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: 'approved' },
     });
     hoisted.mockEnsureVerificationRecord.mockResolvedValue(true);
 
     const controller = new MechanicVerifyDocumentController();
     const req = {
-      body: { mechanicId: 'mechanic-123', status: 'approved' },
+      body: { mechanicId: '87654321', status: 'approved' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
     await controller.updateVerifyDocumentStatus(req, res);
 
-    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('mechanic-123', 'approved');
-    expect(hoisted.mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-123');
+    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('87654321', 'approved');
+    // ensureVerificationRecord needs the internal uuid, not the public id.
+    expect(hoisted.mockEnsureVerificationRecord).toHaveBeenCalledWith('mechanic-uuid-1');
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'success',
         code: 'VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS',
-        data: { mechanicId: 'mechanic-123', status: 'approved', verified: true },
+        data: { mechanicId: '87654321', status: 'approved', verified: true },
       }),
     );
   });
 
   it('sets status to rejected and returns verified: false', async () => {
     hoisted.mockUpdateKycStatus.mockResolvedValue({
-      id: 'kyc-1',
-      mechanicId: 'mechanic-123',
-      status: 'rejected',
+      mechanic: { id: 'mechanic-uuid-1', mechanicId: '87654321' },
+      kyc: { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: 'rejected' },
     });
     hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
 
     const controller = new MechanicVerifyDocumentController();
     const req = {
-      body: { mechanicId: 'mechanic-123', status: 'rejected' },
+      body: { mechanicId: '87654321', status: 'rejected' },
     } as unknown as Request;
     const { res, json } = makeRes();
 
     await controller.updateVerifyDocumentStatus(req, res);
 
-    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('mechanic-123', 'rejected');
+    expect(hoisted.mockUpdateKycStatus).toHaveBeenCalledWith('87654321', 'rejected');
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { mechanicId: 'mechanic-123', status: 'rejected', verified: false },
+        data: { mechanicId: '87654321', status: 'rejected', verified: false },
       }),
     );
+  });
+
+  it('returns the AuthError response when no mechanic matches the public mechanicId', async () => {
+    const { AuthError } = await import('../../src/utils');
+    hoisted.mockUpdateKycStatus.mockRejectedValueOnce(
+      new AuthError('MECHANIC_NOT_FOUND', 404, 'Mechanic not found'),
+    );
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: '00000000', status: 'approved' },
+    } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failure',
+        message: 'Mechanic not found',
+        code: 'MECHANIC_NOT_FOUND',
+      }),
+    );
+    expect(hoisted.mockEnsureVerificationRecord).not.toHaveBeenCalled();
   });
 
   it('returns the AuthError response when the mechanic has no kyc record', async () => {
@@ -562,7 +592,7 @@ describe('MechanicVerifyDocumentController.updateVerifyDocumentStatus', () => {
 
     const controller = new MechanicVerifyDocumentController();
     const req = {
-      body: { mechanicId: 'mechanic-123', status: 'approved' },
+      body: { mechanicId: '87654321', status: 'approved' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
@@ -637,16 +667,37 @@ describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
     expect(hoisted.mockGetKyc).not.toHaveBeenCalled();
   });
 
-  it('returns 404 KYC_NOT_FOUND when the mechanic has no kyc record', async () => {
-    hoisted.mockGetKyc.mockResolvedValueOnce(null);
+  it('returns 404 MECHANIC_NOT_FOUND when no mechanic matches the public mechanicId', async () => {
+    hoisted.mockFindByMechanicId.mockResolvedValueOnce(null);
 
     const controller = new MechanicVerifyDocumentController();
-    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const req = { params: { mechanicId: '00000000' } } as unknown as Request;
     const { res, status, json } = makeRes();
 
     await controller.getVerifyDocument(req, res);
 
-    expect(hoisted.mockGetKyc).toHaveBeenCalledWith('mechanic-123');
+    expect(hoisted.mockFindByMechanicId).toHaveBeenCalledWith('00000000');
+    expect(hoisted.mockGetKyc).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(404);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'MECHANIC_NOT_FOUND', message: 'Mechanic not found' }),
+    );
+  });
+
+  it('returns 404 KYC_NOT_FOUND when the mechanic has no kyc record', async () => {
+    hoisted.mockFindByMechanicId.mockResolvedValueOnce({
+      id: 'mechanic-uuid-1',
+      mechanicId: '87654321',
+    });
+    hoisted.mockGetKyc.mockResolvedValueOnce(null);
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = { params: { mechanicId: '87654321' } } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getVerifyDocument(req, res);
+
+    expect(hoisted.mockGetKyc).toHaveBeenCalledWith('mechanic-uuid-1');
     expect(status).toHaveBeenCalledWith(404);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -656,9 +707,13 @@ describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
     );
   });
 
-  it('returns the kyc document paths and status on success', async () => {
+  it('returns the kyc document paths and status on success, keyed by the public mechanicId', async () => {
+    hoisted.mockFindByMechanicId.mockResolvedValueOnce({
+      id: 'mechanic-uuid-1',
+      mechanicId: '87654321',
+    });
     hoisted.mockGetKyc.mockResolvedValueOnce({
-      mechanicId: 'mechanic-123',
+      mechanicId: 'mechanic-uuid-1',
       selfiePath: 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg',
       workVideoPath: null,
       nationalIdPath: null,
@@ -666,7 +721,7 @@ describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
     });
 
     const controller = new MechanicVerifyDocumentController();
-    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const req = { params: { mechanicId: '87654321' } } as unknown as Request;
     const { res, status, json } = makeRes();
 
     await controller.getVerifyDocument(req, res);
@@ -677,7 +732,7 @@ describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
         status: 'success',
         code: 'VERIFY_DOCUMENT_GET_SUCCESS',
         data: {
-          mechanicId: 'mechanic-123',
+          mechanicId: '87654321',
           selfiePath: 'https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg',
           workVideoPath: null,
           nationalIdPath: null,
@@ -687,12 +742,12 @@ describe('MechanicVerifyDocumentController.getVerifyDocument', () => {
     );
   });
 
-  it('returns 500 and logs when getKyc throws a generic Error', async () => {
-    hoisted.mockGetKyc.mockRejectedValueOnce(new Error('db down'));
+  it('returns 500 and logs when findByMechanicId throws a generic Error', async () => {
+    hoisted.mockFindByMechanicId.mockRejectedValueOnce(new Error('db down'));
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const controller = new MechanicVerifyDocumentController();
-    const req = { params: { mechanicId: 'mechanic-123' } } as unknown as Request;
+    const req = { params: { mechanicId: '87654321' } } as unknown as Request;
     const { res, status, json } = makeRes();
 
     await controller.getVerifyDocument(req, res);

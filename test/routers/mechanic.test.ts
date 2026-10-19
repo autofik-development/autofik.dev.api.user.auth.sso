@@ -139,4 +139,25 @@ describe('mechanic router', () => {
       expect(layer.route.stack).toHaveLength(1);
     },
   );
+
+  it('wires /verify-document through handleVerifyDocumentUploadError + validateVerifyDocumentSizes, in order, before the controller', () => {
+    const layer = (router.stack as RouteLayer[]).find(
+      (l) => l.route?.path === '/verify-document',
+    ) as unknown as { route: { stack: { name: string }[] } };
+
+    const handlerNames = layer.route.stack.map((s) => s.name);
+
+    // requireAuthForSetup -> multer -> handleVerifyDocumentUploadError ->
+    // validateVerifyDocumentSizes -> the controller handler. The size-cap fix
+    // only works if the error handler and the per-field size check both run,
+    // in this order, ahead of updateVerifyDocument.
+    expect(handlerNames).toContain('handleVerifyDocumentUploadError');
+    expect(handlerNames).toContain('validateVerifyDocumentSizes');
+    expect(handlerNames.indexOf('handleVerifyDocumentUploadError')).toBeLessThan(
+      handlerNames.indexOf('validateVerifyDocumentSizes'),
+    );
+    expect(handlerNames.indexOf('validateVerifyDocumentSizes')).toBeLessThan(
+      handlerNames.length - 1,
+    );
+  });
 });

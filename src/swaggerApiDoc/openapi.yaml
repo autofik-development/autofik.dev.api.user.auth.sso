@@ -3277,8 +3277,11 @@ paths:
               properties:
                 mechanicId:
                   type: string
-                  description: Unique ID of the mechanic whose KYC documents are being reviewed.
-                  example: "mechanic-uuid-123"
+                  description: >
+                    The mechanic's public-facing 8-digit identifier
+                    (`mechanicId`, as returned by `GET /api/mechanic/all`) —
+                    not the internal uuid.
+                  example: "87654321"
                 status:
                   type: string
                   enum: [approved, rejected]
@@ -3296,7 +3299,7 @@ paths:
                 message: "Verify document status updated successfully"
                 code: VERIFY_DOCUMENT_STATUS_UPDATE_SUCCESS
                 data:
-                  mechanicId: "mechanic-uuid-123"
+                  mechanicId: "87654321"
                   status: approved
                   verified: true
         '400':
@@ -3317,15 +3320,24 @@ paths:
                     message: "status must be 'approved' or 'rejected'"
                     code: VALIDATION_ERROR
         '404':
-          description: The mechanic has not submitted any KYC documents yet
+          description: >
+            No mechanic matches the given mechanicId, or the mechanic has not
+            submitted any KYC documents yet
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
-              example:
-                status: failure
-                message: "Verify documents not found for this mechanic"
-                code: KYC_NOT_FOUND
+              examples:
+                mechanicNotFound:
+                  value:
+                    status: failure
+                    message: "Mechanic not found"
+                    code: MECHANIC_NOT_FOUND
+                kycNotFound:
+                  value:
+                    status: failure
+                    message: "Verify documents not found for this mechanic"
+                    code: KYC_NOT_FOUND
 
   /api/mechanic/all:
     parameters:
@@ -3374,10 +3386,12 @@ paths:
       - name: mechanicId
         in: path
         required: true
-        description: Unique ID of the mechanic whose KYC documents are being reviewed.
+        description: >
+          The mechanic's public-facing 8-digit identifier (`mechanicId`, as
+          returned by `GET /api/mechanic/all`) — not the internal uuid.
         schema:
           type: string
-        example: "mechanic-uuid-123"
+        example: "87654321"
     get:
       tags: [Mechanic KYC]
       summary: Get a mechanic's submitted verify documents (admin/gateway review)
@@ -3401,7 +3415,7 @@ paths:
                 message: "Verify documents retrieved successfully"
                 code: VERIFY_DOCUMENT_GET_SUCCESS
                 data:
-                  mechanicId: "mechanic-uuid-123"
+                  mechanicId: "87654321"
                   selfiePath: "https://s3.amazonaws.com/bucket/kyc/selfie/mechanic-123.jpg"
                   workVideoPath: "https://s3.amazonaws.com/bucket/kyc/work-video/mechanic-123.mp4"
                   nationalIdPath: null
@@ -3417,12 +3431,19 @@ paths:
                 message: "mechanicId is required"
                 code: VALIDATION_ERROR
         '404':
-          description: The mechanic has not submitted any KYC documents yet
+          description: No mechanic matches the given mechanicId, or it has no submitted KYC documents yet
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
-              example:
-                status: failure
-                message: "Verify documents not found for this mechanic"
-                code: KYC_NOT_FOUND
+              examples:
+                mechanicNotFound:
+                  value:
+                    status: failure
+                    message: "Mechanic not found"
+                    code: MECHANIC_NOT_FOUND
+                kycNotFound:
+                  value:
+                    status: failure
+                    message: "Verify documents not found for this mechanic"
+                    code: KYC_NOT_FOUND
