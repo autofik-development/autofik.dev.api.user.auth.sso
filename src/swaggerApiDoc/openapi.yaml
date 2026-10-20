@@ -62,6 +62,17 @@ components:
       type: http
       scheme: bearer
       description: Static bearer token used to authenticate inbound webhook calls from Authentik.
+    microserviceAdminTokenAuth:
+      type: apiKey
+      in: header
+      name: MICROSERVICE_ADMIN_TOKEN
+      description: >
+        Shared secret between this API and a trusted upstream admin/gateway
+        service, compared via timingSafeEqual against the
+        MICROSERVICE_ADMIN_TOKEN env var. Used only on the mechanic-KYC
+        routes that carry no bearer-token auth; these must never be exposed
+        to the public internet, and access should also be restricted at the
+        network/gateway layer.
 
   parameters:
     LangHeader:
@@ -3260,13 +3271,15 @@ paths:
       description: >
         Sets the review status (`approved`/`rejected`) on a mechanic's
         submitted KYC documents and re-evaluates whether the mechanic is now
-        fully verified. **Internal-only — no bearer token or other
-        application-level auth on this route.** It is meant to be called by a
+        fully verified. **Internal-only — no bearer token; gated instead by
+        the `MICROSERVICE_ADMIN_TOKEN` header.** It is meant to be called by a
         trusted upstream caller (e.g. an admin gateway/service) that is never
-        exposed to the public internet; access must be restricted at the
+        exposed to the public internet; access must also be restricted at the
         network/gateway layer. On `approved`, all of the mechanic's active
         sessions are immediately marked profile-verified.
       operationId: updateMechanicVerifyDocumentStatus
+      security:
+        - microserviceAdminTokenAuth: []
       requestBody:
         required: true
         content:
@@ -3319,6 +3332,9 @@ paths:
                     status: failure
                     message: "status must be 'approved' or 'rejected'"
                     code: VALIDATION_ERROR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid `MICROSERVICE_ADMIN_TOKEN` header
         '404':
           description: >
             No mechanic matches the given mechanicId, or the mechanic has not
@@ -3348,11 +3364,13 @@ paths:
       description: >
         Returns every mechanic with enough information to decide whether they
         are ready for KYC review — profile summary, current KYC status, and
-        the overall `verified` flag. **Internal-only — no bearer token or
-        other application-level auth on this route.** Meant to be called by a
-        trusted upstream caller (e.g. an admin gateway/service); access must
-        be restricted at the network/gateway layer.
+        the overall `verified` flag. **Internal-only — no bearer token; gated
+        instead by the `MICROSERVICE_ADMIN_TOKEN` header.** Meant to be called
+        by a trusted upstream caller (e.g. an admin gateway/service); access
+        must also be restricted at the network/gateway layer.
       operationId: listMechanics
+      security:
+        - microserviceAdminTokenAuth: []
       responses:
         '200':
           description: Mechanics retrieved successfully
@@ -3379,6 +3397,9 @@ paths:
                         profileImage: "https://s3.amazonaws.com/bucket/profile/mechanic-123.jpg"
                       kycStatus: pending
                       verified: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid `MICROSERVICE_ADMIN_TOKEN` header
 
   /api/mechanic/{mechanicId}/verify-document:
     parameters:
@@ -3399,10 +3420,13 @@ paths:
         Returns a mechanic's submitted KYC document URLs and current review
         status, for review before approving/rejecting via `PUT
         /api/mechanic/verify-document/status`. **Internal-only — no bearer
-        token or other application-level auth on this route.** Meant to be
-        called by a trusted upstream caller (e.g. an admin gateway/service);
-        access must be restricted at the network/gateway layer.
+        token; gated instead by the `MICROSERVICE_ADMIN_TOKEN` header.** Meant
+        to be called by a trusted upstream caller (e.g. an admin
+        gateway/service); access must also be restricted at the
+        network/gateway layer.
       operationId: getMechanicVerifyDocument
+      security:
+        - microserviceAdminTokenAuth: []
       responses:
         '200':
           description: Verify documents retrieved successfully
@@ -3430,6 +3454,9 @@ paths:
                 status: failure
                 message: "mechanicId is required"
                 code: VALIDATION_ERROR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing or invalid `MICROSERVICE_ADMIN_TOKEN` header
         '404':
           description: No mechanic matches the given mechanicId, or it has no submitted KYC documents yet
           content:
