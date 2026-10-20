@@ -7,7 +7,11 @@ import {
   MechanicVerifyDocumentController,
   MechanicLocationController,
 } from '../controller';
-import { requireAuth, requireAuthForSetup } from '../middleware/mechanicMiddleware';
+import {
+  requireAuth,
+  requireAuthForSetup,
+  requireMicroserviceAdminToken,
+} from '../middleware/mechanicMiddleware';
 import {
   profileImageUpload,
   handleUploadError,
@@ -40,11 +44,12 @@ router.post('/auth/logout', controller.backchannelLogout);
 router.get('/profile', requireAuthForSetup, profileController.getProfile);
 router.get('/info', requireAuthForSetup, infoController.info);
 
-// No auth middleware — internal-only, called by an upstream admin
-// gateway to list/review mechanics before approving/rejecting their KYC.
-// Must never be exposed publicly.
-router.get('/all', profileController.listMechanics);
-router.get('/:mechanicId/verify-document', verifyDocumentController.getVerifyDocument);
+router.get('/all', requireMicroserviceAdminToken, profileController.listMechanics);
+router.get(
+  '/:mechanicId/verify-document',
+  requireMicroserviceAdminToken,
+  verifyDocumentController.getVerifyDocument,
+);
 router.put(
   '/profile',
   requireAuthForSetup,
@@ -79,9 +84,10 @@ router.put(
   verifyDocumentController.updateVerifyDocument,
 );
 
-// No auth middleware — internal-only, called by an upstream admin
-// gateway to approve/reject a mechanic's submitted KYC documents.
-// Must never be exposed publicly.
-router.put('/verify-document/status', verifyDocumentController.updateVerifyDocumentStatus);
+router.put(
+  '/verify-document/status',
+  requireMicroserviceAdminToken,
+  verifyDocumentController.updateVerifyDocumentStatus,
+);
 
 export default router;

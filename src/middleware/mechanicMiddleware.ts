@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { FindOptionsWhere, MoreThan } from 'typeorm';
 import { AppDataSource } from '../config';
@@ -32,6 +33,43 @@ const UNAUTHORIZED = (res: Response) =>
     ErrorCodeUtiles.INVALID_TOKEN.code,
     401,
   );
+
+function tokensMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  // timingSafeEqual throws on length mismatch — compare lengths first, then contents
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Gatekeeper for the mechanic-KYC routes that have no bearer-token auth
+// (list mechanics, get a mechanic's verify documents, set verify-document
+// status) — they're called only by a trusted upstream admin/gateway service,
+// never by the mobile app. Validates a shared secret sent as the
+// `MICROSERVICE_ADMIN_TOKEN` header against the env var of the same name.
+// Node lowercases incoming header names, so the header is read back in
+// lowercase here regardless of how the caller cases it on the wire.
+export function requireMicroserviceAdminToken(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const expected = process.env.MICROSERVICE_ADMIN_TOKEN;
+  if (!expected) {
+    ApiResponse.error(res, 'Microservice admin token not configured', 'CONFIG_ERROR', 500);
+    return;
+  }
+
+  const provided = req.headers['microservice_admin_token'];
+  if (typeof provided !== 'string' || !tokensMatch(provided, expected)) {
+    UNAUTHORIZED(res);
+    return;
+  }
+
+  next();
+}
 
 // Loads a session together with its mechanic. Deliberately find(), not
 // findOne(): findOne() adds LIMIT 1, and TypeORM runs any LIMIT-plus-join query

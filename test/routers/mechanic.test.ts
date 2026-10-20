@@ -43,9 +43,11 @@ vi.mock('../../src/controller', () => ({
 vi.mock('../../src/middleware/mechanicMiddleware', () => ({
   requireAuth: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
   requireAuthForSetup: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
+  requireMicroserviceAdminToken: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
 }));
 
 import router from '../../src/routers/mechanic';
+import { requireMicroserviceAdminToken } from '../../src/middleware/mechanicMiddleware';
 
 type RouteLayer = {
   route?: {
@@ -120,23 +122,25 @@ describe('mechanic router', () => {
     );
   });
 
-  it('registers /verify-document/status with no auth middleware (internal-only, gateway-called)', () => {
+  it('protects /verify-document/status with requireMicroserviceAdminToken only (internal-only, gateway-called)', () => {
     const layer = (router.stack as RouteLayer[]).find(
       (l) => l.route?.path === '/verify-document/status',
-    ) as unknown as { route: { stack: unknown[] } };
+    ) as unknown as { route: { stack: { handle: unknown }[] } };
 
-    // Only the controller handler is in the chain — no requireAuth/requireAuthForSetup.
-    expect(layer.route.stack).toHaveLength(1);
+    // No requireAuth/requireAuthForSetup — just the admin-token gate, then the controller.
+    expect(layer.route.stack).toHaveLength(2);
+    expect(layer.route.stack.map((s) => s.handle)).toContain(requireMicroserviceAdminToken);
   });
 
   it.each(['/all', '/:mechanicId/verify-document'])(
-    'registers %s with no auth middleware (internal-only, gateway-called)',
+    'protects %s with requireMicroserviceAdminToken only (internal-only, gateway-called)',
     (path) => {
       const layer = (router.stack as RouteLayer[]).find(
         (l) => l.route?.path === path,
-      ) as unknown as { route: { stack: unknown[] } };
+      ) as unknown as { route: { stack: { handle: unknown }[] } };
 
-      expect(layer.route.stack).toHaveLength(1);
+      expect(layer.route.stack).toHaveLength(2);
+      expect(layer.route.stack.map((s) => s.handle)).toContain(requireMicroserviceAdminToken);
     },
   );
 

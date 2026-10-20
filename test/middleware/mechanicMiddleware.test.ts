@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 
@@ -58,6 +58,7 @@ import {
   requireAuth,
   requireAuthForSetup,
   requireAuthForVerifyToken,
+  requireMicroserviceAdminToken,
 } from '../../src/middleware/mechanicMiddleware';
 import { TokenStatus } from '../../src/enum';
 
@@ -588,5 +589,83 @@ describe.each([
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.authMechanic).toBe(mechanic);
+  });
+});
+
+// ── requireMicroserviceAdminToken ───────────────────────────────────────────
+// Gates the mechanic-KYC routes that carry no bearer-token auth at all
+// (list mechanics, get verify documents, set verify-document status) —
+// trusted upstream admin/gateway callers only.
+
+describe('requireMicroserviceAdminToken', () => {
+  const ADMIN_TOKEN = 'super-secret-admin-token';
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.MICROSERVICE_ADMIN_TOKEN = ADMIN_TOKEN;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  function makeAdminReqRes(headerValue?: string) {
+    const req = {
+      headers: headerValue !== undefined ? { microservice_admin_token: headerValue } : {},
+    } as unknown as Request;
+    const json = vi.fn();
+    const status = vi.fn(() => ({ json }));
+    const res = { status } as unknown as Response;
+    const next = vi.fn();
+    return { req, res, json, status, next };
+  }
+
+  it('calls next() when the header matches', () => {
+    const { req, res, next, status } = makeAdminReqRes(ADMIN_TOKEN);
+
+    requireMicroserviceAdminToken(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
+    expect(status).not.toHaveBeenCalled();
+  });
+
+  it('returns 401 when the header is missing', () => {
+    const { req, res, next, status, json } = makeAdminReqRes();
+
+    requireMicroserviceAdminToken(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+  });
+
+  it('returns 401 when the header value is wrong', () => {
+    const { req, res, next, status } = makeAdminReqRes('not-the-token');
+
+    requireMicroserviceAdminToken(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(401);
+  });
+
+  it('returns 401 when the token is a prefix of the expected token', () => {
+    const { req, res, next, status } = makeAdminReqRes(ADMIN_TOKEN.slice(0, 5));
+
+    requireMicroserviceAdminToken(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(401);
+  });
+
+  it('returns 500 when MICROSERVICE_ADMIN_TOKEN is not configured', () => {
+    delete process.env.MICROSERVICE_ADMIN_TOKEN;
+    const { req, res, next, status, json } = makeAdminReqRes(ADMIN_TOKEN);
+
+    requireMicroserviceAdminToken(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'CONFIG_ERROR' }));
   });
 });
