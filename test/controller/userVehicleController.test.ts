@@ -185,7 +185,7 @@ describe('UserVehicleController.listVehicles', () => {
     );
   });
 
-  it('excludes inactive vehicles (isActive: false) from the list', async () => {
+  it('includes inactive vehicles in the list', async () => {
     const vehicles = [
       { id: 'v1', carBrand: 'Toyota', isActive: true },
       { id: 'v2', carBrand: 'Honda', isActive: false },
@@ -199,7 +199,10 @@ describe('UserVehicleController.listVehicles', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
-          vehicles: [expect.objectContaining({ id: 'v1' })],
+          vehicles: [
+            expect.objectContaining({ id: 'v1' }),
+            expect.objectContaining({ id: 'v2' }),
+          ],
         },
       }),
     );
