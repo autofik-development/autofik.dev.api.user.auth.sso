@@ -3276,7 +3276,10 @@ paths:
         trusted upstream caller (e.g. an admin gateway/service) that is never
         exposed to the public internet; access must also be restricted at the
         network/gateway layer. On `approved`, all of the mechanic's active
-        sessions are immediately marked profile-verified.
+        sessions are immediately marked profile-verified. When the status
+        changes, the mechanic's app gets a OneSignal push (`data.type` =
+        `KYC_STATUS`, `data.status` = the new status); the push is
+        best-effort and never fails this request.
       operationId: updateMechanicVerifyDocumentStatus
       security:
         - microserviceAdminTokenAuth: []

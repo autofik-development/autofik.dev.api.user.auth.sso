@@ -88,11 +88,12 @@ export class MechanicVerifyDocumentService {
   // no app-level auth, so it must only ever be reachable from a trusted
   // internal caller, never exposed publicly. Takes the public mechanicId
   // (8-digit), not the internal uuid, since that's what an admin/gateway
-  // caller has on hand.
+  // caller has on hand. Also returns the status it replaced, so the caller
+  // can tell a real decision from a repeated one.
   async updateKycStatus(
     mechanicId: string,
     status: KycStatus,
-  ): Promise<{ mechanic: Mechanic; kyc: MechanicKyc }> {
+  ): Promise<{ mechanic: Mechanic; kyc: MechanicKyc; previousStatus: KycStatus }> {
     const mechanic = await this.mechanicRepository.findOne({ where: { mechanicId } });
 
     if (!mechanic) {
@@ -113,9 +114,10 @@ export class MechanicVerifyDocumentService {
       );
     }
 
+    const previousStatus = existing.status;
     existing.status = status;
     const kyc = await this.kycRepository.save(existing);
-    return { mechanic, kyc };
+    return { mechanic, kyc, previousStatus };
   }
 
   async uploadDocument(

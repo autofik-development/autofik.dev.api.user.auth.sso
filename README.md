@@ -97,6 +97,11 @@ PLASGATE_SENDER=SMS OTP
 # Authentik SMS webhook (shared secret)
 AUTHENTIK_SMS_WEBHOOK_TOKEN=generate-a-strong-random-secret
 
+# OneSignal push (KYC approved/rejected → mechanic app). Optional: empty = no push.
+# Targets external_id = the mechanic's uuid, which the app passes to OneSignal.login().
+ONESIGNAL_APP_ID=your_onesignal_app_id
+ONESIGNAL_API_KEY=your_onesignal_rest_api_key
+
 # MinIO / S3
 S3_ENDPOINT=http://localhost:9000
 S3_REGION=us-east-1

@@ -310,6 +310,18 @@ describe('MechanicVerifyDocumentService', () => {
       );
       expect(result.mechanic).toEqual(mechanic);
       expect(result.kyc.status).toBe(KycStatus.APPROVED);
+      expect(result.previousStatus).toBe(KycStatus.PENDING);
+    });
+
+    it('returns the replaced status even when it equals the new one', async () => {
+      hoisted.mechanicRepo.findOne.mockResolvedValue(mechanic);
+      const existing = { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: KycStatus.APPROVED };
+      hoisted.kycRepo.findOne.mockResolvedValue(existing);
+
+      const result = await service.updateKycStatus('87654321', KycStatus.APPROVED);
+
+      expect(result.previousStatus).toBe(KycStatus.APPROVED);
+      expect(result.kyc.status).toBe(KycStatus.APPROVED);
     });
 
     it('sets the status to rejected and saves', async () => {

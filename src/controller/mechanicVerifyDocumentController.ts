@@ -3,6 +3,7 @@ import {
   MechanicVerifyDocumentService,
   MechanicProfileService,
   MechanicSessionServiceUtiles,
+  MechanicNotificationService,
 } from '../services';
 import { KycStatus } from '../enum';
 import { AuthError, ApiResponse, ErrorCodeUtiles } from '../utils';
@@ -11,6 +12,7 @@ export class MechanicVerifyDocumentController {
   private verifyDocumentService = new MechanicVerifyDocumentService();
   private profileService = new MechanicProfileService();
   private sessionService = new MechanicSessionServiceUtiles();
+  private notificationService = new MechanicNotificationService();
 
   constructor() {
     this.updateVerifyDocument = this.updateVerifyDocument.bind(this);
@@ -155,11 +157,18 @@ export class MechanicVerifyDocumentController {
         );
       }
 
-      const { mechanic, kyc } = await this.verifyDocumentService.updateKycStatus(
+      const { mechanic, kyc, previousStatus } = await this.verifyDocumentService.updateKycStatus(
         String(mechanicId),
         status,
       );
       const verified = await this.profileService.ensureVerificationRecord(mechanic.id);
+
+      // Push the decision to the mechanic's app only when it changed, so a
+      // repeated approve/reject doesn't notify twice. Not awaited, and it
+      // never throws: a push problem must not fail the review.
+      if (previousStatus !== kyc.status) {
+        void this.notificationService.notifyKycStatus(mechanic.id, kyc.status);
+      }
 
       return ApiResponse.success(
         res,

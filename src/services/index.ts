@@ -14,4 +14,5 @@ export * from './mechanicOtpService';
 export * from './mechanicDeviceService';
 export * from './mechanicSessionService';
 export * from './mechanicAuthentikService';
+export * from './mechanicNotificationService';
 export * from './types';
