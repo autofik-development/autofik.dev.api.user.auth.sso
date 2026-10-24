@@ -73,10 +73,9 @@ export class UserVehicleController {
           state,
         );
       const vehicles = await this.vehicleService.listVehicles(auth.sub);
-      const activeVehicles = vehicles.filter((v) => v.isActive);
       return ApiResponse.success(
         res,
-        { vehicles: activeVehicles.map((v) => this.formatVehicle(v)) },
+        { vehicles: vehicles.map((v) => this.formatVehicle(v)) },
         'Vehicles retrieved successfully',
         'VEHICLE_LIST_SUCCESS',
         200,
