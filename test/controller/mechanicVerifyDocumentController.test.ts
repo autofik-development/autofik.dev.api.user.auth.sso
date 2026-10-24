@@ -12,6 +12,7 @@ const hoisted = vi.hoisted(() => ({
   mockGetKyc: vi.fn(async (): Promise<any> => null),
   mockEnsureVerificationRecord: vi.fn(async (): Promise<boolean> => true),
   mockUpdateProfileVerify: vi.fn(async (): Promise<void> => undefined),
+  mockNotifyKycStatus: vi.fn(async (): Promise<void> => undefined),
 }));
 
 vi.mock('../../src/services/mechanicVerifyDocumentService', () => ({
@@ -38,6 +39,14 @@ vi.mock('../../src/services/mechanicSessionService', () => ({
   MechanicSessionServiceUtiles: vi.fn().mockImplementation(function () {
     return {
       updateProfileVerify: hoisted.mockUpdateProfileVerify,
+    };
+  }),
+}));
+
+vi.mock('../../src/services/mechanicNotificationService', () => ({
+  MechanicNotificationService: vi.fn().mockImplementation(function () {
+    return {
+      notifyKycStatus: hoisted.mockNotifyKycStatus,
     };
   }),
 }));
@@ -557,6 +566,62 @@ describe('MechanicVerifyDocumentController.updateVerifyDocumentStatus', () => {
         data: { mechanicId: '87654321', status: 'rejected', verified: false },
       }),
     );
+  });
+
+  it('pushes the new status to the mechanic by internal uuid when it changed', async () => {
+    hoisted.mockUpdateKycStatus.mockResolvedValue({
+      mechanic: { id: 'mechanic-uuid-1', mechanicId: '87654321' },
+      kyc: { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: 'approved' },
+      previousStatus: 'pending',
+    });
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: '87654321', status: 'approved' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    // OneSignal's external_id is the uuid the app logs in with, not the public id.
+    expect(hoisted.mockNotifyKycStatus).toHaveBeenCalledWith('mechanic-uuid-1', 'approved');
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('does not push again when the status did not change', async () => {
+    hoisted.mockUpdateKycStatus.mockResolvedValue({
+      mechanic: { id: 'mechanic-uuid-1', mechanicId: '87654321' },
+      kyc: { id: 'kyc-1', mechanicId: 'mechanic-uuid-1', status: 'approved' },
+      previousStatus: 'approved',
+    });
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: '87654321', status: 'approved' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(hoisted.mockNotifyKycStatus).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
+  it('does not push when saving the status fails', async () => {
+    hoisted.mockUpdateKycStatus.mockRejectedValueOnce(new Error('db down'));
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const controller = new MechanicVerifyDocumentController();
+    const req = {
+      body: { mechanicId: '87654321', status: 'approved' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateVerifyDocumentStatus(req, res);
+
+    expect(hoisted.mockNotifyKycStatus).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(500);
+    errorSpy.mockRestore();
   });
 
   it('returns the AuthError response when no mechanic matches the public mechanicId', async () => {
