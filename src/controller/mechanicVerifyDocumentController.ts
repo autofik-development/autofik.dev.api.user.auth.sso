@@ -4,6 +4,7 @@ import {
   MechanicProfileService,
   MechanicSessionServiceUtiles,
   MechanicNotificationService,
+  MechanicKycTelegramBotService,
 } from '../services';
 import { KycStatus } from '../enum';
 import { AuthError, ApiResponse, ErrorCodeUtiles } from '../utils';
@@ -13,6 +14,7 @@ export class MechanicVerifyDocumentController {
   private profileService = new MechanicProfileService();
   private sessionService = new MechanicSessionServiceUtiles();
   private notificationService = new MechanicNotificationService();
+  private kycTelegramBotService = new MechanicKycTelegramBotService();
 
   constructor() {
     this.updateVerifyDocument = this.updateVerifyDocument.bind(this);
@@ -122,6 +124,16 @@ export class MechanicVerifyDocumentController {
       const isNowVerified = await this.profileService.ensureVerificationRecord(auth!.sub);
       await this.sessionService.updateProfileVerify(auth!.sessionId, isNowVerified);
 
+      const mechanic = await this.resolveMechanicForKycNotification(auth!.sub);
+
+      void this.kycTelegramBotService.notifyKycSubmission({
+        mechanicId: mechanic?.mechanicId || req.authMechanic?.mechanicId || auth!.sub,
+        mechanicName: mechanic?.profile?.fullName || 'Not provided',
+        mechanicPhoneNumber:
+          mechanic?.phoneNumber || req.authMechanic?.phoneNumber || 'Not provided',
+        documentTypes: uploaded.map(({ type }) => type),
+      });
+
       return ApiResponse.success(
         res,
         uploaded,
@@ -132,6 +144,15 @@ export class MechanicVerifyDocumentController {
       );
     } catch (err) {
       return this.handleError(res, err, state);
+    }
+  }
+
+  private async resolveMechanicForKycNotification(mechanicId: string) {
+    try {
+      return await this.profileService.findById(mechanicId);
+    } catch (err) {
+      console.error('[updateVerifyDocument] Unable to load mechanic notification details:', err);
+      return null;
     }
   }
 
