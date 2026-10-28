@@ -15,11 +15,12 @@ export class MechanicKycTelegramBotService {
   async notifyKycSubmission(notification: MechanicKycSubmissionNotification): Promise<void> {
     const logTag = '[KycTelegram]';
     const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
-    const chatId = process.env.TELEGRAM_KYC_CHAT_ID?.trim();
+    const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+    const messageThreadId = process.env.TELEGRAM_MESSAGE_THREAD_ID?.trim();
 
-    if (!botToken || !chatId) {
+    if (!botToken || !chatId || !messageThreadId) {
       console.warn(
-        `${logTag} not configured (TELEGRAM_BOT_TOKEN, TELEGRAM_KYC_CHAT_ID); skipped mechanic=${notification.mechanicId}`,
+        `${logTag} not configured (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_MESSAGE_THREAD_ID); skipped mechanic=${notification.mechanicId}`,
       );
       return;
     }
@@ -28,7 +29,11 @@ export class MechanicKycTelegramBotService {
       const client = this.getTelegramClient(botToken);
       if (!client) return;
 
-      const result = await client.sendMessage(chatId, this.buildKycSubmissionMessage(notification));
+      const result = await client.sendMessage(
+        chatId,
+        this.buildKycSubmissionMessage(notification),
+        { messageThreadId },
+      );
       if (result.success) {
         console.log(
           `${logTag} sent mechanic=${notification.mechanicId} documents=${notification.documentTypes.join(',')}`,

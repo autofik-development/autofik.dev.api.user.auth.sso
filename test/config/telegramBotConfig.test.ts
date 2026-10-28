@@ -65,4 +65,21 @@ describe('TelegramBotClient', () => {
       new TelegramBotClient({ botToken: 'bot-token' }).sendMessage(123, 'KYC submitted'),
     ).resolves.toEqual({ success: false, error: 'network down' });
   });
+
+  it('includes the message thread ID when sending to a channel topic', async () => {
+    hoisted.mockPost.mockResolvedValue({
+      data: { ok: true, result: { message_id: 1, chat: { id: -100123, type: 'channel' } } },
+    });
+
+    await new TelegramBotClient({ botToken: 'bot-token' }).sendMessage('-100123', 'KYC submitted', {
+      messageThreadId: '10572',
+    });
+
+    expect(hoisted.mockPost).toHaveBeenCalledWith('/botbot-token/sendMessage', {
+      chat_id: '-100123',
+      text: 'KYC submitted',
+      disable_web_page_preview: true,
+      message_thread_id: '10572',
+    });
+  });
 });

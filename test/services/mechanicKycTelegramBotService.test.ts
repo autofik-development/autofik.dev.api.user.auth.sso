@@ -22,7 +22,8 @@ describe('MechanicKycTelegramBotService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 'bot-token');
-    vi.stubEnv('TELEGRAM_KYC_CHAT_ID', '123456');
+    vi.stubEnv('TELEGRAM_CHAT_ID', '-1001234567890');
+    vi.stubEnv('TELEGRAM_MESSAGE_THREAD_ID', '10572');
     hoisted.mockSendMessage.mockResolvedValue({
       success: true,
       result: { message_id: 1, chat: { id: 123456, type: 'private' } },
@@ -47,8 +48,9 @@ describe('MechanicKycTelegramBotService', () => {
 
     expect(hoisted.MockTelegramBotClient).toHaveBeenCalledWith({ botToken: 'bot-token' });
     expect(hoisted.mockSendMessage).toHaveBeenCalledWith(
-      '123456',
+      '-1001234567890',
       expect.stringContaining('🚨 NEW MECHANIC KYC SUBMISSION'),
+      { messageThreadId: '10572' },
     );
     const message = hoisted.mockSendMessage.mock.calls[0][1] as string;
     expect(message).toContain('🆔 Mechanic ID: 87654321');

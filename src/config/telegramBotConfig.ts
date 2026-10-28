@@ -15,6 +15,10 @@ export interface TelegramBotMessage {
   text?: string;
 }
 
+export interface TelegramBotSendMessageOptions {
+  messageThreadId?: string | number;
+}
+
 export type TelegramBotResult<T> = { success: true; result: T } | { success: false; error: string };
 
 interface TelegramBotResponse<T> {
@@ -41,12 +45,18 @@ export class TelegramBotClient {
   async sendMessage(
     chatId: string | number,
     text: string,
+    options?: TelegramBotSendMessageOptions,
   ): Promise<TelegramBotResult<TelegramBotMessage>> {
-    return this.call<TelegramBotMessage>(`/bot${this.botToken}/sendMessage`, {
+    const body: Record<string, unknown> = {
       chat_id: chatId,
       text,
       disable_web_page_preview: true,
-    });
+    };
+    if (options?.messageThreadId !== undefined) {
+      body.message_thread_id = options.messageThreadId;
+    }
+
+    return this.call<TelegramBotMessage>(`/bot${this.botToken}/sendMessage`, body);
   }
 
   private async call<T>(
