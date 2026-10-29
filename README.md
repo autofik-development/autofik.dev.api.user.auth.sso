@@ -89,6 +89,12 @@ TELEGRAM_GATEWAY_TOKEN=your_telegram_gateway_token
 TELEGRAM_GATEWAY_TTL=300
 TELEGRAM_GATEWAY_TEST=false   # true = test mode, code is always 12345, no real messages sent
 
+# Telegram Bot API KYC submission notifications
+TELEGRAM_BOT_TOKEN=your_telegram_bot_token
+# Telegram channel chat ID and topic/thread ID used for KYC notifications.
+TELEGRAM_CHAT_ID=your_telegram_chat_id
+TELEGRAM_MESSAGE_THREAD_ID=your_telegram_message_thread_id
+
 # Plasgate SMS (fallback)
 PLASGATE_PRIVATE_KEY=your_private_key
 PLASGATE_SECRET_KEY=your_secret_key

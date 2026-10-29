@@ -10,9 +10,15 @@ const hoisted = vi.hoisted(() => ({
   })),
   mockFindByMechanicId: vi.fn(async (): Promise<any> => null),
   mockGetKyc: vi.fn(async (): Promise<any> => null),
+  mockFindById: vi.fn(async (): Promise<any> => ({
+    mechanicId: '87654321',
+    phoneNumber: '+855123456789',
+    profile: { fullName: 'John Doe' },
+  })),
   mockEnsureVerificationRecord: vi.fn(async (): Promise<boolean> => true),
   mockUpdateProfileVerify: vi.fn(async (): Promise<void> => undefined),
   mockNotifyKycStatus: vi.fn(async (): Promise<void> => undefined),
+  mockNotifyKycSubmission: vi.fn(async (): Promise<void> => undefined),
 }));
 
 vi.mock('../../src/services/mechanicVerifyDocumentService', () => ({
@@ -31,6 +37,7 @@ vi.mock('../../src/services/mechanicProfileService', () => ({
   MechanicProfileService: vi.fn().mockImplementation(function () {
     return {
       ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
+      findById: hoisted.mockFindById,
     };
   }),
 }));
@@ -48,6 +55,12 @@ vi.mock('../../src/services/mechanicNotificationService', () => ({
     return {
       notifyKycStatus: hoisted.mockNotifyKycStatus,
     };
+  }),
+}));
+
+vi.mock('../../src/services/mechanicKycTelegramBotService', () => ({
+  MechanicKycTelegramBotService: vi.fn().mockImplementation(function () {
+    return { notifyKycSubmission: hoisted.mockNotifyKycSubmission };
   }),
 }));
 
@@ -180,6 +193,12 @@ describe('MechanicVerifyDocumentController.updateVerifyDocument', () => {
         ]),
       }),
     );
+    expect(hoisted.mockNotifyKycSubmission).toHaveBeenCalledWith({
+      mechanicId: '87654321',
+      mechanicName: 'John Doe',
+      mechanicPhoneNumber: '+855123456789',
+      documentTypes: ['selfie'],
+    });
   });
 
   it('uploads multiple valid documents in one request and returns an array', async () => {
@@ -209,6 +228,12 @@ describe('MechanicVerifyDocumentController.updateVerifyDocument', () => {
         ]),
       }),
     );
+    expect(hoisted.mockNotifyKycSubmission).toHaveBeenCalledWith({
+      mechanicId: '87654321',
+      mechanicName: 'John Doe',
+      mechanicPhoneNumber: '+855123456789',
+      documentTypes: ['selfie', 'work-video'],
+    });
   });
 
   it('skips a failed file upload but still returns the successful ones', async () => {
