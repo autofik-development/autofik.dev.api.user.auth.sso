@@ -3,6 +3,7 @@ import { Repository } from 'typeorm';
 import { PlasgateSmsClient, TelegramGatewayClient, getRedisClient, AppDataSource } from '../config';
 import { MechanicVerifyOtp } from '../entities';
 import { AuthError, ErrorCodeUtiles } from '../utils';
+import { enforceSmsOtpRateLimit } from '../utils/smsOtpRateLimitUtiles';
 import { Channel, Language } from '../enum';
 import { OtpRequestResult, OtpVerifyResult } from './types';
 
@@ -313,6 +314,7 @@ export class MechanicOtpService {
     appHash?: string,
     lang?: Language,
   ): Promise<OtpRequestResult> {
+    await enforceSmsOtpRateLimit(phone);
     await this.invalidateActiveOtp(phone);
 
     const code = this.generateCode();

@@ -96,6 +96,7 @@ TELEGRAM_CHAT_ID=your_telegram_chat_id
 TELEGRAM_MESSAGE_THREAD_ID=your_telegram_message_thread_id
 
 # Plasgate SMS (fallback)
+SMS_OTP_COOLDOWN_SECONDS=60   # minimum seconds between SMS OTP attempts per phone
 PLASGATE_PRIVATE_KEY=your_private_key
 PLASGATE_SECRET_KEY=your_secret_key
 PLASGATE_SENDER=SMS OTP

@@ -10,6 +10,7 @@ const hoisted = vi.hoisted(() => ({
   mockRedis: {
     set: vi.fn(async () => 'OK'),
     get: vi.fn(async (): Promise<string | null> => null),
+    ttl: vi.fn(async (): Promise<number> => 60),
     del: vi.fn(async () => 1),
     getdel: vi.fn(async (): Promise<string | null> => null),
     type: vi.fn(async () => 'string'),
@@ -49,6 +50,7 @@ describe('UserOtpService', () => {
     process.env.TELEGRAM_GATEWAY_TTL = '300';
     // Default: redis get returns null (no active OTP)
     hoisted.mockRedis.get.mockResolvedValue(null);
+    hoisted.mockRedis.ttl.mockResolvedValue(60);
     // Default: redis type returns 'string' so verifyOtp proceeds past the guard
     hoisted.mockRedis.type.mockResolvedValue('string');
     // Default: getdel delegates to get so SMS verify tests see the same data as get
@@ -315,6 +317,25 @@ describe('UserOtpService', () => {
         undefined,
         undefined,
       );
+    });
+
+    it('returns RATE_LIMITED without calling SMS when the phone is cooling down', async () => {
+      hoisted.mockRedis.set.mockResolvedValueOnce(null);
+      hoisted.mockRedis.ttl.mockResolvedValue(42);
+      hoisted.mockSendVerificationMessage.mockResolvedValue({
+        success: false,
+        error: 'NO_TELEGRAM_ACCOUNT',
+      });
+
+      const service = new UserOtpService();
+      await expect(service.requestOtp('+15551234567', 'user-1')).rejects.toMatchObject({
+        code: 'RATE_LIMITED',
+        statusCode: 429,
+        message: 'Too many OTP requests. Please wait 42 seconds before trying again.',
+      });
+
+      expect(hoisted.mockSendOtp).not.toHaveBeenCalled();
+      expect(hoisted.mockRedis.ttl).toHaveBeenCalledWith('otp_sms_cooldown:+15551234567');
     });
 
     it('logs a warning that includes the phone and error reason when Telegram send fails', async () => {
