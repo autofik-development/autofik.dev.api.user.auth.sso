@@ -12,8 +12,9 @@ import {
   MechanicVerifyToken,
   MechanicProfile,
   MechanicSkillService,
+  MechanicKyc,
 } from '../../src/entities';
-import { LoginType, Role, TokenStatus } from '../../src/enum';
+import { KycStatus, LoginType, Role, TokenStatus } from '../../src/enum';
 
 const app = createApp();
 
@@ -58,17 +59,16 @@ describe('mechanic profile/info/skill-service routes (integration)', () => {
     );
   });
 
-  it('GET /profile then PUT /profile writes to Postgres with no Authentik call', async () => {
+  it('GET /verify-profile requires complete profile, skill-service, and approved verify-document setup', async () => {
     const { mechanic, session } = await createAuthenticatedMechanicSession();
 
     const before = await request(app)
-      .get('/api/mechanic/profile')
+      .get('/api/mechanic/verify-profile')
       .set('Authorization', `Bearer ${session.id}`);
-    expect(before.status).toBe(200);
-    expect(before.body.data.mechanic).toMatchObject({
-      uuid: mechanic.id,
-      phoneNumber: mechanic.phoneNumber,
-      role: Role.MECHANIC,
+    expect(before.status).toBe(401);
+    expect(before.body).toMatchObject({
+      message: 'profile not complete',
+      code: 'unauthorized',
     });
 
     const putRes = await request(app)
@@ -82,6 +82,32 @@ describe('mechanic profile/info/skill-service routes (integration)', () => {
     });
     expect(stored?.fullName).toBe('Chan Dara');
     expect(stored?.email).toBe('chan.dara@example.test');
+
+    await AppDataSource.getRepository(MechanicProfile).update(
+      { mechanicId: mechanic.id },
+      { profileImage: 'seeded.jpg' },
+    );
+    await request(app)
+      .put('/api/mechanic/skill-service')
+      .set('Authorization', `Bearer ${session.id}`)
+      .send({ skill_tag: ['engine'], service_radius_km: 15 });
+    await AppDataSource.getRepository(MechanicKyc).save(
+      AppDataSource.getRepository(MechanicKyc).create({
+        mechanicId: mechanic.id,
+        selfiePath: 'seeded-selfie.jpg',
+        status: KycStatus.APPROVED,
+      }),
+    );
+
+    const after = await request(app)
+      .get('/api/mechanic/verify-profile')
+      .set('Authorization', `Bearer ${session.id}`);
+    expect(after.status).toBe(200);
+    expect(after.body.data.mechanic).toMatchObject({
+      uuid: mechanic.id,
+      phoneNumber: mechanic.phoneNumber,
+      role: Role.MECHANIC,
+    });
   });
 
   it('GET /info aggregates profile + skill-service + verify-document', async () => {
@@ -113,7 +139,7 @@ describe('mechanic profile/info/skill-service routes (integration)', () => {
   });
 
   it('rejects mechanic routes with no session', async () => {
-    const res = await request(app).get('/api/mechanic/profile');
+    const res = await request(app).get('/api/mechanic/verify-profile');
     expect(res.status).toBe(401);
   });
 });

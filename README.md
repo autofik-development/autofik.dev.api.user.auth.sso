@@ -409,9 +409,11 @@ After logout, any request using the old `accessToken` or `refreshToken` returns 
 
 ### Profile
 
-#### `GET /profile`  `🔒 requireAuth`
+#### `GET /verify-profile`  `🔒 requireAuth`
 
-Returns the authenticated user's profile.
+Returns the authenticated user's profile after the user has completed the
+profile setup step (username and profile image) and added a vehicle. Otherwise
+it returns `401` with `profile not complete`.
 
 **Response `200`:**
 ```json
@@ -536,7 +538,7 @@ Collection variables are pre-configured (`baseUrl`, `phone`, `deviceId`). Test s
 1. Health Check
 2. Request Telegram OTP
 3. Verify Telegram OTP ← tokens saved automatically
-4. Get Profile
+4. Verify Profile / Get Profile
 5. Update Profile
 6. Create Vehicle ← vehicleId saved automatically
 7. Refresh Token ← new accessToken saved automatically

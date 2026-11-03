@@ -1443,14 +1443,15 @@ paths:
           description: Invalid phone number format
 
   # ========== Profile ==========
-  /api/user/profile:
+  /api/user/verify-profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Profile]
       summary: Get profile
       description: >
-        Retrieves the authenticated user's profile. Requires a valid
+        Retrieves the authenticated user's profile after profile setup is
+        complete and at least one vehicle has been added. Requires a valid
         `accessToken`.
       operationId: getProfile
       security:
@@ -1490,10 +1491,14 @@ paths:
                         isActive: true
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token
+          description: Missing or invalid access token, or profile/vehicle setup is incomplete
         '404':
           $ref: '#/components/responses/NotFound'
           description: User not found
+
+  /api/user/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Profile]
       summary: Update profile
@@ -2815,15 +2820,16 @@ paths:
           description: Missing or invalid access token
 
   # ========== Mechanic Profile ==========
-  /api/mechanic/profile:
+  /api/mechanic/verify-profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Profile]
       summary: Get mechanic profile
       description: >
-        Retrieves the authenticated mechanic's profile. Requires a valid
-        `accessToken` or `refreshToken`.
+        Retrieves the authenticated mechanic's profile after profile setup,
+        skill-service setup, and verify-document approval are complete.
+        Requires a valid `accessToken` or `refreshToken`.
       operationId: getMechanicProfile
       security:
         - bearerAuth: []
@@ -2858,10 +2864,14 @@ paths:
                     avgRate: 4.8
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token
+          description: Missing or invalid access token, or profile setup is incomplete
         '404':
           $ref: '#/components/responses/NotFound'
           description: Mechanic not found
+
+  /api/mechanic/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic profile
