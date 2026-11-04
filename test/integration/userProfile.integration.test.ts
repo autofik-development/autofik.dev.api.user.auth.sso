@@ -95,10 +95,13 @@ describe('user profile + info routes (integration)', () => {
       .set('Authorization', `Bearer ${session.id}`);
 
     expect(getRes.status).toBe(200);
-    expect(getRes.body.data.user.profile).toMatchObject({
-      username: 'Sokha',
-      gender: UserGender.FEMALE,
-      dob: '1998-04-12',
+    expect(getRes.body.data.user).toMatchObject({
+      role: Role.USER,
+      profile: {
+        username: 'Sokha',
+        gender: UserGender.FEMALE,
+        dob: '1998-04-12',
+      },
     });
   });
 
@@ -117,7 +120,7 @@ describe('user profile + info routes (integration)', () => {
     expect(stored?.gender ?? null).toBeNull();
   });
 
-  it('GET /info returns role alongside profile (unlike GET /verify-profile)', async () => {
+  it('GET /info returns the user role alongside profile', async () => {
     const { user, session } = await createAuthenticatedSession();
 
     const res = await request(app)

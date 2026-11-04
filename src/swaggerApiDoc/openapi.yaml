@@ -316,6 +316,10 @@ components:
               type: string
               description: E.164 formatted phone number.
               example: "+855123456789"
+            role:
+              type: string
+              description: User role.
+              example: USER
             referralCode:
               type: string
               description: User referral code.
@@ -1472,6 +1476,7 @@ paths:
                     uuid: "user-uuid-123"
                     userId: "12345678"
                     phoneNumber: "+855123456789"
+                    role: USER
                     referralCode: "USC-123-4567"
                     userStatus: pending
                     serviceCode: booking

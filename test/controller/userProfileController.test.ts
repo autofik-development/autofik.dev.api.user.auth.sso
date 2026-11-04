@@ -207,6 +207,7 @@ describe('UserProfileController.getProfile', () => {
           user: expect.objectContaining({
             uuid: 'user-1',
             userId: '12345678',
+            role: 'user',
             profile: expect.objectContaining({ username: 'john' }),
           }),
         }),

@@ -100,6 +100,7 @@ export class UserProfileController {
             uuid: user.id,
             userId: user.userId,
             phoneNumber: user.phoneNumber,
+            role: user.role,
             referralCode: user.referralCode,
             userStatus: user.userStatus,
             serviceCode: user.serviceCode,

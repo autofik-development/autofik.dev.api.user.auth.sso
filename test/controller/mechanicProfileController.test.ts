@@ -210,6 +210,7 @@ describe('MechanicProfileController', () => {
               uuid: 'mechanic-123',
               mechanicId: '87654321',
               phoneNumber: '+855123456789',
+              role: 'MECHANIC',
               profile: expect.objectContaining({
                 fullName: 'John Doe',
                 email: 'john@example.com',
