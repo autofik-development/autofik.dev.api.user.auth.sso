@@ -2372,6 +2372,82 @@ paths:
                     message: "mechanic not complete profile"
                     code: unauthorized
 
+  /api/mechanic/verify-billing/token:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    get:
+      tags: [Mechanic Billing Verification]
+      summary: Verify mechanic OTP state for billing
+      description: >
+        Returns the authenticated mechanic's token records when the current
+        mechanic OTP verification is complete. Send the access token as
+        `Authorization: Bearer {accessToken}`.
+      operationId: verifyMechanicBillingToken
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Mechanic OTP verification is complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: Verify tokens billing successfully
+                code: VERIFY_TOKEN_LIST_SUCCESS
+                state: mechanic_verify_token
+                data:
+                  - uuid: "eae1ce9e-900e-474a-8c4f-11a653efff8a"
+                    deviceId: "91dfdbaa-f77e-447f-8156-d8b5148bf6f6"
+                    otpVerify: true
+                    isLogout: false
+                    mechanicId: "65777559"
+                    serviceCode: autofik-mechanic
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing, invalid, or unverified mechanic OTP token.
+
+  /api/mechanic/verify-billing/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    get:
+      tags: [Mechanic Billing Verification]
+      summary: Verify mechanic profile state for billing
+      description: >
+        Returns the authenticated mechanic's billing profile only when OTP
+        verification is true, the current mechanic token status is `success`,
+        and the mechanic profile verification is true. Send the access token as
+        `Authorization: Bearer {accessToken}`.
+      operationId: verifyMechanicBillingProfile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Mechanic billing profile verification is complete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: Profile retrieved successfully
+                code: PROFILE_GET_SUCCESS
+                state: mechanic_profile_get
+                data:
+                  mechanic:
+                    uuid: "eae1ce9e-900e-474a-8c4f-11a653efff8a"
+                    mechanicId: "65777559"
+                    role: mechanic
+                    mechanicType: freelance
+                    status: online
+                    serviceCode: autofik-mechanic
+                    kyc: approve
+                    profile: verify
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: One or more mechanic billing verification checks failed.
+
   /api/mechanic/garage/code/verify:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
