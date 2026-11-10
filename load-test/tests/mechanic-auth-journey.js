@@ -1,4 +1,4 @@
-// Load-tests the /api/mechanic flow only: OTP login, profile/info,
+// Load-tests the /api/mechanic flow only: OTP login, profile verification/info,
 // skill-service, location, session refresh, logout. See
 // load-test/README.md for prerequisites.
 //

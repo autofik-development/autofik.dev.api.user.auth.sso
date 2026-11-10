@@ -6,6 +6,13 @@ vi.mock('../../src/controller/mechanicVerifyTokenController', () => ({
   }),
 }));
 
+vi.mock('../../src/controller/mechanicVerifyBillingController', () => ({
+  MechanicVerifyBillingController: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
+    this.verifyToken = vi.fn();
+    this.verifyProfile = vi.fn();
+  }),
+}));
+
 vi.mock('../../src/middleware/mechanicMiddleware', () => ({
   requireAuthForVerifyToken: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
 }));
@@ -29,7 +36,11 @@ function routes() {
 }
 
 describe('mechanicVerifyToken router', () => {
-  it('registers the verify-token route', () => {
-    expect(routes()).toEqual([{ path: '/verify-token', methods: ['get'] }]);
+  it('registers the verify-token and billing verification routes', () => {
+    expect(routes()).toEqual([
+      { path: '/verify-token', methods: ['get'] },
+      { path: '/verify-billing/token', methods: ['get'] },
+      { path: '/verify-billing/profile', methods: ['get'] },
+    ]);
   });
 });

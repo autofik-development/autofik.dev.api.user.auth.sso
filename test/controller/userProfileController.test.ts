@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockFindById: vi.fn(),
   mockGetProfile: vi.fn(),
+  mockIsProfileAndVehicleVerified: vi.fn(),
   mockUploadProfileImage: vi.fn(),
   mockUpdateProfile: vi.fn(),
   mockEnsureVerificationRecord: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../../src/services/userService', () => ({
     return {
       findById: hoisted.mockFindById,
       getProfile: hoisted.mockGetProfile,
+      isProfileAndVehicleVerified: hoisted.mockIsProfileAndVehicleVerified,
       uploadProfileImage: hoisted.mockUploadProfileImage,
       updateProfile: hoisted.mockUpdateProfile,
       ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
@@ -122,6 +124,7 @@ const baseUser = {
 function defaultResolvedValues() {
   hoisted.mockFindById.mockResolvedValue({ ...baseUser });
   hoisted.mockGetProfile.mockResolvedValue(null);
+  hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
   hoisted.mockUpdateProfile.mockResolvedValue({});
   hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
   hoisted.mockClearSetupToken.mockResolvedValue(undefined);
@@ -204,9 +207,27 @@ describe('UserProfileController.getProfile', () => {
           user: expect.objectContaining({
             uuid: 'user-1',
             userId: '12345678',
+            role: 'user',
             profile: expect.objectContaining({ username: 'john' }),
           }),
         }),
+      }),
+    );
+  });
+
+  it('returns 401 when the user has not completed the profile and vehicle setup', async () => {
+    hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
+    const req = { auth: AUTH } as unknown as Request;
+    const { res, status, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'profile not complete',
+        code: 'unauthorized',
+        state: 'user_profile_get',
       }),
     );
   });

@@ -54,23 +54,21 @@ describe('user profile + info routes (integration)', () => {
     );
   });
 
-  it('GET /profile returns null profile fields before any profile exists', async () => {
-    const { user, session } = await createAuthenticatedSession();
+  it('GET /verify-profile rejects a user who has not completed the profile', async () => {
+    const { session } = await createAuthenticatedSession();
 
     const res = await request(app)
-      .get('/api/user/profile')
+      .get('/api/user/verify-profile')
       .set('Authorization', `Bearer ${session.id}`);
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.user).toMatchObject({
-      uuid: user.id,
-      phoneNumber: user.phoneNumber,
-      referralCode: user.referralCode,
-      userStatus: UserStatus.ACTIVE,
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({
+      message: 'profile not complete',
+      code: 'unauthorized',
     });
   });
 
-  it('PUT /profile writes to Postgres with no Authentik call, then GET reflects it', async () => {
+  it('PUT /profile writes to Postgres with no Authentik call, then GET /verify-profile reflects it', async () => {
     const { user, session } = await createAuthenticatedSession();
 
     const putRes = await request(app)
@@ -84,16 +82,26 @@ describe('user profile + info routes (integration)', () => {
     const stored = await profileRepo.findOne({ where: { userId: user.id } });
     expect(stored?.username).toBe('Sokha');
     expect(stored?.gender).toBe(UserGender.FEMALE);
+    await profileRepo.update({ userId: user.id }, { profileImage: 'seeded.jpg' });
+
+    const vehicleRes = await request(app)
+      .post('/api/user/vehicles')
+      .set('Authorization', `Bearer ${session.id}`)
+      .send({ carBrand: 'Toyota' });
+    expect(vehicleRes.status).toBe(201);
 
     const getRes = await request(app)
-      .get('/api/user/profile')
+      .get('/api/user/verify-profile')
       .set('Authorization', `Bearer ${session.id}`);
 
     expect(getRes.status).toBe(200);
-    expect(getRes.body.data.user.profile).toMatchObject({
-      username: 'Sokha',
-      gender: UserGender.FEMALE,
-      dob: '1998-04-12',
+    expect(getRes.body.data.user).toMatchObject({
+      role: Role.USER,
+      profile: {
+        username: 'Sokha',
+        gender: UserGender.FEMALE,
+        dob: '1998-04-12',
+      },
     });
   });
 
@@ -112,7 +120,7 @@ describe('user profile + info routes (integration)', () => {
     expect(stored?.gender ?? null).toBeNull();
   });
 
-  it('GET /info returns role alongside profile (unlike GET /profile)', async () => {
+  it('GET /info returns the user role alongside profile', async () => {
     const { user, session } = await createAuthenticatedSession();
 
     const res = await request(app)
@@ -128,7 +136,7 @@ describe('user profile + info routes (integration)', () => {
   });
 
   it('rejects profile/info requests with no session', async () => {
-    const profileRes = await request(app).get('/api/user/profile');
+    const profileRes = await request(app).get('/api/user/verify-profile');
     const infoRes = await request(app).get('/api/user/info');
     expect(profileRes.status).toBe(401);
     expect(infoRes.status).toBe(401);

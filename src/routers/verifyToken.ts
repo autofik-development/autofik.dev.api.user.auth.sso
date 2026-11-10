@@ -6,5 +6,6 @@ const router = express.Router();
 const controller = new VerifyTokenController();
 
 router.get('/verify-token', requireAuthForVerifyToken, controller.list);
+router.get('/billing/verify-token', requireAuthForVerifyToken, controller.billingVerifyToken);
 
 export default router;

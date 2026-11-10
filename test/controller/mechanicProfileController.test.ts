@@ -45,6 +45,7 @@ const mockUploadProfileImage = vi.fn(
 );
 
 const mockEnsureVerificationRecord = vi.fn(async () => true);
+const mockIsVerificationReady = vi.fn(async () => true);
 
 const mockUpdateProfileVerify = vi.fn(async () => undefined);
 
@@ -97,6 +98,7 @@ vi.mock('../../src/services/mechanicProfileService', () => ({
       updateProfile: mockUpdateProfile,
       uploadProfileImage: mockUploadProfileImage,
       ensureVerificationRecord: mockEnsureVerificationRecord,
+      isVerificationReady: mockIsVerificationReady,
       setOnlineStatus: mockSetOnlineStatus,
       listAll: mockListAll,
     };
@@ -197,6 +199,7 @@ describe('MechanicProfileController', () => {
       expect(mockGetProfile).toHaveBeenCalledWith('mechanic-123');
       expect(mockGetSkillService).toHaveBeenCalledWith('mechanic-123');
       expect(mockGetRate).toHaveBeenCalledWith('mechanic-123');
+      expect(mockIsVerificationReady).toHaveBeenCalledWith('mechanic-123');
       expect(status).toHaveBeenCalledWith(200);
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -207,6 +210,7 @@ describe('MechanicProfileController', () => {
               uuid: 'mechanic-123',
               mechanicId: '87654321',
               phoneNumber: '+855123456789',
+              role: 'MECHANIC',
               profile: expect.objectContaining({
                 fullName: 'John Doe',
                 email: 'john@example.com',
@@ -223,6 +227,21 @@ describe('MechanicProfileController', () => {
       const payload = json.mock.calls[0][0];
       expect(payload.data.mechanic.skillService.mechanicId).toBeUndefined();
       expect(payload.data.mechanic.skillService.vehicleSpecializations).toBeUndefined();
+    });
+
+    it('returns 401 when profile, skill-service, and approved verify-document setup is incomplete', async () => {
+      mockIsVerificationReady.mockResolvedValueOnce(false);
+
+      const controller = new MechanicProfileController();
+      const req = { auth: { sub: 'mechanic-123' } } as unknown as Request;
+      const { res, status, json } = makeRes();
+
+      await controller.getProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'profile not complete', code: 'unauthorized' }),
+      );
     });
 
     it('returns avgRate: null when the mechanic has no rating aggregate yet', async () => {

@@ -64,7 +64,10 @@ describe('UserVerifyTokenService', () => {
       const result = await service.findByUserId(USER_ID);
 
       expect(result).toEqual([mockToken]);
-      expect(hoisted.mockRepo.find).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+      expect(hoisted.mockRepo.find).toHaveBeenCalledWith({
+        where: { userId: USER_ID },
+        relations: { user: true },
+      });
     });
 
     it('returns an empty array when the user has no tokens', async () => {

@@ -26,6 +26,7 @@ export class UserVerifyTokenService {
   async findByUserId(userId: string): Promise<VerifyToken[]> {
     return await this.repo.find({
       where: { userId },
+      relations: { user: true },
     });
   }
 
