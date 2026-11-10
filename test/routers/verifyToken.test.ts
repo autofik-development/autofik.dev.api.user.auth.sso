@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/controller/verifyTokenController', () => ({
   VerifyTokenController: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
     this.list = vi.fn();
+    this.billingVerifyToken = vi.fn();
   }),
 }));
 
@@ -29,7 +30,10 @@ function routes() {
 }
 
 describe('verifyToken router', () => {
-  it('registers the verify-token route', () => {
-    expect(routes()).toEqual([{ path: '/verify-token', methods: ['get'] }]);
+  it('registers the verify-token routes', () => {
+    expect(routes()).toEqual([
+      { path: '/verify-token', methods: ['get'] },
+      { path: '/billing/verify-token', methods: ['get'] },
+    ]);
   });
 });

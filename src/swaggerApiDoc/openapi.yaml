@@ -2276,6 +2276,40 @@ paths:
                 status: failure
                 message: "Invalid service code"
                 code: INVALID_SERVICE_CODE
+
+  /api/user/billing/verify-token:
+    get:
+      tags: [Verify Token]
+      summary: Verify the current user's billing token
+      description: >
+        Returns the current user's verify tokens when the latest OTP
+        verification is successful. Authentication uses the bearer access token
+        in the `Authorization` header. Returns HTTP 401 when OTP verification
+        is not successful.
+      operationId: verifyBillingTokenForCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Billing verify tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTokenListResponse'
+              example:
+                status: success
+                message: Verify tokens billing successfully
+                code: VERIFY_TOKEN_LIST_SUCCESS
+                state: user_verify_token
+                data:
+                  - uuid: eae1ce9e-900e-474a-8c4f-11a653efff8a
+                    deviceId: 91dfdbaa-f77e-447f-8156-d8b5148bf6f6
+                    otpVerify: true
+                    isLogout: false
+                    userId: "65777559"
+                    serviceCode: ""
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '401':
           description: >
             Missing or invalid bearer token, or the user's verify token status is
