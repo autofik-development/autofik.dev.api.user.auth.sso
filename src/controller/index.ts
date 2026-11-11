@@ -9,3 +9,4 @@ export * from './mechanicRateController';
 export * from './mechanicSkillServiceController';
 export * from './mechanicLocationController';
 export * from './mechanicVerifyDocumentController';
+export * from './verifyTokenController';

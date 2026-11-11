@@ -32,11 +32,13 @@ vi.mock('../../src/controller', () => ({
     'deleteVehicle',
   ]),
   MechanicRateController: makeController(['rateMechanic']),
+  VerifyTokenController: makeController(['billingVerifyToken']),
 }));
 
 vi.mock('../../src/middleware/userMiddleware', () => ({
   requireAuth: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
   requireAuthForSetup: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
+  requireAuthForVerifyToken: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
 }));
 
 import router from '../../src/routers/user';
@@ -83,6 +85,7 @@ describe('user router', () => {
       { path: '/vehicles/:id', methods: ['patch'] },
       { path: '/vehicles/:id', methods: ['delete'] },
       { path: '/mechanic/rate', methods: ['post'] },
+      { path: '/billing/verify-token', methods: ['get'] },
     ]);
   });
 });

@@ -13,6 +13,15 @@ export interface VerifyTokenResponse {
   userId?: string;
 }
 
+export interface BillingVerifyTokenResponse {
+  uuid: string;
+  deviceId: string;
+  otpVerify: boolean;
+  isLogout: boolean;
+  userId?: string;
+  serviceCode?: string;
+}
+
 export class UserVerifyTokenService {
   private repo = AppDataSource.getRepository(VerifyToken);
 
@@ -26,6 +35,7 @@ export class UserVerifyTokenService {
   async findByUserId(userId: string): Promise<VerifyToken[]> {
     return await this.repo.find({
       where: { userId },
+      relations: { user: true },
     });
   }
 
@@ -55,6 +65,21 @@ export class UserVerifyTokenService {
       TokenStatus: t.status,
       isLogout: t.isLogout,
       role: t.user?.role,
+    }));
+  }
+
+  toBillingResponseList(
+    tokens: VerifyToken[],
+    userId?: string,
+    serviceCode?: string,
+  ): BillingVerifyTokenResponse[] {
+    return tokens.map((token) => ({
+      uuid: token.userId,
+      deviceId: token.deviceId,
+      otpVerify: token.otpVerify,
+      isLogout: token.isLogout,
+      userId,
+      serviceCode,
     }));
   }
 }
