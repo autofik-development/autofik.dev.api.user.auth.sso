@@ -1,4 +1,4 @@
-// Load-tests the /api/user flow only: OTP login, profile verification/info, vehicle CRUD,
+// Load-tests the /api/user flow only: OTP login, profile/info, vehicle CRUD,
 // session refresh, logout. See load-test/README.md for prerequisites
 // (TELEGRAM_GATEWAY_TEST=true, a reachable Authentik/Postgres/Redis/S3).
 //

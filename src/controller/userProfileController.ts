@@ -74,19 +74,14 @@ export class UserProfileController {
       }
       setEndUserAttributes('user', auth.sub);
 
-      const [user, profile, vehicles, profileCompleted] = await Promise.all([
+      const [user, profile, vehicles] = await Promise.all([
         req.authUser ?? this.userService.findById(auth.sub),
         this.userService.getProfile(auth.sub),
         this.vehicleService.listVehicles(auth.sub),
-        this.userService.isProfileAndVehicleVerified(auth.sub),
       ]);
 
       if (!user) {
         return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404, state);
-      }
-
-      if (!profileCompleted) {
-        return ApiResponse.failure(res, 'profile not complete', 'unauthorized', 401, state);
       }
 
       const activeVehicles = vehicles
@@ -100,7 +95,6 @@ export class UserProfileController {
             uuid: user.id,
             userId: user.userId,
             phoneNumber: user.phoneNumber,
-            role: user.role,
             referralCode: user.referralCode,
             userStatus: user.userStatus,
             serviceCode: user.serviceCode,

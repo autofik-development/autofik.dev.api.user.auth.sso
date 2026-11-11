@@ -1,4 +1,4 @@
-// Full /api/mechanic journey: OTP login -> profile verification/info -> skill-service ->
+// Full /api/mechanic journey: OTP login -> profile/info -> skill-service ->
 // location -> session refresh -> logout. Same TELEGRAM_GATEWAY_TEST=true
 // requirement and Authentik dependency as flows/userFlow.js — see there for
 // details.
@@ -25,17 +25,6 @@ function record(res, trend, checkName, extraChecks = {}) {
   const ok = check(res, {
     [checkName]: (r) => r.status >= 200 && r.status < 300,
     ...extraChecks,
-  });
-  journeyErrors.add(!ok);
-  return ok;
-}
-
-function recordProfileVerification(res) {
-  profileDuration.add(res.timings.duration);
-  const ok = check(res, {
-    'mechanic profile verification response is valid': (r) =>
-      (r.status >= 200 && r.status < 300) ||
-      (r.status === 401 && r.json('message') === 'profile not complete'),
   });
   journeyErrors.add(!ok);
   return ok;
@@ -105,11 +94,11 @@ function loginWithOtp(phone) {
 
 function readProfileAndInfo(refreshToken) {
   group('mechanic_profile_and_info', () => {
-    const profileRes = http.get(`${BASE_URL}/api/mechanic/verify-profile`, {
+    const profileRes = http.get(`${BASE_URL}/api/mechanic/profile`, {
       headers: authHeaders(refreshToken),
       tags: { name: 'mechanic_profile_get' },
     });
-    recordProfileVerification(profileRes);
+    record(profileRes, profileDuration, 'mechanic profile get succeeded');
 
     const infoRes = http.get(`${BASE_URL}/api/mechanic/info`, {
       headers: authHeaders(refreshToken),

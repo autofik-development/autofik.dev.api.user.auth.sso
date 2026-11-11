@@ -316,10 +316,6 @@ components:
               type: string
               description: E.164 formatted phone number.
               example: "+855123456789"
-            role:
-              type: string
-              description: User role.
-              example: USER
             referralCode:
               type: string
               description: User referral code.
@@ -1447,15 +1443,14 @@ paths:
           description: Invalid phone number format
 
   # ========== Profile ==========
-  /api/user/verify-profile:
+  /api/user/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Profile]
       summary: Get profile
       description: >
-        Retrieves the authenticated user's profile after profile setup is
-        complete and at least one vehicle has been added. Requires a valid
+        Retrieves the authenticated user's profile. Requires a valid
         `accessToken`.
       operationId: getProfile
       security:
@@ -1476,7 +1471,6 @@ paths:
                     uuid: "user-uuid-123"
                     userId: "12345678"
                     phoneNumber: "+855123456789"
-                    role: USER
                     referralCode: "USC-123-4567"
                     userStatus: pending
                     serviceCode: booking
@@ -1496,14 +1490,10 @@ paths:
                         isActive: true
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token, or profile/vehicle setup is incomplete
+          description: Missing or invalid access token
         '404':
           $ref: '#/components/responses/NotFound'
           description: User not found
-
-  /api/user/profile:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Profile]
       summary: Update profile
@@ -2276,40 +2266,6 @@ paths:
                 status: failure
                 message: "Invalid service code"
                 code: INVALID_SERVICE_CODE
-
-  /api/user/billing/verify-token:
-    get:
-      tags: [Verify Token]
-      summary: Verify the current user's billing token
-      description: >
-        Returns the current user's verify tokens when the latest OTP
-        verification is successful. Authentication uses the bearer access token
-        in the `Authorization` header. Returns HTTP 401 when OTP verification
-        is not successful.
-      operationId: verifyBillingTokenForCurrentUser
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Billing verify tokens
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VerifyTokenListResponse'
-              example:
-                status: success
-                message: Verify tokens billing successfully
-                code: VERIFY_TOKEN_LIST_SUCCESS
-                state: user_verify_token
-                data:
-                  - uuid: eae1ce9e-900e-474a-8c4f-11a653efff8a
-                    deviceId: 91dfdbaa-f77e-447f-8156-d8b5148bf6f6
-                    otpVerify: true
-                    isLogout: false
-                    userId: "65777559"
-                    serviceCode: ""
-        '401':
-          $ref: '#/components/responses/Unauthorized'
         '401':
           description: >
             Missing or invalid bearer token, or the user's verify token status is
@@ -2405,82 +2361,6 @@ paths:
                     status: failure
                     message: "mechanic not complete profile"
                     code: unauthorized
-
-  /api/mechanic/verify-billing/token:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
-    get:
-      tags: [Mechanic Billing Verification]
-      summary: Verify mechanic OTP state for billing
-      description: >
-        Returns the authenticated mechanic's token records when the current
-        mechanic OTP verification is complete. Send the access token as
-        `Authorization: Bearer {accessToken}`.
-      operationId: verifyMechanicBillingToken
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Mechanic OTP verification is complete.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiSuccessResponse'
-              example:
-                status: success
-                message: Verify tokens billing successfully
-                code: VERIFY_TOKEN_LIST_SUCCESS
-                state: mechanic_verify_token
-                data:
-                  - uuid: "eae1ce9e-900e-474a-8c4f-11a653efff8a"
-                    deviceId: "91dfdbaa-f77e-447f-8156-d8b5148bf6f6"
-                    otpVerify: true
-                    isLogout: false
-                    mechanicId: "65777559"
-                    serviceCode: autofik-mechanic
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: Missing, invalid, or unverified mechanic OTP token.
-
-  /api/mechanic/verify-billing/profile:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
-    get:
-      tags: [Mechanic Billing Verification]
-      summary: Verify mechanic profile state for billing
-      description: >
-        Returns the authenticated mechanic's billing profile only when OTP
-        verification is true, the current mechanic token status is `success`,
-        and the mechanic profile verification is true. Send the access token as
-        `Authorization: Bearer {accessToken}`.
-      operationId: verifyMechanicBillingProfile
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Mechanic billing profile verification is complete.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiSuccessResponse'
-              example:
-                status: success
-                message: Profile retrieved successfully
-                code: PROFILE_GET_SUCCESS
-                state: mechanic_profile_get
-                data:
-                  mechanic:
-                    uuid: "eae1ce9e-900e-474a-8c4f-11a653efff8a"
-                    mechanicId: "65777559"
-                    role: mechanic
-                    mechanicType: freelance
-                    status: online
-                    serviceCode: autofik-mechanic
-                    kyc: approve
-                    profile: verify
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-          description: One or more mechanic billing verification checks failed.
 
   /api/mechanic/garage/code/verify:
     parameters:
@@ -2935,16 +2815,15 @@ paths:
           description: Missing or invalid access token
 
   # ========== Mechanic Profile ==========
-  /api/mechanic/verify-profile:
+  /api/mechanic/profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
     get:
       tags: [Mechanic Profile]
       summary: Get mechanic profile
       description: >
-        Retrieves the authenticated mechanic's profile after profile setup,
-        skill-service setup, and verify-document approval are complete.
-        Requires a valid `accessToken` or `refreshToken`.
+        Retrieves the authenticated mechanic's profile. Requires a valid
+        `accessToken` or `refreshToken`.
       operationId: getMechanicProfile
       security:
         - bearerAuth: []
@@ -2979,14 +2858,10 @@ paths:
                     avgRate: 4.8
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token, or profile setup is incomplete
+          description: Missing or invalid access token
         '404':
           $ref: '#/components/responses/NotFound'
           description: Mechanic not found
-
-  /api/mechanic/profile:
-    parameters:
-      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Mechanic Profile]
       summary: Update mechanic profile

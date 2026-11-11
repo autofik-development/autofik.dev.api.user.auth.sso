@@ -212,7 +212,7 @@ describe('buildAutoInstrumentationConfig', () => {
 
     expect(httpConfig.ignoreIncomingRequestHook({ url: '/health' })).toBe(true);
     expect(httpConfig.ignoreIncomingRequestHook({ url: '/api-docs/index.html' })).toBe(true);
-    expect(httpConfig.ignoreIncomingRequestHook({ url: '/api/user/verify-profile' })).toBe(false);
+    expect(httpConfig.ignoreIncomingRequestHook({ url: '/api/user/profile' })).toBe(false);
     expect(httpConfig.ignoreIncomingRequestHook({ url: undefined })).toBe(false);
   });
 
@@ -252,12 +252,10 @@ describe('QueryRedactionSpanProcessor', () => {
   it('leaves spans without a query string untouched', () => {
     const { exporter, tracer } = recordingTracer();
 
-    tracer
-      .startSpan('GET', { attributes: { 'url.full': 'https://h/api/user/verify-profile' } })
-      .end();
+    tracer.startSpan('GET', { attributes: { 'url.full': 'https://h/api/user/profile' } }).end();
 
     expect(exporter.getFinishedSpans()[0].attributes).toEqual({
-      'url.full': 'https://h/api/user/verify-profile',
+      'url.full': 'https://h/api/user/profile',
     });
   });
 
