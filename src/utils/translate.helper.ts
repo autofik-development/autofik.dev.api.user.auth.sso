@@ -51,7 +51,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Failed to verify code': 'មិនអាចផ្ទៀងផ្ទាត់កូដបានទេ',
   'Failed to send verification code': 'មិនអាចផ្ញើកូដផ្ទៀងផ្ទាត់បានទេ',
 
-  // Misc auth
+  // Missing auth
   'Missing bearer token': 'បាត់ Bearer token',
   'user not complete profile': 'អ្នកប្រើប្រាស់មិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
   'mechanic not complete profile': 'ជាងមិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
