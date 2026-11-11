@@ -244,16 +244,16 @@
       "name": "Profile",
       "item": [
         {
-          "name": "Verify Profile / Get Profile",
+          "name": "Get Profile",
           "request": {
             "method": "GET",
             "header": [
               { "key": "Authorization", "value": "Bearer {{accessToken}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}{{userPrefix}}/verify-profile",
+              "raw": "{{baseUrl}}{{userPrefix}}/profile",
               "host": ["{{baseUrl}}{{userPrefix}}"],
-              "path": ["verify-profile"]
+              "path": ["profile"]
             },
             "description": "Returns the authenticated user's profile."
           },

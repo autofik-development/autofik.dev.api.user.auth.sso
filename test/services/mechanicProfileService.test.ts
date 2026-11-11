@@ -344,52 +344,6 @@ describe('MechanicProfileService', () => {
     });
   });
 
-  describe('isVerificationReady', () => {
-    it('returns false when profile setup is incomplete', async () => {
-      hoisted.profileRepo.findOne.mockResolvedValue(null);
-
-      expect(await service.isVerificationReady('mechanic-1')).toBe(false);
-      expect(hoisted.skillServiceRepo.findOne).not.toHaveBeenCalled();
-      expect(hoisted.kycRepo.findOne).not.toHaveBeenCalled();
-    });
-
-    it('returns false when skill-service is incomplete', async () => {
-      hoisted.profileRepo.findOne.mockResolvedValue(fullProfile);
-      hoisted.skillServiceRepo.findOne.mockResolvedValue({ id: 'skill-1', skillTag: [] });
-      hoisted.kycRepo.findOne.mockResolvedValue({
-        id: 'kyc-1',
-        selfiePath: 'path',
-        status: KycStatus.APPROVED,
-      });
-
-      expect(await service.isVerificationReady('mechanic-1')).toBe(false);
-    });
-
-    it('returns false when verify-document status is not approved', async () => {
-      hoisted.profileRepo.findOne.mockResolvedValue(fullProfile);
-      hoisted.skillServiceRepo.findOne.mockResolvedValue({ id: 'skill-1', skillTag: ['engine'] });
-      hoisted.kycRepo.findOne.mockResolvedValue({
-        id: 'kyc-1',
-        selfiePath: 'path',
-        status: KycStatus.PENDING,
-      });
-
-      expect(await service.isVerificationReady('mechanic-1')).toBe(false);
-    });
-
-    it('returns true when profile, skill-service, and verify-document approval are complete', async () => {
-      hoisted.profileRepo.findOne.mockResolvedValue(fullProfile);
-      hoisted.skillServiceRepo.findOne.mockResolvedValue({ id: 'skill-1', skillTag: ['engine'] });
-      hoisted.kycRepo.findOne.mockResolvedValue({
-        id: 'kyc-1',
-        selfiePath: 'path',
-        status: KycStatus.APPROVED,
-      });
-
-      expect(await service.isVerificationReady('mechanic-1')).toBe(true);
-    });
-  });
-
   describe('ensureVerificationRecord', () => {
     it('returns false and does not touch verify-profile when there is no profile row', async () => {
       hoisted.profileRepo.findOne.mockResolvedValue(null);

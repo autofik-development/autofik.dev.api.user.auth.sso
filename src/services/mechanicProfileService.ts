@@ -128,9 +128,9 @@ export class MechanicProfileService {
     return Boolean(profile?.id && profile.fullName && profile.profileImage);
   }
 
-  private async getVerificationRequirements(profile: MechanicProfile | null) {
+  private async meetsVerificationBar(profile: MechanicProfile | null): Promise<boolean> {
     if (!this.meetsProfileBar(profile)) {
-      return { hasSkillService: false, hasKyc: false, kycStatus: undefined };
+      return false;
     }
 
     const [skillService, kyc] = await Promise.all([
@@ -138,19 +138,12 @@ export class MechanicProfileService {
       this.kycRepository.findOne({ where: { mechanicId: profile!.mechanicId } }),
     ]);
 
-    return {
-      hasSkillService: Boolean(
-        skillService?.id &&
-        Array.isArray(skillService.skillTag) &&
-        skillService.skillTag.length > 0,
-      ),
-      hasKyc: Boolean(kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath)),
-      kycStatus: kyc?.status,
-    };
-  }
+    const hasSkillService = Boolean(
+      skillService?.id && Array.isArray(skillService.skillTag) && skillService.skillTag.length > 0,
+    );
 
-  private async meetsVerificationBar(profile: MechanicProfile | null): Promise<boolean> {
-    const { hasSkillService, hasKyc } = await this.getVerificationRequirements(profile);
+    const hasKyc = Boolean(kyc?.id && (kyc.selfiePath || kyc.workVideoPath || kyc.nationalIdPath));
+
     return hasSkillService && hasKyc;
   }
 
@@ -161,12 +154,6 @@ export class MechanicProfileService {
   async isProfileCompleted(mechanicId: string): Promise<boolean> {
     const profile = await this.profileRepository.findOne({ where: { mechanicId } });
     return this.meetsProfileBar(profile);
-  }
-
-  async isVerificationReady(mechanicId: string): Promise<boolean> {
-    const profile = await this.profileRepository.findOne({ where: { mechanicId } });
-    const { hasSkillService, hasKyc, kycStatus } = await this.getVerificationRequirements(profile);
-    return hasSkillService && hasKyc && kycStatus === KycStatus.APPROVED;
   }
 
   async ensureVerificationRecord(mechanicId: string): Promise<boolean> {

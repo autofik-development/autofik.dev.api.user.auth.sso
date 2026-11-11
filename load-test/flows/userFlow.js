@@ -1,4 +1,4 @@
-// Full /api/user journey: OTP login -> profile verification/info -> vehicle CRUD ->
+// Full /api/user journey: OTP login -> profile/info -> vehicle CRUD ->
 // session refresh -> logout. Mirrors the real mobile-app flow so the load
 // test measures the same request chain a user actually makes.
 //
@@ -30,17 +30,6 @@ function record(res, trend, checkName, extraChecks = {}) {
   const ok = check(res, {
     [checkName]: (r) => r.status >= 200 && r.status < 300,
     ...extraChecks,
-  });
-  journeyErrors.add(!ok);
-  return ok;
-}
-
-function recordProfileVerification(res) {
-  profileDuration.add(res.timings.duration);
-  const ok = check(res, {
-    'profile verification response is valid': (r) =>
-      (r.status >= 200 && r.status < 300) ||
-      (r.status === 401 && r.json('message') === 'profile not complete'),
   });
   journeyErrors.add(!ok);
   return ok;
@@ -106,11 +95,11 @@ function loginWithOtp(phone) {
 
 function readProfileAndInfo(refreshToken) {
   group('profile_and_info', () => {
-    const profileRes = http.get(`${BASE_URL}/api/user/verify-profile`, {
+    const profileRes = http.get(`${BASE_URL}/api/user/profile`, {
       headers: authHeaders(refreshToken),
       tags: { name: 'profile_get' },
     });
-    recordProfileVerification(profileRes);
+    record(profileRes, profileDuration, 'profile get succeeded');
 
     const infoRes = http.get(`${BASE_URL}/api/user/info`, {
       headers: authHeaders(refreshToken),

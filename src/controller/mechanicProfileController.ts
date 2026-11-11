@@ -77,20 +77,15 @@ export class MechanicProfileController {
       }
       setEndUserAttributes('mechanic', auth.sub);
 
-      const [mechanic, profile, skillService, rate, verificationReady] = await Promise.all([
+      const [mechanic, profile, skillService, rate] = await Promise.all([
         req.authMechanic ?? this.profileService.findById(auth.sub),
         this.profileService.getProfile(auth.sub),
         this.skillService.getSkillService(auth.sub),
         this.rateService.getRate(auth.sub),
-        this.profileService.isVerificationReady(auth.sub),
       ]);
 
       if (!mechanic) {
         return ApiResponse.failure(res, 'Mechanic not found', 'MECHANIC_NOT_FOUND', 404, state);
-      }
-
-      if (!verificationReady) {
-        return ApiResponse.failure(res, 'profile not complete', 'unauthorized', 401, state);
       }
 
       return ApiResponse.success(
