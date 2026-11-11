@@ -1,5 +1,9 @@
 import { Request, Response } from 'express';
-import { UserVerifyTokenService, VerifyTokenResponse } from '../services/userVerifyTokenService';
+import {
+  BillingVerifyTokenResponse,
+  UserVerifyTokenService,
+  VerifyTokenResponse,
+} from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
 import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
 
@@ -9,6 +13,7 @@ export class VerifyTokenController {
 
   constructor() {
     this.list = this.list.bind(this);
+    this.billingVerifyToken = this.billingVerifyToken.bind(this);
   }
 
   async list(req: Request, res: Response) {
@@ -42,6 +47,47 @@ export class VerifyTokenController {
         res,
         data,
         'Verify tokens retrieved successfully',
+        'VERIFY_TOKEN_LIST_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return ApiResponse.error(
+        res,
+        err instanceof Error ? err.message : 'Internal server error',
+        'INTERNAL_SERVER_ERROR',
+        500,
+        undefined,
+        state,
+      );
+    }
+  }
+
+  async billingVerifyToken(req: Request, res: Response) {
+    const state = 'user_verify_token';
+    try {
+      const userId = req.auth?.sub;
+      if (!userId) {
+        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+
+      setEndUserAttributes('user', userId);
+      const user = req.authUser ?? (await this.userService.findById(String(userId)));
+      const tokens = await this.verifyTokenService.findByUserId(String(userId));
+
+      if (!tokens.length || tokens.some((token) => !token.otpVerify)) {
+        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+
+      const data = this.verifyTokenService.toBillingResponseList(
+        tokens,
+        user?.userId,
+        user?.serviceCode,
+      );
+      return ApiResponse.success<BillingVerifyTokenResponse[]>(
+        res,
+        data,
+        'Verify tokens billing successfully',
         'VERIFY_TOKEN_LIST_SUCCESS',
         200,
         state,

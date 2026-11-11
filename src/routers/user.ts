@@ -5,8 +5,13 @@ import {
   UserInfoController,
   UserVehicleController,
   MechanicRateController,
+  VerifyTokenController,
 } from '../controller';
-import { requireAuth, requireAuthForSetup } from '../middleware/userMiddleware';
+import {
+  requireAuth,
+  requireAuthForSetup,
+  requireAuthForVerifyToken,
+} from '../middleware/userMiddleware';
 import { profileImageUpload, handleUploadError } from '../utils/uploadMiddleware';
 
 const router = express.Router();
@@ -15,6 +20,7 @@ const profileController = new UserProfileController();
 const infoController = new UserInfoController();
 const vehicleController = new UserVehicleController();
 const mechanicRateController = new MechanicRateController();
+const verifyTokenController = new VerifyTokenController();
 
 router.get('/auth/start', controller.authStart);
 router.get('/auth/callback', controller.authCallback);
@@ -65,5 +71,10 @@ router.patch(
 router.delete('/vehicles/:id', requireAuthForSetup, vehicleController.deleteVehicle);
 
 router.post('/mechanic/rate', requireAuthForSetup, mechanicRateController.rateMechanic);
+router.get(
+  '/billing/verify-token',
+  requireAuthForVerifyToken,
+  verifyTokenController.billingVerifyToken,
+);
 
 export default router;
