@@ -76,5 +76,10 @@ router.get(
   requireAuthForVerifyToken,
   verifyTokenController.billingVerifyToken,
 );
+router.get(
+  '/billing/verify-profile',
+  requireAuthForVerifyToken,
+  verifyTokenController.billingVerifyProfile,
+);
 
 export default router;

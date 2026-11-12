@@ -704,6 +704,26 @@ components:
               serviceCode:
                 type: string
 
+    BillingVerifyProfileListResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [success]
+        message:
+          type: string
+          example: Verify profile retrieved successfully
+        code:
+          type: string
+          example: VERIFY_PROFILE_LIST_SUCCESS
+        state:
+          type: string
+          example: user_verify_profile_list
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyTokenResponse'
+
     MechanicVerifyTokenResponse:
       type: object
       description: Metadata stored for a mechanic's verify token.
@@ -2356,6 +2376,48 @@ paths:
                     serviceCode: " "
         '401':
           description: Missing or invalid bearer token, or OTP verification is incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+
+  /api/user/billing/verify-profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    get:
+      tags: [Verify Token]
+      summary: Verify the current user's profile
+      description: >
+        Returns the authenticated user's verify-token records when every record
+        has `otpVerify: true`, `profileVerify: true`, and `TokenStatus: success`.
+        The bearer access token is read from the `Authorization` header.
+      operationId: verifyBillingProfileForCurrentUser
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile verification succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingVerifyProfileListResponse'
+              example:
+                status: success
+                message: Verify profile retrieved successfully
+                code: VERIFY_PROFILE_LIST_SUCCESS
+                state: user_verify_profile_list
+                data:
+                  - uuid: "dae079b9-7d71-4172-a6fd-fc0eb5f4a902"
+                    deviceId: "d501c35b-8ef1-43f3-8036-87447e9fe021"
+                    otpVerify: true
+                    profileVerify: true
+                    TokenStatus: success
+                    isLogout: false
+                    role: user
+                    userId: "37091571"
+                    serviceCode: autofik-costumer
+        '401':
+          description: Missing or invalid bearer token, or profile verification is incomplete.
           content:
             application/json:
               schema:
