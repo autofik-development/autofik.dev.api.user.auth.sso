@@ -1,10 +1,12 @@
 import { Request, Response } from 'express';
 import {
+  BillingVerifyProfileResponse,
   BillingVerifyTokenResponse,
   UserVerifyTokenService,
   VerifyTokenResponse,
 } from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
+import { TokenStatus } from '../enum';
 import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
 
 export class VerifyTokenController {
@@ -14,6 +16,7 @@ export class VerifyTokenController {
   constructor() {
     this.list = this.list.bind(this);
     this.billingVerifyToken = this.billingVerifyToken.bind(this);
+    this.billingVerifyProfile = this.billingVerifyProfile.bind(this);
   }
 
   async list(req: Request, res: Response) {
@@ -89,6 +92,53 @@ export class VerifyTokenController {
         data,
         'Verify tokens billing successfully',
         'VERIFY_TOKEN_LIST_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return ApiResponse.error(
+        res,
+        err instanceof Error ? err.message : 'Internal server error',
+        'INTERNAL_SERVER_ERROR',
+        500,
+        undefined,
+        state,
+      );
+    }
+  }
+
+  async billingVerifyProfile(req: Request, res: Response) {
+    const state = 'user_verify_profile_list';
+    try {
+      const userId = req.auth?.sub;
+      if (!userId) {
+        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+
+      setEndUserAttributes('user', userId);
+      const user = req.authUser ?? (await this.userService.findById(String(userId)));
+      const tokens = await this.verifyTokenService.findByUserId(String(userId));
+
+      if (
+        !tokens.length ||
+        tokens.some(
+          (token) =>
+            !token.otpVerify || !token.profileVerify || token.status !== TokenStatus.SUCCESS,
+        )
+      ) {
+        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+
+      const data = this.verifyTokenService.toBillingVerifyProfileResponseList(
+        tokens,
+        user?.userId,
+        user?.serviceCode,
+      );
+      return ApiResponse.success<BillingVerifyProfileResponse[]>(
+        res,
+        data,
+        'Verify profile retrieved successfully',
+        'VERIFY_PROFILE_LIST_SUCCESS',
         200,
         state,
       );

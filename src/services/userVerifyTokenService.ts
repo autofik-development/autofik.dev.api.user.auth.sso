@@ -23,6 +23,11 @@ export interface BillingVerifyTokenResponse {
   serviceCode?: string;
 }
 
+export interface BillingVerifyProfileResponse extends VerifyTokenResponse {
+  userId?: string;
+  serviceCode?: string;
+}
+
 export class UserVerifyTokenService {
   private repo = AppDataSource.getRepository(VerifyToken);
 
@@ -78,6 +83,24 @@ export class UserVerifyTokenService {
       uuid: token.userId,
       deviceId: token.deviceId,
       otpVerify: token.otpVerify,
+      isLogout: token.isLogout,
+      role: token.user?.role,
+      userId,
+      serviceCode,
+    }));
+  }
+
+  toBillingVerifyProfileResponseList(
+    tokens: VerifyToken[],
+    userId?: string,
+    serviceCode?: string,
+  ): BillingVerifyProfileResponse[] {
+    return tokens.map((token) => ({
+      uuid: token.userId,
+      deviceId: token.deviceId,
+      otpVerify: token.otpVerify,
+      profileVerify: token.profileVerify,
+      TokenStatus: token.status,
       isLogout: token.isLogout,
       role: token.user?.role,
       userId,
