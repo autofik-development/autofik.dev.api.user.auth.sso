@@ -18,6 +18,7 @@ export interface BillingVerifyTokenResponse {
   deviceId: string;
   otpVerify: boolean;
   isLogout: boolean;
+  role?: string;
   userId?: string;
   serviceCode?: string;
 }
@@ -78,6 +79,7 @@ export class UserVerifyTokenService {
       deviceId: token.deviceId,
       otpVerify: token.otpVerify,
       isLogout: token.isLogout,
+      role: token.user?.role,
       userId,
       serviceCode,
     }));
