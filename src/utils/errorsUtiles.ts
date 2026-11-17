@@ -77,19 +77,4 @@ export const ErrorCodeUtiles = {
     statusCode: 400,
     message: 'Invalid service code',
   },
-  MECHANIC_NOT_FOUND: {
-    code: 'MECHANIC_NOT_FOUND',
-    statusCode: 404,
-    message: 'Mechanic not found',
-  },
-  ALREADY_RATED: {
-    code: 'ALREADY_RATED',
-    statusCode: 409,
-    message: 'This SOS job has already been rated',
-  },
-  KYC_NOT_FOUND: {
-    code: 'KYC_NOT_FOUND',
-    statusCode: 404,
-    message: 'Verify documents not found for this mechanic',
-  },
 };

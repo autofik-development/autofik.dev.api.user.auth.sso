@@ -4,7 +4,6 @@ import {
   UserProfileController,
   UserInfoController,
   UserVehicleController,
-  MechanicRateController,
   VerifyTokenController,
 } from '../controller';
 import {
@@ -19,7 +18,6 @@ const controller = new UserLoginController();
 const profileController = new UserProfileController();
 const infoController = new UserInfoController();
 const vehicleController = new UserVehicleController();
-const mechanicRateController = new MechanicRateController();
 const verifyTokenController = new VerifyTokenController();
 
 router.get('/auth/start', controller.authStart);
@@ -70,7 +68,6 @@ router.patch(
 );
 router.delete('/vehicles/:id', requireAuthForSetup, vehicleController.deleteVehicle);
 
-router.post('/mechanic/rate', requireAuthForSetup, mechanicRateController.rateMechanic);
 router.get(
   '/billing/verify-token',
   requireAuthForVerifyToken,

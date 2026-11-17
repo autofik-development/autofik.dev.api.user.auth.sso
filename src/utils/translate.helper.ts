@@ -36,12 +36,11 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'This account has been suspended': 'គណនីនេះត្រូវបានផ្អាក',
   'Failed to set up user in identity provider':
     'មិនអាចរៀបចំអ្នកប្រើប្រាស់នៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
-  'Failed to set up mechanic in identity provider': 'មិនអាចរៀបចំជាងនៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
   'OAuth code exchange failed': 'ការផ្លាស់ប្តូរកូដ OAuth បានបរាជ័យ',
   'Failed to obtain tokens from identity provider':
     'មិនអាចទទួលបាន Token ពីអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
 
-  // OTP verification failures (UserOtpService / MechanicOtpService)
+  // OTP verification failures
   'Invalid OTP': 'កូដ OTP មិនត្រឹមត្រូវ',
   'OTP request not found or expired': 'រកមិនឃើញការស្នើសុំ OTP ឬបានផុតកំណត់ហើយ',
   'Invalid verification code': 'កូដផ្ទៀងផ្ទាត់មិនត្រឹមត្រូវ',
@@ -54,14 +53,9 @@ const KM_TRANSLATIONS: Record<string, string> = {
   // Missing auth
   'Missing bearer token': 'បាត់ Bearer token',
   'user not complete profile': 'អ្នកប្រើប្រាស់មិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
-  'mechanic not complete profile': 'ជាងមិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
   Unauthorized: 'គ្មានសិទ្ធិចូលប្រើ',
   'Verify token not found': 'រកមិនឃើញ Verify token',
-  'Mechanic not found': 'រកមិនឃើញជាង',
-  'Verify documents not found for this mechanic': 'រកមិនឃើញឯកសារផ្ទៀងផ្ទាត់សម្រាប់ជាងនេះ',
   "status must be 'approved' or 'rejected'": "status ត្រូវតែជា 'approved' ឬ 'rejected'",
-  'mechanicId is required': 'តម្រូវឱ្យមាន mechanicId',
-  'Verify document status updated successfully': 'ស្ថានភាពឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
 
   // Validation
   'code is required (phone or requestId)': 'តម្រូវឱ្យមានកូដ (លេខទូរស័ព្ទ ឬ requestId)',
@@ -103,26 +97,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Vehicle created successfully': 'យានយន្តត្រូវបានបង្កើតដោយជោគជ័យ',
   'Vehicle updated successfully': 'យានយន្តត្រូវបានកែប្រែដោយជោគជ័យ',
   'Verify tokens retrieved successfully': 'ទាញយកបញ្ជី Verify token ដោយជោគជ័យ',
-
-  // Success - mechanic
-  'Mechanic OTP request sent successfully': 'ការស្នើសុំកូដ OTP របស់ជាងត្រូវបានផ្ញើដោយជោគជ័យ',
-  'Mechanic SMS OTP request sent successfully':
-    'ការស្នើសុំកូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ញើដោយជោគជ័យ',
-  'Mechanic Telegram OTP verified successfully':
-    'កូដ OTP តាម Telegram របស់ជាងត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
-  'Mechanic SMS OTP verified successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
-  'Mechanic Telegram OTP resent successfully':
-    'កូដ OTP តាម Telegram របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
-  'Mechanic SMS OTP resent successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
-  'Garage verified successfully': 'ហាងជួសជុលត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
-  'Mechanic session refreshed successfully': 'សម័យប្រើប្រាស់របស់ជាងត្រូវបានធ្វើឱ្យស្រស់ដោយជោគជ័យ',
-  'Mechanic logged out successfully': 'ជាងបានចាកចេញដោយជោគជ័យ',
-  'Mechanic logged out from all devices successfully': 'ជាងបានចាកចេញពីឧបករណ៍ទាំងអស់ដោយជោគជ័យ',
-  'Location updated successfully': 'ទីតាំងត្រូវបានកែប្រែដោយជោគជ័យ',
-  'Skill service updated successfully': 'សេវាកម្មជំនាញត្រូវបានកែប្រែដោយជោគជ័យ',
-  'Verify documents updated successfully': 'ឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
-  'Online status updated successfully': 'ស្ថានភាពអនឡាញត្រូវបានកែប្រែដោយជោគជ័យ',
-  "onlineStatus must be 'online' or 'offline'": "onlineStatus ត្រូវតែជា 'online' ឬ 'offline'",
 
   // Upload
   'Only one image file is allowed.': 'អនុញ្ញាតឲ្យប្រើប្រាស់ឯកសាររូបភាពតែមួយប៉ុណ្ណោះ។',

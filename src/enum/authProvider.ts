@@ -12,7 +12,6 @@ export enum UserStatus {
 export enum Role {
   USER = 'user',
   ADMIN = 'admin',
-  MECHANIC = 'mechanic',
   GARAGE = 'garage',
 }
 

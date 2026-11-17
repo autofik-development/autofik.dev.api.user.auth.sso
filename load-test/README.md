@@ -1,8 +1,7 @@
 # Load / performance testing (k6)
 
 Performance tests for the SSO API's real request chains: OTP login →
-profile/info → resource CRUD → session refresh → logout, for both `/api/user`
-and `/api/mechanic`.
+profile/info → resource CRUD → session refresh → logout for `/api/user`.
 
 ## Install k6
 
@@ -48,8 +47,7 @@ docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 \
 1. **The target server must run with `TELEGRAM_GATEWAY_TEST=true`.** This
    makes `POST /otp/request` skip the real Telegram Gateway call and always
    accept the fixed code `12345` on verify (see
-   [`src/services/userOtpService.ts`](../src/services/userOtpService.ts) /
-   `mechanicOtpService.ts`). Without it, every login attempt sends a real
+   [`src/services/userOtpService.ts`](../src/services/userOtpService.ts). Without it, every login attempt sends a real
    Telegram message and the test can't know the code to verify with.
 2. **Authentik must be reachable and configured**, same as for normal local
    dev (`AUTHENTIK_URL`, client id/secret, etc. in `.env`). The test-mode
@@ -59,7 +57,7 @@ docker compose -f docker/docker-compose.loadtest.yaml run --rm k6 \
    There is no way to load-test this API's auth flow without a live
    Authentik instance behind it.
 3. **Point it at a disposable environment, not shared staging/prod.** Each
-   run provisions real user/mechanic accounts in Authentik and Postgres (see
+   run provisions real user accounts in Authentik and Postgres (see
    "Account pool" below) and creates/deletes vehicle rows. Use a throwaway
    Postgres/Redis/Authentik stack (e.g. `docker/docker-compose.test.yaml`
    plus a local Authentik) if at all possible.
@@ -80,8 +78,7 @@ once (`POOL_SIZE`, default 20) before the timed run starts, and every
 iteration picks a random phone from that pool. Repeated logins for the same
 phone go through the normal *returning user* path — still a real OTP
 request/verify/Authentik-token-mint round trip, just without minting a new
-identity every time. User-pool phones use prefix `+8559…`, mechanic-pool
-phones `+8558…`, so the two never collide.
+identity every time. User-pool phones use prefix `+8559…`.
 
 ## Layout
 
@@ -92,11 +89,9 @@ load-test/
   lib/identity.js         # phone/device id generators
   lib/metrics.js          # custom Trend/Rate metrics per journey step
   flows/userFlow.js       # the /api/user journey, reusable across test files
-  flows/mechanicFlow.js   # the /api/mechanic journey
   tests/health.js             # /health only — no auth, safe anywhere
   tests/user-auth-journey.js  # /api/user journey only
-  tests/mechanic-auth-journey.js # /api/mechanic journey only
-  tests/full-performance.js   # both journeys together, 70/30 split — the main entry point
+  tests/full-performance.js   # the /api/user journey — the main entry point
 ```
 
 ## Running
@@ -120,9 +115,8 @@ npm run loadtest:soak
 # Just the health endpoint
 npm run loadtest:health
 
-# Only one domain
+# User journey only
 k6 run -e PROFILE=load load-test/tests/user-auth-journey.js
-k6 run -e PROFILE=load load-test/tests/mechanic-auth-journey.js
 ```
 
 Always run `smoke` first against a new environment — it fails fast on
@@ -135,8 +129,7 @@ unreachable) before you burn time on a bigger profile.
 | --- | --- | --- |
 | `BASE_URL` | `http://localhost:4000` | API base URL |
 | `PROFILE` | `smoke` | `smoke` \| `load` \| `stress` \| `spike` \| `soak` |
-| `POOL_SIZE` | `20` | accounts provisioned per domain in `setup()` |
-| `USER_SHARE` | `0.7` | fraction of load routed to the user journey in `full-performance.js` (rest goes to mechanic) |
+| `POOL_SIZE` | `20` | user accounts provisioned in `setup()` |
 | `THINK_TIME` | `1` | seconds slept between iterations, per VU |
 | `VUS` / `TARGET` / `DURATION` | profile-specific | override a profile's VU count / peak target / duration without editing `profiles.js` |
 | `SKIP_REFRESH` | `false` | set `true` to skip the `/token/refresh` step |

@@ -5,7 +5,6 @@ import { UUID_RE } from './errorsUtiles';
 
 const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
 const slug = process.env.AUTHENTIK_APP_SLUG || 'authentik-user';
-const mechanicSlug = process.env.AUTHENTIK_MECHANIC_FREELAND_APP_SLUG || '';
 
 // Signing keys are cached per kid. jwks-rsa's default 10 minutes meant a
 // JWKS download from Authentik, over the public internet, every 10 minutes,
@@ -21,15 +20,6 @@ const jwksClient = jwksRsa({
   rateLimit: true,
 });
 
-const mechanicJwksClient = mechanicSlug
-  ? jwksRsa({
-      jwksUri: `${baseUrl}/application/o/${mechanicSlug}/jwks/`,
-      cache: true,
-      cacheMaxAge: JWKS_CACHE_MAX_AGE_MS,
-      rateLimit: true,
-    })
-  : null;
-
 export async function verifyAuthentikJwt(
   token: string,
   audience?: string,
@@ -39,12 +29,7 @@ export async function verifyAuthentikJwt(
   const kid = (decoded?.header as jwt.JwtHeader)?.kid;
 
   const expectedIssuer = issuer || `${baseUrl}/application/o/${slug}/`;
-  const client =
-    mechanicJwksClient && issuer?.startsWith(`${baseUrl}/application/o/${mechanicSlug}/`)
-      ? mechanicJwksClient
-      : jwksClient;
-
-  const signingKey = await client.getSigningKey(kid);
+  const signingKey = await jwksClient.getSigningKey(kid);
   const publicKey = signingKey.getPublicKey();
 
   return jwt.verify(token, publicKey, {

@@ -31,7 +31,6 @@ vi.mock('../../src/controller', () => ({
     'updateVehicle',
     'deleteVehicle',
   ]),
-  MechanicRateController: makeController(['rateMechanic']),
   VerifyTokenController: makeController(['billingVerifyToken', 'billingVerifyProfile']),
 }));
 
@@ -84,7 +83,6 @@ describe('user router', () => {
       { path: '/vehicles/:id', methods: ['get'] },
       { path: '/vehicles/:id', methods: ['patch'] },
       { path: '/vehicles/:id', methods: ['delete'] },
-      { path: '/mechanic/rate', methods: ['post'] },
       { path: '/billing/verify-token', methods: ['get'] },
       { path: '/billing/verify-profile', methods: ['get'] },
     ]);

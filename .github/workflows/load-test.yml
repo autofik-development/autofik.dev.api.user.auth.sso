@@ -28,7 +28,6 @@ on:
         options:
           - full-performance
           - user-auth-journey
-          - mechanic-auth-journey
           - health
 
 jobs:

@@ -551,7 +551,7 @@ Collection variables are pre-configured (`baseUrl`, `phone`, `deviceId`). Test s
 |---|---|---|
 | `id` | uuid | Primary key |
 | `phone_number` | varchar | E.164 format |
-| `role` | enum | `user` \| `admin` \| `mechanic` \| `garage` |
+| `role` | enum | `user` \| `admin` \| `garage` |
 | `login_type` | enum | `telegram` \| `phone` \| `email` \| `facebook` |
 | `user_status` | enum | `active` \| `pending` \| `suspended` |
 | `authentik_user_id` | varchar | Authentik subject (nullable) |
