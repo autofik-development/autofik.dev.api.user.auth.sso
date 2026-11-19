@@ -26,7 +26,8 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Invalid service code': 'កូដសេវាកម្មមិនត្រឹមត្រូវ',
 
   // Auth errors thrown from the service layer (surface as err.message via AuthError)
-  'A valid phone number in E.164 format (e.g. +628123456789) is required': 'តម្រូវឱ្យមានលេខទូរស័ព្ទត្រឹមត្រូវតាមទម្រង់ E.164 (ឧទាហរណ៍ +628123456789)',
+  'A valid phone number in E.164 format (e.g. +628123456789) is required':
+    'តម្រូវឱ្យមានលេខទូរស័ព្ទត្រឹមត្រូវតាមទម្រង់ E.164 (ឧទាហរណ៍ +628123456789)',
   'Either phone or requestId is required': 'តម្រូវឱ្យមានលេខទូរស័ព្ទ ឬ requestId',
   'Session not found or expired': 'រកមិនឃើញសម័យប្រើប្រាស់ ឬបានផុតកំណត់ហើយ',
   'Failed to refresh with identity provider': 'មិនអាចធ្វើឱ្យស្រស់ជាមួយអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
@@ -67,9 +68,11 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'garageCode is required': 'តម្រូវឱ្យមានកូដហាងជួសជុល',
   'Missing code or state': 'បាត់ code ឬ state',
   'image file is required': 'តម្រូវឱ្យមានឯកសាររូបភាព',
-  'A valid latitude (-90 to 90) and longitude (-180 to 180) are required': 'តម្រូវឱ្យមាន latitude (-90 ដល់ 90) និង longitude (-180 ដល់ 180) ត្រឹមត្រូវ',
+  'A valid latitude (-90 to 90) and longitude (-180 to 180) are required':
+    'តម្រូវឱ្យមាន latitude (-90 ដល់ 90) និង longitude (-180 ដល់ 180) ត្រឹមត្រូវ',
   'At least one file is required': 'តម្រូវឱ្យមានឯកសារយ៉ាងតិចមួយ',
-  'No valid files provided. Allowed fields: selfie, work-video, national-id': 'មិនមានឯកសារត្រឹមត្រូវត្រូវបានផ្ដល់ជូនទេ។ ប្រភេទដែលអនុញ្ញាត៖ selfie, work-video, national-id',
+  'No valid files provided. Allowed fields: selfie, work-video, national-id':
+    'មិនមានឯកសារត្រឹមត្រូវត្រូវបានផ្ដល់ជូនទេ។ ប្រភេទដែលអនុញ្ញាត៖ selfie, work-video, national-id',
   'Missing id parameter': 'បាត់ប៉ារ៉ាម៉ែត្រ id',
   'Missing To or Body': 'បាត់ To ឬ Body',
   'Webhook token not configured': 'Webhook token មិនទាន់បានកំណត់រចនាសម្ព័ន្ធ',
