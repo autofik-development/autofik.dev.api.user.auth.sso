@@ -9,11 +9,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import {
-  userRouter,
-  webhookRouter,
-  verifyTokenRouter,
-} from './routers';
+import { userRouter, webhookRouter, verifyTokenRouter } from './routers';
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
 import { languageMiddleware } from './middleware/languageMiddleware';
