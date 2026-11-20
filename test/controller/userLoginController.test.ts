@@ -68,6 +68,9 @@ vi.mock('../../src/utils', () => ({
       ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
+  flagAppRelease: vi.fn((data: Record<string, unknown>) =>
+    process.env.APP_VERSION === 'release' ? { ...data, appRelease: 'true' } : data,
+  ),
   UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   extractNonUuidBearer: vi.fn((req: Request) => {
     const raw = (req.headers.authorization?.match(/^Bearer (.+)$/i) ?? [])[1] ?? '';
