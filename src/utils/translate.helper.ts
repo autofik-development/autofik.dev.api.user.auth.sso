@@ -35,6 +35,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'OAuth state mismatch': 'OAuth state មិនត្រូវគ្នា',
   'This account has been suspended': 'គណនីនេះត្រូវបានផ្អាក',
   'Failed to set up user in identity provider': 'មិនអាចរៀបចំអ្នកប្រើប្រាស់នៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
+  'Failed to set up mechanic in identity provider': 'មិនអាចរៀបចំជាងនៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
   'OAuth code exchange failed': 'ការផ្លាស់ប្តូរកូដ OAuth បានបរាជ័យ',
   'Failed to obtain tokens from identity provider': 'មិនអាចទទួលបាន Token ពីអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
 
@@ -94,6 +95,23 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Vehicle created successfully': 'យានយន្តត្រូវបានបង្កើតដោយជោគជ័យ',
   'Vehicle updated successfully': 'យានយន្តត្រូវបានកែប្រែដោយជោគជ័យ',
   'Verify tokens retrieved successfully': 'ទាញយកបញ្ជី Verify token ដោយជោគជ័យ',
+
+  // Success - mechanic
+  'Mechanic OTP request sent successfully': 'ការស្នើសុំកូដ OTP របស់ជាងត្រូវបានផ្ញើដោយជោគជ័យ',
+  'Mechanic SMS OTP request sent successfully': 'ការស្នើសុំកូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ញើដោយជោគជ័យ',
+  'Mechanic Telegram OTP verified successfully': 'កូដ OTP តាម Telegram របស់ជាងត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
+  'Mechanic SMS OTP verified successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
+  'Mechanic Telegram OTP resent successfully': 'កូដ OTP តាម Telegram របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
+  'Mechanic SMS OTP resent successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
+  'Garage verified successfully': 'ហាងជួសជុលត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
+  'Mechanic session refreshed successfully': 'សម័យប្រើប្រាស់របស់ជាងត្រូវបានធ្វើឱ្យស្រស់ដោយជោគជ័យ',
+  'Mechanic logged out successfully': 'ជាងបានចាកចេញដោយជោគជ័យ',
+  'Mechanic logged out from all devices successfully': 'ជាងបានចាកចេញពីឧបករណ៍ទាំងអស់ដោយជោគជ័យ',
+  'Location updated successfully': 'ទីតាំងត្រូវបានកែប្រែដោយជោគជ័យ',
+  'Skill service updated successfully': 'សេវាកម្មជំនាញត្រូវបានកែប្រែដោយជោគជ័យ',
+  'Verify documents updated successfully': 'ឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
+  'Online status updated successfully': 'ស្ថានភាពអនឡាញត្រូវបានកែប្រែដោយជោគជ័យ',
+  "onlineStatus must be 'online' or 'offline'": "onlineStatus ត្រូវតែជា 'online' ឬ 'offline'",
 
   // Upload
   'Only one image file is allowed.': 'អនុញ្ញាតឲ្យប្រើប្រាស់ឯកសាររូបភាពតែមួយប៉ុណ្ណោះ។',
