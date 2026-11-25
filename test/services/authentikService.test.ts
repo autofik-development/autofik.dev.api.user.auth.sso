@@ -235,9 +235,9 @@ describe('AuthentikServiceUtiles', () => {
       hoisted.mockAddUserToGroup.mockResolvedValue(undefined);
 
       const service = new AuthentikServiceUtiles();
-      await service.assignRoleGroup('pk-42', 'mechanic');
+      await service.assignRoleGroup('pk-42', 'user');
 
-      expect(hoisted.mockAddUserToGroup).toHaveBeenCalledWith('pk-42', 'mechanic');
+      expect(hoisted.mockAddUserToGroup).toHaveBeenCalledWith('pk-42', 'user');
     });
   });
 

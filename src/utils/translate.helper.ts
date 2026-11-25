@@ -39,7 +39,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'OAuth code exchange failed': 'ការផ្លាស់ប្តូរកូដ OAuth បានបរាជ័យ',
   'Failed to obtain tokens from identity provider': 'មិនអាចទទួលបាន Token ពីអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
 
-  // OTP verification failures (UserOtpService / MechanicOtpService)
+  // OTP verification failures
   'Invalid OTP': 'កូដ OTP មិនត្រឹមត្រូវ',
   'OTP request not found or expired': 'រកមិនឃើញការស្នើសុំ OTP ឬបានផុតកំណត់ហើយ',
   'Invalid verification code': 'កូដផ្ទៀងផ្ទាត់មិនត្រឹមត្រូវ',
@@ -52,14 +52,9 @@ const KM_TRANSLATIONS: Record<string, string> = {
   // Missing auth
   'Missing bearer token': 'បាត់ Bearer token',
   'user not complete profile': 'អ្នកប្រើប្រាស់មិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
-  'mechanic not complete profile': 'ជាងមិនទាន់បំពេញព័ត៌មានប្រវត្តិរូបពេញលេញទេ',
   Unauthorized: 'គ្មានសិទ្ធិចូលប្រើ',
   'Verify token not found': 'រកមិនឃើញ Verify token',
-  'Mechanic not found': 'រកមិនឃើញជាង',
-  'Verify documents not found for this mechanic': 'រកមិនឃើញឯកសារផ្ទៀងផ្ទាត់សម្រាប់ជាងនេះ',
   "status must be 'approved' or 'rejected'": "status ត្រូវតែជា 'approved' ឬ 'rejected'",
-  'mechanicId is required': 'តម្រូវឱ្យមាន mechanicId',
-  'Verify document status updated successfully': 'ស្ថានភាពឯកសារផ្ទៀងផ្ទាត់ត្រូវបានកែប្រែដោយជោគជ័យ',
 
   // Validation
   'code is required (phone or requestId)': 'តម្រូវឱ្យមានកូដ (លេខទូរស័ព្ទ ឬ requestId)',

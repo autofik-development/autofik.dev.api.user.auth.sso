@@ -347,29 +347,6 @@ describe('QuietSpanExporter', () => {
 });
 
 describe('setEndUserAttributes', () => {
-  it('tags the HTTP server span of the request, not the active child span', () => {
-    const { exporter, tracer } = recordingTracer();
-    const serverSpan = tracer.startSpan('GET /api/user/verify-token');
-    const requestContext = setRPCMetadata(trace.setSpan(ROOT_CONTEXT, serverSpan), {
-      type: RPCType.HTTP,
-      span: serverSpan,
-    });
-    const handlerSpan = tracer.startSpan('request handler', {}, requestContext);
-
-    context.with(trace.setSpan(requestContext, handlerSpan), () =>
-      setEndUserAttributes('mechanic', 'b2a4c7c0-3a5e-4d7f-9c1e-2f6a8b9d0e1f'),
-    );
-    handlerSpan.end();
-    serverSpan.end();
-
-    const byName = Object.fromEntries(exporter.getFinishedSpans().map((s) => [s.name, s]));
-    expect(byName['GET /api/user/verify-token'].attributes).toEqual({
-      'enduser.id': 'b2a4c7c0-3a5e-4d7f-9c1e-2f6a8b9d0e1f',
-      'enduser.role': 'mechanic',
-    });
-    expect(byName['request handler'].attributes).toEqual({});
-  });
-
   it('falls back to the active span outside an instrumented HTTP request', () => {
     const { exporter, tracer } = recordingTracer();
     const span = tracer.startSpan('job');

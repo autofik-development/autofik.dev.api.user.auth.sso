@@ -9,13 +9,7 @@ import express, { Express } from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
-import {
-  userRouter,
-  webhookRouter,
-  verifyTokenRouter,
-  mechanicRouter,
-  mechanicVerifyTokenRouter,
-} from './routers';
+import { userRouter, webhookRouter, verifyTokenRouter } from './routers';
 import { AppDataSource, getRedisClient } from './config';
 import { ApiResponse } from './utils';
 import { languageMiddleware } from './middleware/languageMiddleware';
@@ -73,7 +67,6 @@ export function createApp(): Express {
   }
 
   app.use('/api/user', userRouter, verifyTokenRouter);
-  app.use('/api/mechanic', mechanicRouter, mechanicVerifyTokenRouter);
   app.use('/webhook', webhookRouter);
   // Health check endpoint
   app.get('/health', async (req, res) => {
@@ -131,10 +124,6 @@ async function startServer() {
     requireEnvVar('AUTHENTIK_CLIENT_ID');
     requireEnvVar('AUTHENTIK_CLIENT_SECRET');
     requireEnvVar('AUTHENTIK_REDIRECT_URI');
-    requireEnvVar('AUTHENTIK_MECHANIC_FREELAND_CLIENT_ID');
-    requireEnvVar('AUTHENTIK_MECHANIC_FREELAND_CLIENT_SECRET');
-    requireEnvVar('AUTHENTIK_MECHANIC_FREELAND_REDIRECT_URI');
-    requireEnvVar('AUTHENTIK_MECHANIC_FREELAND_APP_SLUG');
     requireEnvVar('AUTHENTIK_API_TOKEN');
     requireEnvVar('PLASGATE_PRIVATE_KEY');
     requireEnvVar('PLASGATE_SECRET_KEY');
