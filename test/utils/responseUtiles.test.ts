@@ -9,7 +9,7 @@ vi.mock('../../src/utils/telemetryUtiles', () => ({
   traceLogFields: hoisted.mockTraceLogFields,
 }));
 
-import { ApiResponse } from '../../src/utils/responseUtiles';
+import { ApiResponse, flagAppRelease } from '../../src/utils/responseUtiles';
 import { Language } from '../../src/enum';
 
 function makeRes(lang?: Language) {
@@ -18,6 +18,29 @@ function makeRes(lang?: Language) {
   const res = { status, locals: lang ? { lang } : {} } as unknown as Response;
   return { res, status, json };
 }
+
+describe('flagAppRelease', () => {
+  beforeEach(() => vi.stubEnv('APP_VERSION', '2.1.0'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('adds service release metadata when the request version matches APP_VERSION', () => {
+    expect(flagAppRelease({ accessToken: 'token' }, '2.1.0')).toEqual({
+      accessToken: 'token',
+      service: {
+        names: 'subscription',
+        appVersion: '2.1.0',
+        appRelease: 'true',
+      },
+    });
+  });
+
+  it('leaves the response unchanged when the request version does not match APP_VERSION', () => {
+    const data = { accessToken: 'token' };
+
+    expect(flagAppRelease(data, '2.0.0')).toBe(data);
+    expect(flagAppRelease(data)).toBe(data);
+  });
+});
 
 describe('ApiResponse', () => {
   describe('success', () => {

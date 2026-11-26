@@ -90,6 +90,18 @@ components:
         type: string
       example: booking
 
+    AppVersionHeader:
+      name: APPVERSION
+      in: header
+      required: false
+      description: >
+        Optional client app version. On successful OTP verification, if this
+        value exactly matches the server's `APP_VERSION` environment variable,
+        the response includes `data.service` metadata.
+      schema:
+        type: string
+      example: "2.1.0"
+
     ServiceCodeHeaderRequired:
       name: service-code
       in: header
@@ -257,6 +269,28 @@ components:
             Expiry of the session token, formatted as `YYYY-MM-DD HH:mm:ss` (UTC+7).
             Re-authenticate via OTP after it expires.
           example: "2024-02-14 18:00:00"
+        service:
+          $ref: '#/components/schemas/OtpVerificationService'
+
+    OtpVerificationService:
+      type: object
+      description: >
+        Included when the `APPVERSION` request header matches the server's
+        `APP_VERSION` environment variable.
+      required: [subscription, appVersion, appRelease]
+      properties:
+        subscription:
+          type: string
+          enum: ["true"]
+          example: "true"
+        appVersion:
+          type: string
+          description: The matching value supplied in the `APPVERSION` request header.
+          example: "2.1.0"
+        appRelease:
+          type: string
+          enum: ["true"]
+          example: "true"
 
     Profile:
       type: object
@@ -891,6 +925,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
       - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
+      - $ref: '#/components/parameters/AppVersionHeader'
     post:
       tags: [Telegram OTP]
       summary: Verify Telegram OTP
@@ -930,6 +965,10 @@ paths:
                   accessTokenExpiresAt: "2024-01-15 18:00:00"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
+                  service:
+                    names: "subscription"
+                    appVersion: "2.1.0"
+                    appRelease: "true"
         '400':
           description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
           content:
@@ -1000,6 +1039,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
       - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
+      - $ref: '#/components/parameters/AppVersionHeader'
     post:
       tags: [SMS OTP]
       summary: Verify SMS OTP
@@ -1038,6 +1078,10 @@ paths:
                   accessTokenExpiresAt: "2024-01-15 18:00:00"
                   refreshToken: "f3a1c9e2-8b4d-4a7e-9c1a-2d3e4f5a6b7c"
                   refreshTokenExpiresAt: "2024-02-14 18:00:00"
+                  service:
+                    names: "subscription"
+                    appVersion: "2.1.0"
+                    appRelease: "true"
         '400':
           description: Invalid OTP code, missing required fields, or missing/blank `service-code` header
           content:
