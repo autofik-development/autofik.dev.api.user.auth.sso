@@ -90,7 +90,7 @@ export class UserLoginController {
         userAgent,
         serviceCode,
       });
-      const response = flagAppRelease(result);
+      const response = flagAppRelease(result, req.get('APPVERSION'));
       return ApiResponse.success(res, response, successMsg, successCode, 200, state);
     } catch (err) {
       return this.handleError(res, err, state);

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 
 const hoisted = vi.hoisted(() => ({
@@ -31,8 +31,18 @@ vi.mock('../../src/utils', () => ({
   setEndUserAttributes: hoisted.mockSetEndUserAttributes,
   ApiResponse: {
     success: vi.fn(
-      (res: Response, data: unknown, _msg: string, code: string, status = 200, state?: string) =>
-        res.status(status).json({ status: 'success', code, state, data }),
+      (
+        res: Response,
+        data: unknown,
+        _msg: string,
+        code: string,
+        status = 200,
+        state?: string,
+        service?: unknown,
+      ) =>
+        res
+          .status(status)
+          .json({ status: 'success', code, state, data, ...(service ? { service } : {}) }),
     ),
     failure: vi.fn((res: Response, message: string, code: string, status: number, state?: string) =>
       res.status(status).json({ status: 'failure', message, code, state }),
@@ -92,6 +102,7 @@ describe('VerifyTokenController.list', () => {
     hoisted.mockFindById.mockResolvedValue(null);
     controller = new VerifyTokenController();
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('returns 401 when req.auth is missing', async () => {
     const req = { auth: undefined } as unknown as Request;
@@ -234,6 +245,42 @@ describe('VerifyTokenController.list', () => {
         data: [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }],
       }),
     );
+  });
+
+  it('includes SOS release metadata when APPVERSION exactly matches APP_VERSION', async () => {
+    vi.stubEnv('APP_VERSION', '2.1.0');
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = {
+      auth: { sub: USER_ID },
+      headers: { 'service-code': SERVICE_CODE },
+      get: vi.fn(() => '2.1.0'),
+    } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        service: { name: 'sos', appVersion: '2.1.0', appRelease: 'true' },
+      }),
+    );
+  });
+
+  it('omits SOS release metadata when APPVERSION does not match APP_VERSION', async () => {
+    vi.stubEnv('APP_VERSION', '2.1.0');
+    hoisted.mockFindByUserId.mockResolvedValue([{}]);
+    hoisted.mockToResponseList.mockReturnValue([verifiedToken]);
+    const req = {
+      auth: { sub: USER_ID },
+      headers: { 'service-code': SERVICE_CODE },
+      get: vi.fn(() => '2.0.0'),
+    } as unknown as Request;
+    const { res, json } = makeRes();
+
+    await controller.list(req, res);
+
+    expect(json.mock.calls[0][0]).not.toHaveProperty('service');
   });
 
   it('tags the trace with the verified account id and the user role only', async () => {

@@ -7,7 +7,12 @@ import {
 } from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
 import { TokenStatus } from '../enum';
-import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
+import {
+  ApiResponse,
+  ErrorCodeUtiles,
+  ServiceReleaseMetadata,
+  setEndUserAttributes,
+} from '../utils';
 
 export class VerifyTokenController {
   private verifyTokenService = new UserVerifyTokenService();
@@ -46,6 +51,11 @@ export class VerifyTokenController {
       if (incomplete) {
         return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401, state);
       }
+      const appVersion = req.get?.('APPVERSION');
+      const service: ServiceReleaseMetadata | undefined =
+        appVersion && appVersion === process.env.APP_VERSION
+          ? { name: 'sos', appVersion, appRelease: 'true' }
+          : undefined;
       return ApiResponse.success<VerifyTokenResponse[]>(
         res,
         data,
@@ -53,6 +63,7 @@ export class VerifyTokenController {
         'VERIFY_TOKEN_LIST_SUCCESS',
         200,
         state,
+        service,
       );
     } catch (err) {
       return ApiResponse.error(
