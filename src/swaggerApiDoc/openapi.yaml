@@ -97,7 +97,8 @@ components:
       description: >
         Optional client app version. On successful OTP verification, if this
         value exactly matches the server's `APP_VERSION` environment variable,
-        the response includes `data.service` metadata.
+        the response includes `data.service` metadata. On a successful
+        verify-token response, it includes top-level `service` metadata.
       schema:
         type: string
       example: "2.1.0"
@@ -670,7 +671,7 @@ components:
 
     VerifyTokenListResponse:
       type: object
-      description: List of verify tokens for a user.
+      description: List of verify tokens for a user. Includes SOS release metadata when the `APPVERSION` request header matches `APP_VERSION`.
       properties:
         status:
           type: string
@@ -686,6 +687,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VerifyTokenResponse'
+        service:
+          $ref: '#/components/schemas/VerifyTokenService'
+
+    VerifyTokenService:
+      type: object
+      required: [name, appVersion, appRelease]
+      properties:
+        name:
+          type: string
+          enum: [sos]
+          example: sos
+        appVersion:
+          type: string
+          description: The matching value supplied in the `APPVERSION` request header.
+          example: "2.1.0"
+        appRelease:
+          type: string
+          enum: ["true"]
+          example: "true"
 
     BillingVerifyTokenListResponse:
       type: object
@@ -1857,6 +1877,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
       - $ref: '#/components/parameters/ServiceCodeHeader'
+      - $ref: '#/components/parameters/AppVersionHeader'
     get:
       tags: [Verify Token]
       summary: Get current user's verify tokens
@@ -1896,6 +1917,10 @@ paths:
                     isLogout: false
                     role: user
                     serviceCode: booking
+                service:
+                  name: sos
+                  appVersion: "2.1.0"
+                  appRelease: "true"
         '400':
           description: >
             The `service-code` header does not match the service code stored

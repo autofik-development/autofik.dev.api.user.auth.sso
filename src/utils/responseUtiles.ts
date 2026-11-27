@@ -8,12 +8,12 @@ export type ApiStatus = 'success' | 'failure' | 'error';
 export function flagAppRelease<T extends object>(
   data: T,
   appVersion?: string,
-): T | (T & { service: { names: 'subscription'; appVersion: string; appRelease: 'true' } }) {
+): T | (T & { service: { name: 'subscription'; appVersion: string; appRelease: 'true' } }) {
   if (appVersion && appVersion === process.env.APP_VERSION) {
     return {
       ...data,
       service: {
-        names: 'subscription',
+        name: 'subscription',
         appVersion,
         appRelease: 'true',
       },
@@ -28,6 +28,12 @@ export interface ApiError {
   details?: Record<string, unknown>;
 }
 
+export interface ServiceReleaseMetadata {
+  name: 'sos';
+  appVersion: string;
+  appRelease: 'true';
+}
+
 export interface ApiSuccessResponse<T = unknown> {
   status: 'success';
   message: string;
@@ -38,6 +44,7 @@ export interface ApiSuccessResponse<T = unknown> {
   // a trace later (Jaeger etc.) without re-deriving it from the URL/route.
   state?: string;
   data: T;
+  service?: ServiceReleaseMetadata;
 }
 
 export interface ApiFailureResponse {
@@ -69,6 +76,7 @@ export class ApiResponse {
     code = 'SUCCESS',
     statusCode = 200,
     state?: string,
+    service?: ServiceReleaseMetadata,
   ): void {
     res.status(statusCode).json({
       status: 'success',
@@ -76,6 +84,7 @@ export class ApiResponse {
       code,
       ...(state ? { state } : {}),
       data,
+      ...(service ? { service } : {}),
     });
   }
 

@@ -72,7 +72,7 @@ vi.mock('../../src/utils', () => ({
     appVersion && appVersion === process.env.APP_VERSION
       ? {
           ...data,
-          service: { names: 'subscription', appVersion, appRelease: 'true' },
+          service: { name: 'subscription', appVersion, appRelease: 'true' },
         }
       : data,
   ),
@@ -408,7 +408,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
           status: 'success',
           state: 'verified',
           service: {
-            names: 'subscription',
+            name: 'subscription',
             appVersion: '2.1.0',
             appRelease: 'true',
           },
