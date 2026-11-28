@@ -74,7 +74,7 @@ describe('user router', () => {
       { path: '/logout', methods: ['post'] },
       { path: '/logout/all', methods: ['post'] },
       { path: '/auth/logout', methods: ['post'] },
-      { path: '/profile', methods: ['get'] },
+      { path: '/verify-profile', methods: ['get'] },
       { path: '/info', methods: ['get'] },
       { path: '/profile', methods: ['put'] },
       { path: '/profile/image', methods: ['put'] },
