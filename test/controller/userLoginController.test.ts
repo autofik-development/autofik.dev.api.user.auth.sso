@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 
 const hoisted = vi.hoisted(() => ({
@@ -68,14 +68,6 @@ vi.mock('../../src/utils', () => ({
       ) => res.status(status).json({ status: 'error', message, code, state }),
     ),
   },
-  flagAppRelease: vi.fn((data: Record<string, unknown>, appVersion?: string) =>
-    appVersion && appVersion === process.env.APP_VERSION
-      ? {
-          ...data,
-          service: { name: 'subscription', appVersion, appRelease: 'true' },
-        }
-      : data,
-  ),
   UUID_RE: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   extractNonUuidBearer: vi.fn((req: Request) => {
     const raw = (req.headers.authorization?.match(/^Bearer (.+)$/i) ?? [])[1] ?? '';
@@ -291,7 +283,6 @@ describe('UserLoginController.requestSmsOtp', () => {
 
 describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)', () => {
   beforeEach(() => vi.clearAllMocks());
-  afterEach(() => vi.unstubAllEnvs());
 
   it('returns 400 when code is missing', async () => {
     const controller = new UserLoginController();
@@ -384,36 +375,6 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
     expect(status).toHaveBeenCalledWith(200);
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ code: 'OTP_VERIFY_SUCCESS', state: 'user_otp_verify_telegram' }),
-    );
-  });
-
-  it('adds matching APPVERSION metadata to the OTP verification response', async () => {
-    vi.stubEnv('APP_VERSION', '2.1.0');
-    hoisted.mockVerifyOtp.mockResolvedValue({ status: 'success', state: 'verified' });
-
-    const controller = new UserLoginController();
-    const req = {
-      body: { phone: '+855123456789', code: '123456' },
-      ip: '127.0.0.1',
-      get: vi.fn((header: string) => (header === 'APPVERSION' ? '2.1.0' : undefined)),
-      headers: { 'service-code': 'booking' },
-    } as unknown as Request;
-    const { res, json } = makeRes();
-
-    await controller.verifyTelegramOtp(req, res);
-
-    expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: {
-          status: 'success',
-          state: 'verified',
-          service: {
-            name: 'subscription',
-            appVersion: '2.1.0',
-            appRelease: 'true',
-          },
-        },
-      }),
     );
   });
 

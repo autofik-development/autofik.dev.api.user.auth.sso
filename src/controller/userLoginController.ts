@@ -5,7 +5,6 @@ import {
   AuthError,
   ErrorCodeUtiles,
   ApiResponse,
-  flagAppRelease,
   extractNonUuidBearer,
   verifyLogoutToken,
 } from '../utils';
@@ -90,8 +89,7 @@ export class UserLoginController {
         userAgent,
         serviceCode,
       });
-      const response = flagAppRelease(result, req.get('APPVERSION'));
-      return ApiResponse.success(res, response, successMsg, successCode, 200, state);
+      return ApiResponse.success(res, result, successMsg, successCode, 200, state);
     } catch (err) {
       return this.handleError(res, err, state);
     }
