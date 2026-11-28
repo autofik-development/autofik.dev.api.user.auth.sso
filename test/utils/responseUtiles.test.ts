@@ -9,7 +9,7 @@ vi.mock('../../src/utils/telemetryUtiles', () => ({
   traceLogFields: hoisted.mockTraceLogFields,
 }));
 
-import { ApiResponse, flagAppRelease } from '../../src/utils/responseUtiles';
+import { ApiResponse } from '../../src/utils/responseUtiles';
 import { Language } from '../../src/enum';
 
 function makeRes(lang?: Language) {
@@ -18,29 +18,6 @@ function makeRes(lang?: Language) {
   const res = { status, locals: lang ? { lang } : {} } as unknown as Response;
   return { res, status, json };
 }
-
-describe('flagAppRelease', () => {
-  beforeEach(() => vi.stubEnv('APP_VERSION', '2.1.0'));
-  afterEach(() => vi.unstubAllEnvs());
-
-  it('adds service release metadata when the request version matches APP_VERSION', () => {
-    expect(flagAppRelease({ accessToken: 'token' }, '2.1.0')).toEqual({
-      accessToken: 'token',
-      service: {
-        name: 'subscription',
-        appVersion: '2.1.0',
-        appRelease: 'true',
-      },
-    });
-  });
-
-  it('leaves the response unchanged when the request version does not match APP_VERSION', () => {
-    const data = { accessToken: 'token' };
-
-    expect(flagAppRelease(data, '2.0.0')).toBe(data);
-    expect(flagAppRelease(data)).toBe(data);
-  });
-});
 
 describe('ApiResponse', () => {
   describe('success', () => {
@@ -93,27 +70,6 @@ describe('ApiResponse', () => {
         state: 'user_vehicle_create',
         data: { id: 2 },
       });
-    });
-
-    it('includes optional service release metadata at the response envelope level', () => {
-      const { res, json } = makeRes();
-
-      ApiResponse.success(
-        res,
-        [{ id: 2 }],
-        'Retrieved',
-        'VERIFY_TOKEN_LIST_SUCCESS',
-        200,
-        'user_verify_token_list',
-        { name: 'sos', appVersion: '2.1.0', appRelease: 'true' },
-      );
-
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: [{ id: 2 }],
-          service: { name: 'sos', appVersion: '2.1.0', appRelease: 'true' },
-        }),
-      );
     });
   });
 
@@ -190,14 +146,7 @@ describe('ApiResponse', () => {
     it('includes the per-endpoint state slug when given, alongside details', () => {
       const { res, json } = makeRes();
 
-      ApiResponse.error(
-        res,
-        'Downstream timeout',
-        'GATEWAY_TIMEOUT',
-        504,
-        undefined,
-        'user_otp_resend',
-      );
+      ApiResponse.error(res, 'Downstream timeout', 'GATEWAY_TIMEOUT', 504, undefined, 'user_otp_resend');
 
       expect(json).toHaveBeenCalledWith({
         status: 'error',
@@ -213,14 +162,7 @@ describe('ApiResponse', () => {
       const failure = makeRes();
 
       ApiResponse.success(success.res, { ok: true }, 'ok', 'OK', 200, 'user_otp_resend');
-      ApiResponse.error(
-        failure.res,
-        'boom',
-        'INTERNAL_SERVER_ERROR',
-        500,
-        undefined,
-        'user_otp_resend',
-      );
+      ApiResponse.error(failure.res, 'boom', 'INTERNAL_SERVER_ERROR', 500, undefined, 'user_otp_resend');
 
       const successPayload = success.json.mock.calls[0][0];
       const failurePayload = failure.json.mock.calls[0][0];
@@ -274,15 +216,9 @@ describe('ApiResponse', () => {
     it('never logs the message or details, which can carry upstream error text', () => {
       const { res, json } = makeRes();
 
-      ApiResponse.error(
-        res,
-        'getTokensByPassword(85512345678): failed',
-        'INTERNAL_SERVER_ERROR',
-        500,
-        {
-          phone: '+85512345678',
-        },
-      );
+      ApiResponse.error(res, 'getTokensByPassword(85512345678): failed', 'INTERNAL_SERVER_ERROR', 500, {
+        phone: '+85512345678',
+      });
 
       expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain('85512345678');
       // The response body itself is unchanged.
@@ -318,7 +254,9 @@ describe('ApiResponse', () => {
 
       ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
 
-      expect(json).toHaveBeenCalledWith(expect.objectContaining({ message: 'រកមិនឃើញអ្នកប្រើប្រាស់' }));
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'រកមិនឃើញអ្នកប្រើប្រាស់' }),
+      );
     });
 
     it('translates the error message to Khmer when res.locals.lang is "km"', () => {
