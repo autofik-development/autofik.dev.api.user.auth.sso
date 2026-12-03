@@ -52,6 +52,17 @@ describe('translateMessage', () => {
     );
   });
 
+  it('translates the account-too-new template by substituting the age and the date', () => {
+    expect(
+      translateMessage(
+        'Your account must be at least 30 days old to delete it. You can delete it after 2026-12-31 10:00:00.',
+        Language.KM,
+      ),
+    ).toBe(
+      'គណនីរបស់អ្នកត្រូវមានអាយុយ៉ាងតិច 30 ថ្ងៃ ទើបអាចលុបបាន។ អ្នកអាចលុបវាបានបន្ទាប់ពី 2026-12-31 10:00:00។',
+    );
+  });
+
   it('translates the rate-limit template by substituting the wait time', () => {
     expect(
       translateMessage(

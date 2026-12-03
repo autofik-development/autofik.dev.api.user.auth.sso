@@ -14,12 +14,16 @@ const hoisted = vi.hoisted(() => {
   const mockHeadObjectCommand = vi.fn(function HeadObjectCommand(this: any, input: any) {
     this.input = input;
   });
+  const mockListObjectsV2Command = vi.fn(function ListObjectsV2Command(this: any, input: any) {
+    this.input = input;
+  });
   return {
     mockSend,
     mockS3ClientCtor,
     mockPutObjectCommand,
     mockDeleteObjectCommand,
     mockHeadObjectCommand,
+    mockListObjectsV2Command,
   };
 });
 
@@ -28,6 +32,7 @@ vi.mock('@aws-sdk/client-s3', () => ({
   PutObjectCommand: hoisted.mockPutObjectCommand,
   DeleteObjectCommand: hoisted.mockDeleteObjectCommand,
   HeadObjectCommand: hoisted.mockHeadObjectCommand,
+  ListObjectsV2Command: hoisted.mockListObjectsV2Command,
 }));
 
 import { MinioClient, getMinioClient } from '../../src/config/minioConfig';
@@ -190,6 +195,50 @@ describe('MinioClient', () => {
     expect(hoisted.mockDeleteObjectCommand).toHaveBeenCalledWith({
       Bucket: 'my-bucket',
       Key: 'kyc/passports/user-1/123.pdf',
+    });
+  });
+
+  describe('deleteUserImages', () => {
+    // List commands carry a Prefix, delete commands a Key.
+    function stubListing(pages: Record<string, object[]>) {
+      hoisted.mockSend.mockImplementation(async (command: any) =>
+        'Prefix' in command.input ? (pages[command.input.Prefix]?.shift() ?? {}) : {},
+      );
+    }
+
+    it('deletes everything under the user profile and vehicle folders, across pages', async () => {
+      stubListing({
+        'profiles/user-1/': [{ Contents: [{ Key: 'profiles/user-1/a.jpg' }] }],
+        'vehicles/user-1/': [
+          {
+            Contents: [{ Key: 'vehicles/user-1/b.jpg' }],
+            IsTruncated: true,
+            NextContinuationToken: 'page-2',
+          },
+          { Contents: [{ Key: 'vehicles/user-1/c.jpg' }] },
+        ],
+      });
+
+      await new MinioClient(baseConfig).deleteUserImages('user-1');
+
+      expect(hoisted.mockDeleteObjectCommand.mock.calls.map(([input]) => input.Key)).toEqual([
+        'profiles/user-1/a.jpg',
+        'vehicles/user-1/b.jpg',
+        'vehicles/user-1/c.jpg',
+      ]);
+      expect(hoisted.mockListObjectsV2Command).toHaveBeenLastCalledWith({
+        Bucket: 'my-bucket',
+        Prefix: 'vehicles/user-1/',
+        ContinuationToken: 'page-2',
+      });
+    });
+
+    it('deletes nothing when the user never uploaded an image', async () => {
+      stubListing({});
+
+      await new MinioClient(baseConfig).deleteUserImages('user-1');
+
+      expect(hoisted.mockDeleteObjectCommand).not.toHaveBeenCalled();
     });
   });
 

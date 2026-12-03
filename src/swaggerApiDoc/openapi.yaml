@@ -29,6 +29,8 @@ tags:
     description: Vehicle management
   - name: Session
     description: Session and token management
+  - name: Account
+    description: Account lifecycle
   - name: Webhook
     description: Incoming webhook endpoints
   - name: Verify Token
@@ -1783,6 +1785,65 @@ paths:
           description: Notification accepted and processed.
         '400':
           description: Missing or invalid logout_token.
+
+  # ========== Account ==========
+  /api/user/account/delete:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
+    post:
+      tags: [Account]
+      summary: Delete my account (permanent)
+      description: >
+        Permanently deletes the caller's account from this service, including
+        profile, vehicles, devices, sessions and uploaded images, and removes
+        this app's tokens and login sessions at the identity provider. The
+        identity-provider user is kept, because other apps (the mechanic app)
+        sign in with it. A record of the account and the reason given is kept.
+        The account must be at least 30 days old, and the session must have
+        completed profile setup. The client should delete its stored
+        `accessToken` and `refreshToken` after a successful call. The same
+        phone number can register again as a new account.
+      operationId: deleteAccount
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+                  description: Why the user is deleting the account.
+            example:
+              reason: "I no longer use the app"
+      responses:
+        '200':
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiSuccessResponse'
+              example:
+                status: success
+                message: "Account deleted successfully"
+                code: ACCOUNT_DELETE_SUCCESS
+                data:
+                  deleted: true
+        '400':
+          description: reason is missing or longer than 500 characters
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+          description: Missing, invalid, logged-out or incomplete-profile session
+        '403':
+          description: >
+            ACCOUNT_TOO_NEW — the account is less than 30 days old. The message
+            carries the time (UTC+7) after which it can be deleted.
+        '404':
+          description: USER_NOT_FOUND — already deleted by a parallel request
 
   # ========== Webhook ==========
   /webhook/authentik/sms:

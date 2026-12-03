@@ -5,6 +5,7 @@ import {
   UserInfoController,
   UserVehicleController,
   VerifyTokenController,
+  UserAccountController,
 } from '../controller';
 import {
   requireAuth,
@@ -19,6 +20,7 @@ const profileController = new UserProfileController();
 const infoController = new UserInfoController();
 const vehicleController = new UserVehicleController();
 const verifyTokenController = new VerifyTokenController();
+const accountController = new UserAccountController();
 
 router.get('/auth/start', controller.authStart);
 router.get('/auth/callback', controller.authCallback);
@@ -33,6 +35,7 @@ router.post('/logout/all', requireAuth, controller.logoutAll);
 // OIDC back-channel logout — called by Authentik itself (Logout URI on the
 // provider). Authenticated by logout_token signature, NOT requireAuth.
 router.post('/auth/logout', controller.backchannelLogout);
+router.post('/account/delete', requireAuth, accountController.deleteAccount);
 router.get('/verify-profile', requireAuthForSetup, profileController.getProfile);
 router.get('/info', requireAuthForSetup, infoController.info);
 router.put(

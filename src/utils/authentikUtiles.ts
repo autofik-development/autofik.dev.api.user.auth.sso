@@ -234,6 +234,19 @@ export class AuthentikServiceUtiles {
     }
   }
 
+  // Like purgeUserOauthTokens, but only for this app's tokens: other apps share
+  // the same Authentik user. AUTHENTIK_APP_SLUG is the application that already
+  // issues and verifies this API's tokens.
+  async purgeAppOauthTokens(authentikPk: string): Promise<void> {
+    const result = await this.getClient().deleteUserAppOauthTokens(
+      authentikPk,
+      process.env.AUTHENTIK_APP_SLUG ?? '',
+    );
+    if (!result.success) {
+      console.warn('[AuthentikService] purgeAppOauthTokens failed:', result.error);
+    }
+  }
+
   // Manual stand-in for OIDC's end-session endpoint. That endpoint identifies
   // the session to end purely from the caller's browser cookie — this backend
   // never holds one (logins are driven server-side via recovery-code

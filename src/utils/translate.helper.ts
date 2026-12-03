@@ -59,6 +59,8 @@ const KM_TRANSLATIONS: Record<string, string> = {
   // Validation
   'code is required (phone or requestId)': 'តម្រូវឱ្យមានកូដ (លេខទូរស័ព្ទ ឬ requestId)',
   'phone is required': 'តម្រូវឱ្យមានលេខទូរស័ព្ទ',
+  'reason is required': 'តម្រូវឱ្យមានមូលហេតុ',
+  'reason must be 500 characters or fewer': 'មូលហេតុត្រូវមានមិនលើសពី 500 តួអក្សរ',
   'service-code header is required': 'តម្រូវឱ្យមាន header service-code',
   'garageCode is required': 'តម្រូវឱ្យមានកូដហាងជួសជុល',
   'Missing code or state': 'បាត់ code ឬ state',
@@ -86,6 +88,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'OAuth login successful': 'ការចូលប្រើតាម OAuth ជោគជ័យ',
   'Logged out successfully': 'បានចាកចេញដោយជោគជ័យ',
   'Logged out from all devices successfully': 'បានចាកចេញពីឧបករណ៍ទាំងអស់ដោយជោគជ័យ',
+  'Account deleted successfully': 'គណនីត្រូវបានលុបដោយជោគជ័យ',
   'Profile verified successfully': 'ប្រវត្តិរូបត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
   'Profile retrieved successfully': 'ទាញយកប្រវត្តិរូបដោយជោគជ័យ',
   'Profile updated successfully': 'ប្រវត្តិរូបត្រូវបានកែប្រែដោយជោគជ័យ',
@@ -138,6 +141,11 @@ const KM_TEMPLATE_TRANSLATIONS: Array<{
   {
     pattern: /^Too many OTP requests\. Please wait (\d+) seconds before trying again\.$/,
     build: (m) => `សំណើ OTP ច្រើនពេក។ សូមរង់ចាំ ${m[1]} វិនាទី មុននឹងព្យាយាមម្តងទៀត។`,
+  },
+  {
+    pattern:
+      /^Your account must be at least (\d+) days old to delete it\. You can delete it after (.+)\.$/,
+    build: (m) => `គណនីរបស់អ្នកត្រូវមានអាយុយ៉ាងតិច ${m[1]} ថ្ងៃ ទើបអាចលុបបាន។ អ្នកអាចលុបវាបានបន្ទាប់ពី ${m[2]}។`,
   },
   {
     pattern: /^Cannot resolve phone from Authentik username: (.+)$/,

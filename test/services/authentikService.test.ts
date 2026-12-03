@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
   mockUserRepo: { update: vi.fn(async () => undefined) },
@@ -21,7 +21,10 @@ const hoisted = vi.hoisted(() => ({
   mockDeleteSessionByUuid: vi.fn(async () => ({ success: true })),
   mockGetUserInfo: vi.fn(),
   mockFindUserByUsername: vi.fn(),
-  mockBuildAuthUrl: vi.fn((state: string) => `https://authentik.example.com/authorize?state=${state}`),
+  mockDeleteUserAppOauthTokens: vi.fn(
+    async (): Promise<{ success: boolean; error?: string }> => ({ success: true }),
+  ),
+  mockBuildAuthUrl:vi.fn((state: string) => `https://authentik.example.com/authorize?state=${state}`),
   mockGetLatestAccessTokenPk: vi.fn(async () => ({ success: true, pk: 7 })),
   mockDeleteAccessTokenByPk: vi.fn(async () => ({ success: true })),
   mockRedis: {
@@ -56,6 +59,7 @@ vi.mock('../../src/config/authentikConfigs', () => ({
       deleteSessionByUuid: hoisted.mockDeleteSessionByUuid,
       getUserInfo: hoisted.mockGetUserInfo,
       findUserByUsername: hoisted.mockFindUserByUsername,
+      deleteUserAppOauthTokens: hoisted.mockDeleteUserAppOauthTokens,
       buildAuthUrl: hoisted.mockBuildAuthUrl,
       getLatestAccessTokenPk: hoisted.mockGetLatestAccessTokenPk,
       deleteAccessTokenByPk: hoisted.mockDeleteAccessTokenByPk,
@@ -597,6 +601,44 @@ describe('AuthentikServiceUtiles', () => {
       const service = new AuthentikServiceUtiles();
       await service.purgeUserOauthTokens('pk-42');
       expect(warnSpy).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+  });
+
+  describe('purgeAppOauthTokens', () => {
+    const originalSlug = process.env.AUTHENTIK_APP_SLUG;
+
+    afterEach(() => {
+      if (originalSlug === undefined) delete process.env.AUTHENTIK_APP_SLUG;
+      else process.env.AUTHENTIK_APP_SLUG = originalSlug;
+    });
+
+    it('limits the purge to this application', async () => {
+      process.env.AUTHENTIK_APP_SLUG = 'authentik-user';
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await new AuthentikServiceUtiles().purgeAppOauthTokens('pk-42');
+
+      expect(hoisted.mockDeleteUserAppOauthTokens).toHaveBeenCalledWith('pk-42', 'authentik-user');
+      expect(warnSpy).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it('passes an empty slug, which the client refuses, when none is configured', async () => {
+      delete process.env.AUTHENTIK_APP_SLUG;
+      hoisted.mockDeleteUserAppOauthTokens.mockResolvedValueOnce({
+        success: false,
+        error: 'required',
+      });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      await new AuthentikServiceUtiles().purgeAppOauthTokens('pk-42');
+
+      expect(hoisted.mockDeleteUserAppOauthTokens).toHaveBeenCalledWith('pk-42', '');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[AuthentikService] purgeAppOauthTokens failed:',
+        'required',
+      );
       warnSpy.mockRestore();
     });
   });

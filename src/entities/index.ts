@@ -1,4 +1,5 @@
 export * from './userAuthIdentity';
+export * from './userDeletedAccount';
 export * from './userDevice';
 export * from './userGarageOperatingHours';
 export * from './userGarageProfile';

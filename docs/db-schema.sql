@@ -228,3 +228,20 @@ CREATE TABLE garage_operating_hours (
 );
 
 CREATE INDEX idx_garage_operating_hours_garage_id ON garage_operating_hours(garage_id);
+
+-- ---------------------------------------------------------------
+-- deleted_users
+-- What is kept after an account is deleted. No foreign key to users on
+-- purpose. There is no migration tooling: create this by hand in production.
+-- ---------------------------------------------------------------
+
+CREATE TABLE deleted_users (
+  id                 UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_uuid          UUID          NOT NULL,
+  user_id            VARCHAR(8),
+  phone_number       VARCHAR(20),
+  username           VARCHAR(100),
+  reason             VARCHAR(500)  NOT NULL,
+  account_created_at TIMESTAMPTZ   NOT NULL,
+  deleted_at         TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);

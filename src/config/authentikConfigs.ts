@@ -636,6 +636,72 @@ export class AuthentikClient {
     }
   }
 
+  // Deletes a user's OAuth2 tokens for ONE application. The Authentik user can
+  // be shared with other apps (the mechanic app) whose tokens must survive, so
+  // a row is deleted only when it says it belongs to this user and to
+  // `appSlug`; anything else, including a row that does not say, is kept.
+  // Every page is read before deleting, because the kept rows stay put and
+  // deleting while paging would shift ours past the reader.
+  async deleteUserAppOauthTokens(userPk: string, appSlug: string) {
+    const logTag = `[AuthentikClient.deleteUserAppOauthTokens userPk=${userPk} app=${appSlug}]`;
+    console.log(`${logTag} start`);
+    if (!userPk || !appSlug) {
+      console.error(`${logTag} rejected: user pk and application slug are required`);
+      return { success: false, error: 'user pk and application slug are required' };
+    }
+    type TokenRow = {
+      pk: number;
+      user?: { pk?: number | string };
+      provider?: { assigned_application_slug?: string | null };
+    };
+    try {
+      let deleted = 0;
+      let seen = 0;
+      let own = 0;
+
+      for (const base of ['/api/v3/oauth2/refresh_tokens/', '/api/v3/oauth2/access_tokens/']) {
+        const ownPks: number[] = [];
+        // Authentik reports next=0 on the last page.
+        for (let page = 1; page;) {
+          const res = await this.client.get(
+            `${base}?user=${encodeURIComponent(userPk)}&page=${page}&page_size=100`,
+            { headers: this.getAuthHeader() },
+          );
+          const tokens: TokenRow[] = res.data?.results ?? [];
+          seen += tokens.length;
+          for (const t of tokens) {
+            if (
+              String(t.user?.pk) === String(userPk) &&
+              t.provider?.assigned_application_slug === appSlug
+            ) {
+              ownPks.push(t.pk);
+            }
+          }
+          page = res.data?.pagination?.next ?? 0;
+        }
+
+        own += ownPks.length;
+        for (const pk of ownPks) {
+          try {
+            await this.client.delete(`${base}${pk}/`, { headers: this.getAuthHeader() });
+            deleted += 1;
+          } catch (error: any) {
+            console.warn(
+              `[AuthentikClient] failed to delete oauth token ${pk}:`,
+              parseAuthentikError(error),
+            );
+          }
+        }
+      }
+
+      console.log(`${logTag} succeeded deleted=${deleted}/${own} seen=${seen}`);
+      return { success: true, deleted, total: own };
+    } catch (error: any) {
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
+      return { success: false, error: parseAuthentikError(error) };
+    }
+  }
+
   // Highest access-token pk currently held by a user. AccessToken.pk is an
   // auto-increment integer, so the maximum is the most recently minted token —
   // which, called right after a mint, is the token we just obtained. This is

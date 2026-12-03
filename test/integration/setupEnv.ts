@@ -10,8 +10,8 @@ import { vi } from 'vitest';
 dotenv.config({ path: path.resolve(__dirname, '../.env.integration'), override: true });
 
 // Third-party network boundaries mocked for every integration test:
-// Authentik (OIDC provider) and the Plasgate SMS gateway. The Telegram
-// Gateway needs no mock — TELEGRAM_GATEWAY_TEST=true (.env.integration)
+// Authentik (OIDC provider), object storage and the Plasgate SMS gateway. The
+// Telegram Gateway needs no mock — TELEGRAM_GATEWAY_TEST=true (.env.integration)
 // makes UserOtpService bypass it entirely and use a fixed local code.
 // Postgres (AppDataSource) and Redis (getRedisClient) are never mocked —
 // they're real containers, see docker/docker-compose.test.yaml.
@@ -29,10 +29,12 @@ vi.mock('../../src/utils', async (importOriginal) => {
 vi.mock('../../src/config', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/config')>();
   const { smsGatewayMocks } = await import('./mocks/smsGateway');
+  const { minioMocks } = await import('./mocks/minio');
   return {
     ...actual,
     PlasgateSmsClient: vi.fn().mockImplementation(function () {
       return smsGatewayMocks;
     }),
+    getMinioClient: () => minioMocks,
   };
 });
