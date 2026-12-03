@@ -19,6 +19,26 @@ export class VerifyTokenController {
     this.billingVerifyProfile = this.billingVerifyProfile.bind(this);
   }
 
+  private validateBillingServiceCode(
+    req: Request,
+    res: Response,
+    storedServiceCode: string | undefined,
+    state: string,
+  ): boolean {
+    const header = req.headers['service-code'];
+    const serviceCode = typeof header === 'string' ? header.trim() : undefined;
+    if (!serviceCode) {
+      ApiResponse.failure(res, 'service-code header is required', 'VALIDATION_ERROR', 400, state);
+      return false;
+    }
+    if (serviceCode !== storedServiceCode) {
+      const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
+      ApiResponse.failure(res, message, code, statusCode, state);
+      return false;
+    }
+    return true;
+  }
+
   async list(req: Request, res: Response) {
     const state = 'user_verify_token_list';
     try {
@@ -76,6 +96,7 @@ export class VerifyTokenController {
 
       setEndUserAttributes('user', userId);
       const user = req.authUser ?? (await this.userService.findById(String(userId)));
+      if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
 
       if (!tokens.length || tokens.some((token) => !token.otpVerify)) {
@@ -117,6 +138,7 @@ export class VerifyTokenController {
 
       setEndUserAttributes('user', userId);
       const user = req.authUser ?? (await this.userService.findById(String(userId)));
+      if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
 
       if (

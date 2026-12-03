@@ -8,6 +8,7 @@
     { "key": "baseUrl",      "value": "http://localhost:4000", "type": "string" },
     { "key": "userPrefix",   "value": "/api/user",            "type": "string" },
     { "key": "accessToken",  "value": "",                     "type": "string" },
+    { "key": "serviceCode",  "value": "booking",              "type": "string" },
     { "key": "refreshToken", "value": "",                     "type": "string" },
     { "key": "requestId",    "value": "",                     "type": "string" },
     { "key": "phone",        "value": "+628123456789",        "type": "string" },
@@ -248,14 +249,15 @@
           "request": {
             "method": "GET",
             "header": [
-              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" },
+              { "key": "service-code", "value": "{{serviceCode}}" }
             ],
             "url": {
-              "raw": "{{baseUrl}}{{userPrefix}}/profile",
+              "raw": "{{baseUrl}}{{userPrefix}}/verify-profile",
               "host": ["{{baseUrl}}{{userPrefix}}"],
-              "path": ["profile"]
+              "path": ["verify-profile"]
             },
-            "description": "Returns the authenticated user's profile."
+            "description": "Returns the authenticated user's profile. Requires the matching service-code header."
           },
           "event": [
             {

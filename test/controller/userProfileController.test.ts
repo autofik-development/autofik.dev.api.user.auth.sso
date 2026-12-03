@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockFindById: vi.fn(),
   mockGetProfile: vi.fn(),
+  mockIsProfileAndVehicleVerified: vi.fn(),
   mockUploadProfileImage: vi.fn(),
   mockUpdateProfile: vi.fn(),
   mockEnsureVerificationRecord: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('../../src/services/userService', () => ({
     return {
       findById: hoisted.mockFindById,
       getProfile: hoisted.mockGetProfile,
+      isProfileAndVehicleVerified: hoisted.mockIsProfileAndVehicleVerified,
       uploadProfileImage: hoisted.mockUploadProfileImage,
       updateProfile: hoisted.mockUpdateProfile,
       ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
@@ -56,6 +58,11 @@ vi.mock('../../src/utils', () => ({
   },
   ErrorCodeUtiles: {
     INVALID_TOKEN: { message: 'Invalid or expired token', code: 'INVALID_TOKEN' },
+    INVALID_SERVICE_CODE: {
+      code: 'INVALID_SERVICE_CODE',
+      statusCode: 400,
+      message: 'Invalid service code',
+    },
   },
   setEndUserAttributes: hoisted.mockSetEndUserAttributes,
   ApiResponse: {
@@ -107,6 +114,8 @@ function makeRes() {
 }
 
 const AUTH = { sub: 'user-1', deviceId: 'dev-1', role: 'user', sessionId: 'session-1' };
+const profileRequest = (headers: Record<string, string> = { 'service-code': 'booking' }) =>
+  ({ auth: AUTH, headers }) as unknown as Request;
 
 const baseUser = {
   id: 'user-1',
@@ -122,6 +131,7 @@ const baseUser = {
 function defaultResolvedValues() {
   hoisted.mockFindById.mockResolvedValue({ ...baseUser });
   hoisted.mockGetProfile.mockResolvedValue(null);
+  hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
   hoisted.mockUpdateProfile.mockResolvedValue({});
   hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
   hoisted.mockClearSetupToken.mockResolvedValue(undefined);
@@ -153,7 +163,7 @@ describe('UserProfileController.getProfile', () => {
 
   it('returns 404 when user is not found', async () => {
     hoisted.mockFindById.mockResolvedValue(null);
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -165,7 +175,7 @@ describe('UserProfileController.getProfile', () => {
   });
 
   it('tags the trace with the verified account id and the user role only', async () => {
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res } = makeRes();
 
     await controller.getProfile(req, res);
@@ -190,7 +200,7 @@ describe('UserProfileController.getProfile', () => {
       createdAt: new Date('2024-03-05T10:15:30.000Z'),
       updatedAt: new Date('2024-03-06T08:00:00.000Z'),
     });
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -211,39 +221,41 @@ describe('UserProfileController.getProfile', () => {
     );
   });
 
-  it('returns the stored serviceCode from the user record, not from any request header', async () => {
-    hoisted.mockFindById.mockResolvedValue({ ...baseUser, serviceCode: 'gggg' });
-    const req = {
-      auth: AUTH,
-      headers: { 'service-code': 'some-other-value' },
-    } as unknown as Request;
-    const { res, json } = makeRes();
+  it('rejects users without a complete profile and at least one vehicle', async () => {
+    hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
+    const req = profileRequest();
+    const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
 
+    expect(status).toHaveBeenCalledWith(401);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          user: expect.objectContaining({ serviceCode: 'gggg' }),
-        }),
-      }),
+      expect.objectContaining({ message: 'user not complete profile', code: 'unauthorized' }),
     );
+    expect(hoisted.mockGetProfile).not.toHaveBeenCalled();
+    expect(hoisted.mockListVehicles).not.toHaveBeenCalled();
   });
 
-  it('returns serviceCode: undefined when the user has none stored', async () => {
-    hoisted.mockFindById.mockResolvedValue({ ...baseUser, serviceCode: undefined });
-    const req = { auth: AUTH } as unknown as Request;
-    const { res, json } = makeRes();
+  it('rejects a service-code that does not match the stored value', async () => {
+    hoisted.mockFindById.mockResolvedValue({ ...baseUser, serviceCode: 'gggg' });
+    const req = profileRequest({ 'service-code': 'some-other-value' });
+    const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
 
-    expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          user: expect.objectContaining({ serviceCode: undefined }),
-        }),
-      }),
-    );
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_SERVICE_CODE' }));
+  });
+
+  it('requires a service-code header', async () => {
+    const req = profileRequest({});
+    const { res, status, json } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
   });
 
   it('returns only active vehicles, with userId stripped from each', async () => {
@@ -251,7 +263,7 @@ describe('UserProfileController.getProfile', () => {
       { id: 'v1', userId: 'user-1', carBrand: 'Toyota', isActive: true },
       { id: 'v2', userId: 'user-1', carBrand: 'Honda', isActive: false },
     ]);
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -270,7 +282,7 @@ describe('UserProfileController.getProfile', () => {
 
   it('returns an empty vehicles array when the user has no vehicles', async () => {
     hoisted.mockListVehicles.mockResolvedValue([]);
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -284,20 +296,6 @@ describe('UserProfileController.getProfile', () => {
     );
   });
 
-  it('returns 200 with profile: null when the user has no profile record', async () => {
-    hoisted.mockGetProfile.mockResolvedValue(null);
-    const req = { auth: AUTH } as unknown as Request;
-    const { res, json } = makeRes();
-
-    await controller.getProfile(req, res);
-
-    expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ user: expect.objectContaining({ profile: null }) }),
-      }),
-    );
-  });
-
   it('formats null/invalid profile date fields as null', async () => {
     hoisted.mockGetProfile.mockResolvedValue({
       username: 'jane',
@@ -305,7 +303,7 @@ describe('UserProfileController.getProfile', () => {
       createdAt: 'not-a-real-date',
       updatedAt: undefined,
     });
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -324,7 +322,7 @@ describe('UserProfileController.getProfile', () => {
   it('returns 500 when the service throws an Error', async () => {
     hoisted.mockFindById.mockRejectedValue(new Error('DB down'));
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -342,7 +340,7 @@ describe('UserProfileController.getProfile', () => {
 
   it('returns the AuthError status/code/message when handleError receives an AuthError', async () => {
     hoisted.mockFindById.mockRejectedValue(new AuthError('CUSTOM_CODE', 403, 'nope'));
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -356,7 +354,7 @@ describe('UserProfileController.getProfile', () => {
   it('returns a generic 500 message when a non-Error value is thrown', async () => {
     hoisted.mockFindById.mockRejectedValue('boom');
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status, json } = makeRes();
 
     await controller.getProfile(req, res);
@@ -882,6 +880,7 @@ describe('UserProfileController.getProfile database round trips', () => {
     const req = {
       auth: AUTH,
       authUser: { ...baseUser, serviceCode: 'from-middleware' },
+      headers: { 'service-code': 'from-middleware' },
     } as unknown as Request;
     const { res, status, json } = makeRes();
 
@@ -898,19 +897,21 @@ describe('UserProfileController.getProfile database round trips', () => {
     );
   });
 
-  it('reads the profile and vehicles without waiting for the user lookup', async () => {
+  it('checks service-code before loading profile and vehicles', async () => {
     let resolveUser!: (user: unknown) => void;
     hoisted.mockFindById.mockReturnValue(new Promise((resolve) => (resolveUser = resolve)));
-    const req = { auth: AUTH } as unknown as Request;
+    const req = profileRequest();
     const { res, status } = makeRes();
 
     const pending = controller.getProfile(req, res);
 
-    expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
-    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+    expect(hoisted.mockGetProfile).not.toHaveBeenCalled();
+    expect(hoisted.mockListVehicles).not.toHaveBeenCalled();
 
     resolveUser({ ...baseUser });
     await pending;
     expect(status).toHaveBeenCalledWith(200);
+    expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
+    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
   });
 });

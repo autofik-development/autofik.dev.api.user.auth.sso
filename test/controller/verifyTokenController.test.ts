@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockFindByUserId: vi.fn(async (): Promise<unknown[]> => []),
   mockToResponseList: vi.fn((tokens: unknown[]) => tokens),
+  mockToBillingResponseList: vi.fn((tokens: unknown[]) => tokens),
   mockToBillingVerifyProfileResponseList: vi.fn((tokens: unknown[]) => tokens),
   mockFindById: vi.fn(async (): Promise<unknown> => null),
   mockSetEndUserAttributes: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('../../src/services/userVerifyTokenService', () => ({
     return {
       findByUserId: hoisted.mockFindByUserId,
       toResponseList: hoisted.mockToResponseList,
+      toBillingResponseList: hoisted.mockToBillingResponseList,
       toBillingVerifyProfileResponseList: hoisted.mockToBillingVerifyProfileResponseList,
     };
   }),
@@ -61,6 +63,13 @@ import { VerifyTokenController } from '../../src/controller/verifyTokenControlle
 
 const USER_ID = 'user-1';
 const SERVICE_CODE = 'integration-test-service';
+
+function billingRequest(headers: Record<string, string> = { 'service-code': SERVICE_CODE }) {
+  return {
+    auth: { sub: USER_ID },
+    headers,
+  } as unknown as Request;
+}
 
 function makeRes() {
   const json = vi.fn();
@@ -321,7 +330,7 @@ describe('VerifyTokenController.list with the user loaded by the auth middleware
       ]);
       hoisted.mockFindById.mockResolvedValue({ userId: '12345678', serviceCode: SERVICE_CODE });
       hoisted.mockToBillingVerifyProfileResponseList.mockReturnValue(data);
-      const req = { auth: { sub: USER_ID } } as unknown as Request;
+      const req = billingRequest();
       const { res, status, json } = makeRes();
 
       await controller.billingVerifyProfile(req, res);
@@ -342,13 +351,41 @@ describe('VerifyTokenController.list with the user loaded by the auth middleware
       ['TokenStatus', { otpVerify: true, profileVerify: true, status: 'unauth' }],
     ])('returns 401 when %s is not valid', async (_field, token) => {
       hoisted.mockFindByUserId.mockResolvedValue([token]);
-      const req = { auth: { sub: USER_ID } } as unknown as Request;
+      hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE });
+      const req = billingRequest();
       const { res, status } = makeRes();
 
       await controller.billingVerifyProfile(req, res);
 
       expect(status).toHaveBeenCalledWith(401);
       expect(hoisted.mockToBillingVerifyProfileResponseList).not.toHaveBeenCalled();
+    });
+
+    it('requires service-code', async () => {
+      const req = billingRequest({});
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'VALIDATION_ERROR' }),
+      );
+      expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+    });
+
+    it('rejects a service-code that does not match the stored value', async () => {
+      hoisted.mockFindById.mockResolvedValue({ serviceCode: 'stored-service-code' });
+      const req = billingRequest();
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyProfile(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'INVALID_SERVICE_CODE' }),
+      );
+      expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
     });
   });
 
@@ -371,6 +408,50 @@ describe('VerifyTokenController.list with the user loaded by the auth middleware
         data: [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }],
       }),
     );
+  });
+
+  describe('VerifyTokenController.billingVerifyToken', () => {
+    let controller: VerifyTokenController;
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      controller = new VerifyTokenController();
+    });
+
+    it('returns billing tokens when the service-code matches', async () => {
+      hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE, userId: '12345678' });
+      hoisted.mockFindByUserId.mockResolvedValue([{ otpVerify: true }]);
+      hoisted.mockToBillingResponseList.mockReturnValue([]);
+      const req = billingRequest();
+      const { res, status } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(200);
+    });
+
+    it('requires service-code', async () => {
+      const req = billingRequest({});
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'VALIDATION_ERROR' }));
+      expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+    });
+
+    it('rejects a service-code that does not match the stored value', async () => {
+      hoisted.mockFindById.mockResolvedValue({ serviceCode: 'stored-service-code' });
+      const req = billingRequest();
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(400);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_SERVICE_CODE' }));
+      expect(hoisted.mockFindByUserId).not.toHaveBeenCalled();
+    });
   });
 
   it('still rejects a service-code mismatch, before any query', async () => {

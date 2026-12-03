@@ -6,7 +6,7 @@ import { req as request } from './helpers/request';
 // assignRoleGroup) never fires — see src/controller/userProfileController.ts.
 import { createApp } from '../../src/app';
 import { AppDataSource } from '../../src/config';
-import { User, Device, VerifyToken, UserProfile } from '../../src/entities';
+import { User, Device, Vehicle, VerifyToken, UserProfile } from '../../src/entities';
 import { LoginType, Role, TokenStatus, UserStatus, UserGender } from '../../src/enum';
 
 const app = createApp();
@@ -23,6 +23,7 @@ async function createAuthenticatedSession() {
       role: Role.USER,
       userStatus: UserStatus.ACTIVE,
       referralCode: `REF${Math.floor(Math.random() * 1e6)}`,
+      serviceCode: 'integration-test-service',
     }),
   );
   const device = await deviceRepo.save(
@@ -54,23 +55,22 @@ describe('user profile + info routes (integration)', () => {
     );
   });
 
-  it('GET /profile returns null profile fields before any profile exists', async () => {
-    const { user, session } = await createAuthenticatedSession();
+  it('GET /verify-profile rejects a user before profile and vehicle completion', async () => {
+    const { session } = await createAuthenticatedSession();
 
     const res = await request(app)
-      .get('/api/user/profile')
-      .set('Authorization', `Bearer ${session.id}`);
+      .get('/api/user/verify-profile')
+      .set('Authorization', `Bearer ${session.id}`)
+      .set('service-code', 'integration-test-service');
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.user).toMatchObject({
-      uuid: user.id,
-      phoneNumber: user.phoneNumber,
-      referralCode: user.referralCode,
-      userStatus: UserStatus.ACTIVE,
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({
+      message: 'user not complete profile',
+      code: 'unauthorized',
     });
   });
 
-  it('PUT /profile writes to Postgres with no Authentik call, then GET reflects it', async () => {
+  it('PUT /profile writes to Postgres with no Authentik call, then GET /verify-profile reflects it', async () => {
     const { user, session } = await createAuthenticatedSession();
 
     const putRes = await request(app)
@@ -84,10 +84,17 @@ describe('user profile + info routes (integration)', () => {
     const stored = await profileRepo.findOne({ where: { userId: user.id } });
     expect(stored?.username).toBe('Sokha');
     expect(stored?.gender).toBe(UserGender.FEMALE);
+    await profileRepo.update(
+      { userId: user.id },
+      { profileImage: 'https://example.test/profile.png' },
+    );
+    const vehicleRepo = AppDataSource.getRepository(Vehicle);
+    await vehicleRepo.save(vehicleRepo.create({ userId: user.id, carBrand: 'Toyota' }));
 
     const getRes = await request(app)
-      .get('/api/user/profile')
-      .set('Authorization', `Bearer ${session.id}`);
+      .get('/api/user/verify-profile')
+      .set('Authorization', `Bearer ${session.id}`)
+      .set('service-code', 'integration-test-service');
 
     expect(getRes.status).toBe(200);
     expect(getRes.body.data.user.profile).toMatchObject({
@@ -112,7 +119,7 @@ describe('user profile + info routes (integration)', () => {
     expect(stored?.gender ?? null).toBeNull();
   });
 
-  it('GET /info returns role alongside profile (unlike GET /profile)', async () => {
+  it('GET /info returns role alongside profile (unlike GET /verify-profile)', async () => {
     const { user, session } = await createAuthenticatedSession();
 
     const res = await request(app)
@@ -128,7 +135,7 @@ describe('user profile + info routes (integration)', () => {
   });
 
   it('rejects profile/info requests with no session', async () => {
-    const profileRes = await request(app).get('/api/user/profile');
+    const profileRes = await request(app).get('/api/user/verify-profile');
     const infoRes = await request(app).get('/api/user/info');
     expect(profileRes.status).toBe(401);
     expect(infoRes.status).toBe(401);

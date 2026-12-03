@@ -72,17 +72,37 @@ export class UserProfileController {
           state,
         );
       }
+      const serviceCodeHeader = req.headers['service-code'];
+      const serviceCode =
+        typeof serviceCodeHeader === 'string' ? serviceCodeHeader.trim() : undefined;
+      if (!serviceCode) {
+        return ApiResponse.failure(
+          res,
+          'service-code header is required',
+          'VALIDATION_ERROR',
+          400,
+          state,
+        );
+      }
+
       setEndUserAttributes('user', auth.sub);
 
-      const [user, profile, vehicles] = await Promise.all([
-        req.authUser ?? this.userService.findById(auth.sub),
-        this.userService.getProfile(auth.sub),
-        this.vehicleService.listVehicles(auth.sub),
-      ]);
-
+      const user = req.authUser ?? (await this.userService.findById(auth.sub));
       if (!user) {
         return ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404, state);
       }
+      if (user.serviceCode !== serviceCode) {
+        const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
+        return ApiResponse.failure(res, message, code, statusCode, state);
+      }
+      if (!(await this.userService.isProfileAndVehicleVerified(auth.sub))) {
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401, state);
+      }
+
+      const [profile, vehicles] = await Promise.all([
+        this.userService.getProfile(auth.sub),
+        this.vehicleService.listVehicles(auth.sub),
+      ]);
 
       const activeVehicles = vehicles
         .filter((vehicle) => vehicle.isActive)

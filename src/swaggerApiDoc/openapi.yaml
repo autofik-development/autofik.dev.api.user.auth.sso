@@ -96,9 +96,10 @@ components:
       required: true
       description: >
         Identifies the calling microservice, assigned by the API gateway.
-        Required on the OTP-verify endpoints — missing or blank returns HTTP
-        400 with code `VALIDATION_ERROR`.         the value is stored against the user record for later comparison on
-        verify-token.
+        Required on OTP-verify, billing verification, and profile retrieval
+        endpoints — missing or blank returns HTTP 400 with code
+        `VALIDATION_ERROR`. The value is stored against the user record during
+        OTP-verify and compared on subsequent requests.
       schema:
         type: string
       example: booking
@@ -313,8 +314,8 @@ components:
               type: string
               description: >
                 Service code stored for this account, set via the `service-code`
-                header on OTP-verify. This endpoint does not read a `service-code`
-                header itself — it echoes the stored value.
+                header on OTP-verify. The profile verification endpoint requires
+                this header to match the stored value.
               example: booking
             profile:
               $ref: '#/components/schemas/Profile'
@@ -1108,15 +1109,16 @@ paths:
           description: Invalid phone number format
 
   # ========== Profile ==========
-  /api/user/profile:
+  /api/user/verify-profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     get:
       tags: [Profile]
       summary: Get profile
       description: >
         Retrieves the authenticated user's profile. Requires a valid
-        `accessToken`.
+        `accessToken` and a `service-code` header matching the stored code.
       operationId: getProfile
       security:
         - bearerAuth: []
@@ -1153,12 +1155,26 @@ paths:
                         licensePlate: "1A 2345"
                         image: "https://s3.amazonaws.com/bucket/vehicles/user-123/1700000000000.jpg"
                         isActive: true
+        '400':
+          description: Missing or mismatched service-code header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "Invalid service code"
+                code: INVALID_SERVICE_CODE
         '401':
           $ref: '#/components/responses/Unauthorized'
-          description: Missing or invalid access token
+          description: Missing or invalid access token, or profile/vehicle setup is incomplete
         '404':
           $ref: '#/components/responses/NotFound'
           description: User not found
+
+  /api/user/profile:
+    parameters:
+      - $ref: '#/components/parameters/LangHeader'
     put:
       tags: [Profile]
       summary: Update profile
@@ -1887,13 +1903,15 @@ paths:
   /api/user/billing/verify-token:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     get:
       tags: [Verify Token]
       summary: Verify the current user's billing token
       description: >
         Returns the authenticated user's verify-token records when every record
         has `otpVerify: true`. This endpoint checks the bearer access token from
-        the `Authorization` header and does not require profile verification.
+        the         `Authorization` header and does not require profile verification.
+        The `service-code` header must match the value stored for the user.
       operationId: verifyBillingTokenForCurrentUser
       security:
         - bearerAuth: []
@@ -1916,6 +1934,23 @@ paths:
                     isLogout: false
                     userId: "65777559"
                     serviceCode: " "
+        '400':
+          description: Missing or mismatched service-code header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingServiceCode:
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidServiceCode:
+                  value:
+                    status: failure
+                    message: "Invalid service code"
+                    code: INVALID_SERVICE_CODE
         '401':
           description: Missing or invalid bearer token, or OTP verification is incomplete.
           content:
@@ -1926,13 +1961,15 @@ paths:
   /api/user/billing/verify-profile:
     parameters:
       - $ref: '#/components/parameters/LangHeader'
+      - $ref: '#/components/parameters/ServiceCodeHeaderRequired'
     get:
       tags: [Verify Token]
       summary: Verify the current user's profile
       description: >
         Returns the authenticated user's verify-token records when every record
         has `otpVerify: true`, `profileVerify: true`, and `TokenStatus: success`.
-        The bearer access token is read from the `Authorization` header.
+        The bearer access token is read from the `Authorization` header. The
+        `service-code` header must match the value stored for the user.
       operationId: verifyBillingProfileForCurrentUser
       security:
         - bearerAuth: []
@@ -1958,6 +1995,23 @@ paths:
                     role: user
                     userId: "37091571"
                     serviceCode: autofik-costumer
+        '400':
+          description: Missing or mismatched service-code header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                missingServiceCode:
+                  value:
+                    status: failure
+                    message: "service-code header is required"
+                    code: VALIDATION_ERROR
+                invalidServiceCode:
+                  value:
+                    status: failure
+                    message: "Invalid service code"
+                    code: INVALID_SERVICE_CODE
         '401':
           description: Missing or invalid bearer token, or profile verification is incomplete.
           content:

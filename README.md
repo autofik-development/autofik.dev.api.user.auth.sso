@@ -409,9 +409,11 @@ After logout, any request using the old `accessToken` or `refreshToken` returns 
 
 ### Profile
 
-#### `GET /profile`  `🔒 requireAuth`
+#### `GET /verify-profile`  `🔒 requireAuth`
 
-Returns the authenticated user's profile.
+Returns the authenticated user's profile. Requires a `service-code` header that matches the
+service code saved for the user. Returns `401 user not complete profile` until the user has
+completed the profile step (username and profile image) and added at least one vehicle.
 
 **Response `200`:**
 ```json
