@@ -662,7 +662,7 @@ export class AuthentikClient {
       for (const base of ['/api/v3/oauth2/refresh_tokens/', '/api/v3/oauth2/access_tokens/']) {
         const ownPks: number[] = [];
         // Authentik reports next=0 on the last page.
-        for (let page = 1; page; ) {
+        for (let page = 1; page;) {
           const res = await this.client.get(
             `${base}?user=${encodeURIComponent(userPk)}&page=${page}&page_size=100`,
             { headers: this.getAuthHeader() },

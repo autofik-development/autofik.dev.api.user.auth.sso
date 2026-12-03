@@ -1,11 +1,6 @@
 import { AppDataSource, getMinioClient } from '../config';
 import { DeletedUser, User, UserProfile, VerifyToken } from '../entities';
-import {
-  AuthError,
-  AuthentikServiceUtiles,
-  ErrorCodeUtiles,
-  formatLocalTimestamp,
-} from '../utils';
+import { AuthError, AuthentikServiceUtiles, ErrorCodeUtiles, formatLocalTimestamp } from '../utils';
 
 export const MIN_ACCOUNT_AGE_DAYS = 30;
 export const MAX_DELETE_REASON_LENGTH = 500;
