@@ -1,11 +1,10 @@
 import { AppDataSource, getMinioClient } from '../config';
-import { DeletedUser, User, UserProfile } from '../entities';
+import { DeletedUser, User, UserProfile, VerifyToken } from '../entities';
 import {
   AuthError,
   AuthentikServiceUtiles,
   ErrorCodeUtiles,
   formatLocalTimestamp,
-  suppressBackchannelLogout,
 } from '../utils';
 
 export const MIN_ACCOUNT_AGE_DAYS = 30;
@@ -16,18 +15,15 @@ const MIN_ACCOUNT_AGE_MS = MIN_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000;
 export class UserAccountService {
   private authentikService = new AuthentikServiceUtiles();
 
-  // Permanently removes the user here and in Authentik, keeping only a
-  // DeletedUser row with the reason they gave.
+  // Permanently removes the user from this app, keeping only a DeletedUser row
+  // with the reason they gave.
   async deleteAccount(user: User, reason: string): Promise<void> {
     this.assertOldEnough(user);
 
-    // Removing the Authentik user ends its sessions, which makes Authentik
-    // POST a back-channel logout at us while the rows below are still locked.
-    await suppressBackchannelLogout(user.id);
-
-    await AppDataSource.transaction(async (manager) => {
-      // Read before the delete below cascades the profile away.
+    const sessions = await AppDataSource.transaction(async (manager) => {
+      // Read before the delete below cascades these rows away.
       const profile = await manager.findOne(UserProfile, { where: { userId: user.id } });
+      const owned = await manager.find(VerifyToken, { where: { userId: user.id } });
 
       // Cascades to every user-owned table. Nothing deleted means a parallel
       // request got here first; failing keeps this one from recording twice.
@@ -45,13 +41,12 @@ export class UserAccountService {
         reason,
         accountCreatedAt: user.createdAt,
       });
-
-      // Deliberately last and inside the transaction: a database failure never
-      // reaches Authentik, and an Authentik failure rolls the database back.
-      await this.deleteIdentity(user);
+      return owned;
     });
 
-    // After the commit, because deleted files cannot be rolled back.
+    // Both after the commit: neither can be rolled back, and neither should
+    // happen for an account that is still there.
+    await this.removeAuthentikAccess(user, sessions);
     await this.deleteImages(user.id);
     console.log(`[UserAccountService.deleteAccount] userId=${user.id} deleted`);
   }
@@ -66,20 +61,33 @@ export class UserAccountService {
     );
   }
 
-  private async deleteIdentity(user: User): Promise<void> {
+  // The Authentik user itself is kept, because the mechanic app signs in with
+  // the same one. Only what this app created is removed — so endSession is
+  // never given the username, which would end every app's sessions.
+  // Best-effort: the account is already gone and its sessions no longer work
+  // here, whatever Authentik answers.
+  private async removeAuthentikAccess(user: User, sessions: VerifyToken[]): Promise<void> {
     try {
-      await this.authentikService.deleteUser(user.phoneNumber, user.authentikUserId);
+      await Promise.all(
+        sessions.map((session) =>
+          this.authentikService.endSession({
+            refreshToken: session.refreshToken ?? undefined,
+            sessionUuid: session.authentikSessionUuid ?? undefined,
+          }),
+        ),
+      );
+      if (user.authentikUserId) {
+        await this.authentikService.purgeAppOauthTokens(user.authentikUserId);
+      }
     } catch (err) {
       console.error(
-        `[UserAccountService.deleteAccount] userId=${user.id} authentik delete failed:`,
+        `[UserAccountService.deleteAccount] userId=${user.id} failed to remove Authentik access:`,
         err instanceof Error ? err.message : err,
       );
-      throw new AuthError('AUTHENTIK_ERROR', 503, 'Failed to delete account in identity provider');
     }
   }
 
-  // Best-effort: the account is already gone, so a storage failure only leaves
-  // files to clean up by hand.
+  // Best-effort: a storage failure only leaves files to clean up by hand.
   private async deleteImages(userId: string): Promise<void> {
     try {
       await getMinioClient().deleteUserImages(userId);

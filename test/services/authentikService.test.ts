@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => ({
   mockUserRepo: { update: vi.fn(async () => undefined) },
@@ -21,7 +21,7 @@ const hoisted = vi.hoisted(() => ({
   mockDeleteSessionByUuid: vi.fn(async () => ({ success: true })),
   mockGetUserInfo: vi.fn(),
   mockFindUserByUsername: vi.fn(),
-  mockDeleteUser: vi.fn(
+  mockDeleteUserAppOauthTokens: vi.fn(
     async (): Promise<{ success: boolean; error?: string }> => ({ success: true }),
   ),
   mockBuildAuthUrl:vi.fn((state: string) => `https://authentik.example.com/authorize?state=${state}`),
@@ -59,7 +59,7 @@ vi.mock('../../src/config/authentikConfigs', () => ({
       deleteSessionByUuid: hoisted.mockDeleteSessionByUuid,
       getUserInfo: hoisted.mockGetUserInfo,
       findUserByUsername: hoisted.mockFindUserByUsername,
-      deleteUser: hoisted.mockDeleteUser,
+      deleteUserAppOauthTokens: hoisted.mockDeleteUserAppOauthTokens,
       buildAuthUrl: hoisted.mockBuildAuthUrl,
       getLatestAccessTokenPk: hoisted.mockGetLatestAccessTokenPk,
       deleteAccessTokenByPk: hoisted.mockDeleteAccessTokenByPk,
@@ -605,79 +605,41 @@ describe('AuthentikServiceUtiles', () => {
     });
   });
 
-  describe('deleteUser', () => {
-    const found = (username: string) => ({
-      success: true,
-      exists: true,
-      user: { pk: 99, username },
+  describe('purgeAppOauthTokens', () => {
+    const originalSlug = process.env.AUTHENTIK_APP_SLUG;
+
+    afterEach(() => {
+      if (originalSlug === undefined) delete process.env.AUTHENTIK_APP_SLUG;
+      else process.env.AUTHENTIK_APP_SLUG = originalSlug;
     });
 
-    it('deletes by the stored pk without looking the user up', async () => {
-      await new AuthentikServiceUtiles().deleteUser('+85512345678', '42');
+    it('limits the purge to this application', async () => {
+      process.env.AUTHENTIK_APP_SLUG = 'authentik-user';
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      expect(hoisted.mockDeleteUser).toHaveBeenCalledWith('42');
-      expect(hoisted.mockFindUserByUsername).not.toHaveBeenCalled();
+      await new AuthentikServiceUtiles().purgeAppOauthTokens('pk-42');
+
+      expect(hoisted.mockDeleteUserAppOauthTokens).toHaveBeenCalledWith('pk-42', 'authentik-user');
+      expect(warnSpy).not.toHaveBeenCalled();
+      warnSpy.mockRestore();
     });
 
-    it('looks the user up by phone, without the plus, when no pk is stored', async () => {
-      hoisted.mockFindUserByUsername.mockResolvedValueOnce(found('85512345678'));
-
-      await new AuthentikServiceUtiles().deleteUser('+85512345678');
-
-      expect(hoisted.mockFindUserByUsername).toHaveBeenCalledWith('85512345678');
-      expect(hoisted.mockDeleteUser).toHaveBeenCalledWith('99');
-    });
-
-    it.each([undefined, ''])(
-      'deletes nothing when there is no pk and the phone is %j',
-      async (phone) => {
-        await new AuthentikServiceUtiles().deleteUser(phone);
-
-        expect(hoisted.mockFindUserByUsername).not.toHaveBeenCalled();
-        expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
-      },
-    );
-
-    it('deletes nothing when Authentik has no such user', async () => {
-      hoisted.mockFindUserByUsername.mockResolvedValueOnce({
-        success: true,
-        exists: false,
-        user: null,
-      });
-
-      await new AuthentikServiceUtiles().deleteUser('+85512345678');
-
-      expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
-    });
-
-    it('throws instead of deleting a user whose username does not match', async () => {
-      hoisted.mockFindUserByUsername.mockResolvedValueOnce(found('85599999999'));
-
-      await expect(new AuthentikServiceUtiles().deleteUser('+85512345678')).rejects.toThrow(
-        'different user',
-      );
-      expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
-    });
-
-    it('throws when the lookup fails', async () => {
-      hoisted.mockFindUserByUsername.mockResolvedValueOnce({
+    it('passes an empty slug, which the client refuses, when none is configured', async () => {
+      delete process.env.AUTHENTIK_APP_SLUG;
+      hoisted.mockDeleteUserAppOauthTokens.mockResolvedValueOnce({
         success: false,
-        exists: false,
-        user: null,
-        error: 'lookup down',
+        error: 'required',
       });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      await expect(new AuthentikServiceUtiles().deleteUser('+85512345678')).rejects.toThrow(
-        'lookup down',
+      await new AuthentikServiceUtiles().purgeAppOauthTokens('pk-42');
+
+      expect(hoisted.mockDeleteUserAppOauthTokens).toHaveBeenCalledWith('pk-42', '');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[AuthentikService] purgeAppOauthTokens failed:',
+        'required',
       );
-    });
-
-    it('throws when Authentik refuses the delete', async () => {
-      hoisted.mockDeleteUser.mockResolvedValueOnce({ success: false, error: 'forbidden' });
-
-      await expect(
-        new AuthentikServiceUtiles().deleteUser('+85512345678', '42'),
-      ).rejects.toThrow('forbidden');
+      warnSpy.mockRestore();
     });
   });
 

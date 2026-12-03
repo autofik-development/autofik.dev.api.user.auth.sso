@@ -3,7 +3,7 @@ import { req as request } from './helpers/request';
 
 // Account deletion against real Postgres + Redis, for what a mocked
 // AppDataSource cannot show: the cascade really removes the user's rows, the
-// record survives it, and a failure on either side rolls everything back.
+// record survives it, and a database failure rolls everything back.
 // Authentik and object storage are the mocked boundaries.
 import { createApp } from '../../src/app';
 import { AppDataSource, getRedisClient } from '../../src/config';
@@ -58,6 +58,7 @@ async function seedAccount(ageDays: number) {
     otpVerify: true,
     profileVerify: true,
     refreshToken: 'seed-oauth-refresh-token',
+    authentikSessionUuid: 'seed-authentik-session-uuid',
     expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
   });
   return { user, session };
@@ -74,6 +75,11 @@ async function ownedRowCounts(userId: string) {
 }
 
 const records = () => AppDataSource.getRepository(DeletedUser).find();
+
+function expectAuthentikUntouched() {
+  expect(authentikMocks.endSession).not.toHaveBeenCalled();
+  expect(authentikMocks.purgeAppOauthTokens).not.toHaveBeenCalled();
+}
 
 function deleteAccount(sessionId: string, body: object = { reason: 'Moving abroad' }) {
   return request(app)
@@ -103,7 +109,7 @@ describe('account deletion (integration)', () => {
     await getRedisClient().flushdb();
   });
 
-  it('deletes the account everywhere and keeps only the record with the reason', async () => {
+  it('deletes the account from this app and keeps only the record with the reason', async () => {
     const { user, session } = await seedAccount(31);
 
     const res = await deleteAccount(session.id);
@@ -122,7 +128,13 @@ describe('account deletion (integration)', () => {
         deletedAt: expect.any(Date),
       }),
     ]);
-    expect(authentikMocks.deleteUser).toHaveBeenCalledWith(PHONE, 'ak-delete-1');
+    // Only this app's recorded session and tokens: no username, no user-wide sweep.
+    expect(authentikMocks.endSession.mock.calls).toStrictEqual([
+      [{ refreshToken: 'seed-oauth-refresh-token', sessionUuid: 'seed-authentik-session-uuid' }],
+    ]);
+    expect(authentikMocks.purgeAppOauthTokens).toHaveBeenCalledWith('ak-delete-1');
+    expect(authentikMocks.purgeUserOauthTokens).not.toHaveBeenCalled();
+    expect(authentikMocks.terminateUserSessions).not.toHaveBeenCalled();
     expect(minioMocks.deleteUserImages).toHaveBeenCalledWith(user.id);
 
     // The session went with the account.
@@ -138,33 +150,30 @@ describe('account deletion (integration)', () => {
     expect(res.body.code).toBe('ACCOUNT_TOO_NEW');
     expect(await ownedRowCounts(user.id)).toEqual({ users: 1, owned: [1, 1, 1, 1, 1] });
     expect(await records()).toEqual([]);
-    expect(authentikMocks.deleteUser).not.toHaveBeenCalled();
+    expectAuthentikUntouched();
   });
 
-  it('rolls the database back when Authentik fails, and a retry then succeeds', async () => {
+  it('still deletes the account when the Authentik cleanup fails', async () => {
     const { user, session } = await seedAccount(31);
-    authentikMocks.deleteUser.mockRejectedValueOnce(new Error('authentik down'));
+    authentikMocks.purgeAppOauthTokens.mockRejectedValueOnce(new Error('authentik down'));
 
-    const failed = await deleteAccount(session.id);
+    const res = await deleteAccount(session.id);
 
-    expect(failed.status).toBe(503);
-    expect(failed.body.code).toBe('AUTHENTIK_ERROR');
-    expect(await ownedRowCounts(user.id)).toEqual({ users: 1, owned: [1, 1, 1, 1, 1] });
-    expect(await records()).toEqual([]);
-    expect(minioMocks.deleteUserImages).not.toHaveBeenCalled();
-
-    expect((await deleteAccount(session.id)).status).toBe(200);
+    expect(res.status).toBe(200);
+    expect(await ownedRowCounts(user.id)).toEqual({ users: 0, owned: [0, 0, 0, 0, 0] });
     expect(await records()).toHaveLength(1);
+    expect(minioMocks.deleteUserImages).toHaveBeenCalledWith(user.id);
   });
 
-  it('never reaches Authentik when the record table is missing', async () => {
+  it('changes nothing anywhere when the record table is missing', async () => {
     const { user, session } = await seedAccount(31);
     await AppDataSource.query('ALTER TABLE deleted_users RENAME TO deleted_users_missing');
     try {
       const res = await deleteAccount(session.id);
 
       expect(res.status).toBe(500);
-      expect(authentikMocks.deleteUser).not.toHaveBeenCalled();
+      expectAuthentikUntouched();
+      expect(minioMocks.deleteUserImages).not.toHaveBeenCalled();
       expect(await ownedRowCounts(user.id)).toEqual({ users: 1, owned: [1, 1, 1, 1, 1] });
     } finally {
       await AppDataSource.query('ALTER TABLE deleted_users_missing RENAME TO deleted_users');
@@ -173,13 +182,20 @@ describe('account deletion (integration)', () => {
 
   it('records one deletion when two requests overlap', async () => {
     const { session } = await seedAccount(31);
-    // Hold the first transaction open, so the second request gets past login
-    // and into its own transaction before the first one commits.
-    authentikMocks.deleteUser.mockImplementationOnce(
-      () => new Promise<undefined>((resolve) => setTimeout(resolve, 500)),
-    );
+    // Lock the record table for a moment, so both requests are past login and
+    // inside their transactions before either of them can commit.
+    const blocker = AppDataSource.createQueryRunner();
+    await blocker.startTransaction();
+    await blocker.query('LOCK TABLE deleted_users IN EXCLUSIVE MODE');
+    const pending = Promise.all([deleteAccount(session.id), deleteAccount(session.id)]);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } finally {
+      await blocker.commitTransaction();
+      await blocker.release();
+    }
 
-    const responses = await Promise.all([deleteAccount(session.id), deleteAccount(session.id)]);
+    const responses = await pending;
 
     expect(responses.map((res) => res.status).sort()).toEqual([200, 404]);
     expect(await records()).toHaveLength(1);

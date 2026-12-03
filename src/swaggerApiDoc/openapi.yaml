@@ -1794,9 +1794,11 @@ paths:
       tags: [Account]
       summary: Delete my account (permanent)
       description: >
-        Permanently deletes the caller's account from this service and from the
-        identity provider, including profile, vehicles, devices, sessions and
-        uploaded images. A record of the account and the reason given is kept.
+        Permanently deletes the caller's account from this service, including
+        profile, vehicles, devices, sessions and uploaded images, and removes
+        this app's tokens and login sessions at the identity provider. The
+        identity-provider user is kept, because other apps (the mechanic app)
+        sign in with it. A record of the account and the reason given is kept.
         The account must be at least 30 days old, and the session must have
         completed profile setup. The client should delete its stored
         `accessToken` and `refreshToken` after a successful call. The same
@@ -1842,10 +1844,6 @@ paths:
             carries the time (UTC+7) after which it can be deleted.
         '404':
           description: USER_NOT_FOUND — already deleted by a parallel request
-        '503':
-          description: >
-            AUTHENTIK_ERROR — the identity provider failed, so the account was
-            not deleted here. Retry later.
 
   # ========== Webhook ==========
   /webhook/authentik/sms:

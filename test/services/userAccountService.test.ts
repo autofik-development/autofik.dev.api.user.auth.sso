@@ -3,15 +3,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const hoisted = vi.hoisted(() => {
   const manager = {
     findOne: vi.fn(async (): Promise<any> => ({ username: 'Sok Dara' })),
+    find: vi.fn(async (): Promise<any[]> => [
+      { refreshToken: 'refresh-1', authentikSessionUuid: 'session-1' },
+      { refreshToken: null, authentikSessionUuid: null },
+    ]),
     delete: vi.fn(async (): Promise<{ affected: number }> => ({ affected: 1 })),
     insert: vi.fn(async (): Promise<unknown> => ({})),
   };
+  const mockCommit = vi.fn();
   return {
     manager,
-    mockTransaction: vi.fn(async (work: (m: typeof manager) => Promise<void>) => work(manager)),
-    mockDeleteIdentity: vi.fn(async () => undefined),
+    mockCommit,
+    mockTransaction: vi.fn(async (work: (m: typeof manager) => Promise<unknown>) => {
+      const result = await work(manager);
+      mockCommit();
+      return result;
+    }),
+    mockEndSession: vi.fn(async () => undefined),
+    mockPurgeAppOauthTokens: vi.fn(async () => undefined),
     mockDeleteUserImages: vi.fn(async () => undefined),
-    mockSuppressBackchannelLogout: vi.fn(async () => undefined),
   };
 });
 
@@ -23,14 +33,16 @@ vi.mock('../../src/config', () => ({
 vi.mock('../../src/utils', async () => ({
   ...(await vi.importActual<object>('../../src/utils/errorsUtiles')),
   AuthentikServiceUtiles: vi.fn().mockImplementation(function () {
-    return { deleteUser: hoisted.mockDeleteIdentity };
+    return {
+      endSession: hoisted.mockEndSession,
+      purgeAppOauthTokens: hoisted.mockPurgeAppOauthTokens,
+    };
   }),
   formatLocalTimestamp: (date: Date) => date.toISOString(),
-  suppressBackchannelLogout: hoisted.mockSuppressBackchannelLogout,
 }));
 
 import { UserAccountService } from '../../src/services/userAccountService';
-import { DeletedUser, User } from '../../src/entities';
+import { DeletedUser, User, VerifyToken } from '../../src/entities';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -44,6 +56,12 @@ function makeUser(ageDays = 31): User {
   } as User;
 }
 
+function expectNoCleanup() {
+  expect(hoisted.mockEndSession).not.toHaveBeenCalled();
+  expect(hoisted.mockPurgeAppOauthTokens).not.toHaveBeenCalled();
+  expect(hoisted.mockDeleteUserImages).not.toHaveBeenCalled();
+}
+
 describe('UserAccountService.deleteAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -51,7 +69,7 @@ describe('UserAccountService.deleteAccount', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  it('records the reason, deletes the user, then removes the identity and the images', async () => {
+  it('records the reason and deletes the user', async () => {
     const user = makeUser();
 
     await new UserAccountService().deleteAccount(user, 'moving away');
@@ -65,16 +83,45 @@ describe('UserAccountService.deleteAccount', () => {
       reason: 'moving away',
       accountCreatedAt: user.createdAt,
     });
-    expect(hoisted.mockSuppressBackchannelLogout).toHaveBeenCalledWith('user-uuid');
-    expect(hoisted.mockDeleteIdentity).toHaveBeenCalledWith('+85512345678', '42');
+  });
+
+  it('removes only the recorded sessions and this app tokens, never by username', async () => {
+    await new UserAccountService().deleteAccount(makeUser(), 'reason');
+
+    // Exact arguments: a username here would end the mechanic app's sessions too.
+    expect(hoisted.mockEndSession.mock.calls).toStrictEqual([
+      [{ refreshToken: 'refresh-1', sessionUuid: 'session-1' }],
+      [{ refreshToken: undefined, sessionUuid: undefined }],
+    ]);
+    expect(hoisted.mockPurgeAppOauthTokens).toHaveBeenCalledWith('42');
     expect(hoisted.mockDeleteUserImages).toHaveBeenCalledWith('user-uuid');
-    // Identity goes after the database writes, images after the identity.
-    expect(hoisted.manager.insert.mock.invocationCallOrder[0]).toBeLessThan(
-      hoisted.mockDeleteIdentity.mock.invocationCallOrder[0],
-    );
-    expect(hoisted.mockDeleteIdentity.mock.invocationCallOrder[0]).toBeLessThan(
-      hoisted.mockDeleteUserImages.mock.invocationCallOrder[0],
-    );
+  });
+
+  it('reads the sessions before the delete, and cleans up only after the commit', async () => {
+    await new UserAccountService().deleteAccount(makeUser(), 'reason');
+
+    expect(hoisted.manager.find).toHaveBeenCalledWith(VerifyToken, {
+      where: { userId: 'user-uuid' },
+    });
+    const order = [
+      hoisted.manager.find,
+      hoisted.manager.delete,
+      hoisted.mockCommit,
+      hoisted.mockEndSession,
+      hoisted.mockPurgeAppOauthTokens,
+      hoisted.mockDeleteUserImages,
+    ].map((fn) => fn.mock.invocationCallOrder[0]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('skips the token sweep for a user who was never set up in Authentik', async () => {
+    const user = makeUser();
+    user.authentikUserId = undefined;
+
+    await new UserAccountService().deleteAccount(user, 'reason');
+
+    expect(hoisted.mockPurgeAppOauthTokens).not.toHaveBeenCalled();
+    expect(hoisted.mockDeleteUserImages).toHaveBeenCalled();
   });
 
   it('records no username when the user has no profile', async () => {
@@ -99,14 +146,13 @@ describe('UserAccountService.deleteAccount', () => {
     });
 
     expect(hoisted.mockTransaction).not.toHaveBeenCalled();
-    expect(hoisted.mockSuppressBackchannelLogout).not.toHaveBeenCalled();
-    expect(hoisted.mockDeleteIdentity).not.toHaveBeenCalled();
+    expectNoCleanup();
   });
 
   it('allows an account that has just turned 30 days old', async () => {
     await new UserAccountService().deleteAccount(makeUser(30), 'reason');
 
-    expect(hoisted.mockDeleteIdentity).toHaveBeenCalled();
+    expect(hoisted.manager.delete).toHaveBeenCalled();
   });
 
   it('records nothing when the user row was already deleted by a parallel request', async () => {
@@ -117,30 +163,33 @@ describe('UserAccountService.deleteAccount', () => {
     ).rejects.toMatchObject({ code: 'USER_NOT_FOUND', statusCode: 404 });
 
     expect(hoisted.manager.insert).not.toHaveBeenCalled();
-    expect(hoisted.mockDeleteIdentity).not.toHaveBeenCalled();
+    expectNoCleanup();
   });
 
-  it('never calls Authentik when the record cannot be written', async () => {
+  it('cleans up nothing when the record cannot be written', async () => {
     hoisted.manager.insert.mockRejectedValueOnce(new Error('relation does not exist'));
 
     await expect(new UserAccountService().deleteAccount(makeUser(), 'reason')).rejects.toThrow(
       'relation does not exist',
     );
 
-    expect(hoisted.mockDeleteIdentity).not.toHaveBeenCalled();
-    expect(hoisted.mockDeleteUserImages).not.toHaveBeenCalled();
+    expectNoCleanup();
   });
 
-  it.each([new Error('forbidden'), 'forbidden'])(
-    'fails the transaction and keeps the images when Authentik fails with %s',
+  it.each([new Error('authentik down'), 'authentik down'])(
+    'still succeeds and deletes the images when Authentik cleanup fails with %s',
     async (failure) => {
-      hoisted.mockDeleteIdentity.mockRejectedValueOnce(failure);
+      hoisted.mockPurgeAppOauthTokens.mockRejectedValueOnce(failure);
 
       await expect(
         new UserAccountService().deleteAccount(makeUser(), 'reason'),
-      ).rejects.toMatchObject({ code: 'AUTHENTIK_ERROR', statusCode: 503 });
+      ).resolves.toBeUndefined();
 
-      expect(hoisted.mockDeleteUserImages).not.toHaveBeenCalled();
+      expect(console.error).toHaveBeenCalledWith(
+        '[UserAccountService.deleteAccount] userId=user-uuid failed to remove Authentik access:',
+        'authentik down',
+      );
+      expect(hoisted.mockDeleteUserImages).toHaveBeenCalled();
     },
   );
 

@@ -234,33 +234,17 @@ export class AuthentikServiceUtiles {
     }
   }
 
-  // Removes the user from the identity provider. Throws on failure, unlike the
-  // best-effort cleanup helpers around it: account deletion must not report
-  // success while the identity still exists.
-  async deleteUser(phone?: string, authentikPk?: string): Promise<void> {
-    const pk = authentikPk || (await this.findPkByPhone(phone));
-    // Never provisioned in Authentik — nothing to remove.
-    if (!pk) return;
-    const result = await this.getClient().deleteUser(pk);
+  // Like purgeUserOauthTokens, but only for this app's tokens: other apps share
+  // the same Authentik user. AUTHENTIK_APP_SLUG is the application that already
+  // issues and verifies this API's tokens.
+  async purgeAppOauthTokens(authentikPk: string): Promise<void> {
+    const result = await this.getClient().deleteUserAppOauthTokens(
+      authentikPk,
+      process.env.AUTHENTIK_APP_SLUG ?? '',
+    );
     if (!result.success) {
-      throw new Error(result.error);
+      console.warn('[AuthentikService] purgeAppOauthTokens failed:', result.error);
     }
-  }
-
-  private async findPkByPhone(phone?: string): Promise<string | undefined> {
-    const username = phone?.replace(/^\+/, '');
-    // Authentik ignores an empty filter and would list every user.
-    if (!username) return undefined;
-    const found = await this.getClient().findUserByUsername(username);
-    if (!found.success) {
-      throw new Error(found.error);
-    }
-    if (!found.user) return undefined;
-    // This feeds a delete, so never accept anything but an exact match.
-    if (found.user.username !== username) {
-      throw new Error('Authentik returned a different user than the one requested');
-    }
-    return String(found.user.pk);
   }
 
   // Manual stand-in for OIDC's end-session endpoint. That endpoint identifies

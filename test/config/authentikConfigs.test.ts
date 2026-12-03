@@ -684,38 +684,93 @@ describe('AuthentikClient', () => {
     });
   });
 
-  describe('deleteUser', () => {
-    it('deletes the user by pk with the admin token', async () => {
-      hoisted.mockDelete.mockResolvedValueOnce({});
+  describe('deleteUserAppOauthTokens', () => {
+    const token = (pk: number, slug?: string | null, userPk = 42) => ({
+      pk,
+      user: { pk: userPk },
+      provider: { assigned_application_slug: slug },
+    });
+    const page = (results: object[], next = 0) => ({
+      data: { pagination: { next }, results },
+    });
+    const sweep = () =>
+      new AuthentikClient(baseConfig).deleteUserAppOauthTokens('42', 'authentik-user');
 
-      const client = new AuthentikClient(baseConfig);
-      const result = await client.deleteUser('42');
+    it('deletes only this user tokens of this application, from both token types', async () => {
+      hoisted.mockGet
+        .mockResolvedValueOnce(
+          page([
+            token(1, 'authentik-user'),
+            token(2, 'authentik-mechanic'),
+            token(3, 'authentik-user', 7), // somebody else's
+            token(4, null), // provider without an application
+            { pk: 5 }, // says neither user nor application
+          ]),
+        )
+        .mockResolvedValueOnce(page([token(6, 'authentik-mechanic'), token(7, 'authentik-user')]));
+      hoisted.mockDelete.mockResolvedValue({});
 
-      expect(result).toEqual({ success: true });
-      expect(hoisted.mockDelete).toHaveBeenCalledWith('/api/v3/core/users/42/', {
-        headers: { Authorization: 'Bearer api-token' },
-      });
+      await expect(sweep()).resolves.toEqual({ success: true, deleted: 2, total: 2 });
+
+      expect(hoisted.mockDelete.mock.calls.map(([url]) => url)).toEqual([
+        '/api/v3/oauth2/refresh_tokens/1/',
+        '/api/v3/oauth2/access_tokens/7/',
+      ]);
     });
 
-    it('treats a 404 as success so a retried deletion goes through', async () => {
-      hoisted.mockDelete.mockRejectedValueOnce({ response: { status: 404 } });
+    it('reads every page before deleting, so kept tokens cannot hide ours', async () => {
+      hoisted.mockGet
+        .mockResolvedValueOnce(page([token(1, 'authentik-mechanic')], 2))
+        .mockResolvedValueOnce(page([token(2, 'authentik-user')]))
+        .mockResolvedValueOnce(page([]));
+      hoisted.mockDelete.mockResolvedValue({});
 
-      const client = new AuthentikClient(baseConfig);
+      await expect(sweep()).resolves.toEqual({ success: true, deleted: 1, total: 1 });
 
-      await expect(client.deleteUser('42')).resolves.toEqual({ success: true });
+      expect(hoisted.mockGet.mock.calls.map(([url]) => url)).toEqual([
+        '/api/v3/oauth2/refresh_tokens/?user=42&page=1&page_size=100',
+        '/api/v3/oauth2/refresh_tokens/?user=42&page=2&page_size=100',
+        '/api/v3/oauth2/access_tokens/?user=42&page=1&page_size=100',
+      ]);
+      expect(hoisted.mockGet.mock.invocationCallOrder[1]).toBeLessThan(
+        hoisted.mockDelete.mock.invocationCallOrder[0],
+      );
     });
 
-    it('returns a failure result for other errors', async () => {
-      hoisted.mockDelete.mockRejectedValueOnce({
-        response: { status: 403, data: { detail: 'forbidden' } },
-      });
+    it('carries on when one token cannot be deleted', async () => {
+      hoisted.mockGet
+        .mockResolvedValueOnce(page([token(1, 'authentik-user'), token(2, 'authentik-user')]))
+        .mockResolvedValueOnce(page([]));
+      hoisted.mockDelete.mockRejectedValueOnce(new Error('cannot delete')).mockResolvedValue({});
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      const client = new AuthentikClient(baseConfig);
+      await expect(sweep()).resolves.toEqual({ success: true, deleted: 1, total: 2 });
 
-      await expect(client.deleteUser('42')).resolves.toEqual({
-        success: false,
-        error: 'forbidden',
-      });
+      expect(warnSpy).toHaveBeenCalled();
+      warnSpy.mockRestore();
+    });
+
+    it.each([
+      ['', 'authentik-user'],
+      ['42', ''],
+    ])('asks Authentik nothing when user pk is %j and slug is %j', async (userPk, slug) => {
+      const result = await new AuthentikClient(baseConfig).deleteUserAppOauthTokens(userPk, slug);
+
+      expect(result.success).toBe(false);
+      expect(hoisted.mockGet).not.toHaveBeenCalled();
+      expect(hoisted.mockDelete).not.toHaveBeenCalled();
+    });
+
+    it('treats a response without results as no tokens', async () => {
+      hoisted.mockGet.mockResolvedValue({ data: {} });
+
+      await expect(sweep()).resolves.toEqual({ success: true, deleted: 0, total: 0 });
+    });
+
+    it('returns a failure result when listing fails', async () => {
+      hoisted.mockGet.mockRejectedValueOnce(new Error('network down'));
+
+      await expect(sweep()).resolves.toEqual({ success: false, error: 'network down' });
     });
   });
 

@@ -38,7 +38,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Failed to set up mechanic in identity provider': 'មិនអាចរៀបចំជាងនៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
   'OAuth code exchange failed': 'ការផ្លាស់ប្តូរកូដ OAuth បានបរាជ័យ',
   'Failed to obtain tokens from identity provider': 'មិនអាចទទួលបាន Token ពីអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
-  'Failed to delete account in identity provider': 'មិនអាចលុបគណនីនៅក្នុងអ្នកផ្តល់អត្តសញ្ញាណបានទេ',
 
   // OTP verification failures
   'Invalid OTP': 'កូដ OTP មិនត្រឹមត្រូវ',
