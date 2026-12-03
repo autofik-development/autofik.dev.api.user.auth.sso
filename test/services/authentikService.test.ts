@@ -21,7 +21,10 @@ const hoisted = vi.hoisted(() => ({
   mockDeleteSessionByUuid: vi.fn(async () => ({ success: true })),
   mockGetUserInfo: vi.fn(),
   mockFindUserByUsername: vi.fn(),
-  mockBuildAuthUrl: vi.fn((state: string) => `https://authentik.example.com/authorize?state=${state}`),
+  mockDeleteUser: vi.fn(
+    async (): Promise<{ success: boolean; error?: string }> => ({ success: true }),
+  ),
+  mockBuildAuthUrl:vi.fn((state: string) => `https://authentik.example.com/authorize?state=${state}`),
   mockGetLatestAccessTokenPk: vi.fn(async () => ({ success: true, pk: 7 })),
   mockDeleteAccessTokenByPk: vi.fn(async () => ({ success: true })),
   mockRedis: {
@@ -56,6 +59,7 @@ vi.mock('../../src/config/authentikConfigs', () => ({
       deleteSessionByUuid: hoisted.mockDeleteSessionByUuid,
       getUserInfo: hoisted.mockGetUserInfo,
       findUserByUsername: hoisted.mockFindUserByUsername,
+      deleteUser: hoisted.mockDeleteUser,
       buildAuthUrl: hoisted.mockBuildAuthUrl,
       getLatestAccessTokenPk: hoisted.mockGetLatestAccessTokenPk,
       deleteAccessTokenByPk: hoisted.mockDeleteAccessTokenByPk,
@@ -598,6 +602,82 @@ describe('AuthentikServiceUtiles', () => {
       await service.purgeUserOauthTokens('pk-42');
       expect(warnSpy).not.toHaveBeenCalled();
       warnSpy.mockRestore();
+    });
+  });
+
+  describe('deleteUser', () => {
+    const found = (username: string) => ({
+      success: true,
+      exists: true,
+      user: { pk: 99, username },
+    });
+
+    it('deletes by the stored pk without looking the user up', async () => {
+      await new AuthentikServiceUtiles().deleteUser('+85512345678', '42');
+
+      expect(hoisted.mockDeleteUser).toHaveBeenCalledWith('42');
+      expect(hoisted.mockFindUserByUsername).not.toHaveBeenCalled();
+    });
+
+    it('looks the user up by phone, without the plus, when no pk is stored', async () => {
+      hoisted.mockFindUserByUsername.mockResolvedValueOnce(found('85512345678'));
+
+      await new AuthentikServiceUtiles().deleteUser('+85512345678');
+
+      expect(hoisted.mockFindUserByUsername).toHaveBeenCalledWith('85512345678');
+      expect(hoisted.mockDeleteUser).toHaveBeenCalledWith('99');
+    });
+
+    it.each([undefined, ''])(
+      'deletes nothing when there is no pk and the phone is %j',
+      async (phone) => {
+        await new AuthentikServiceUtiles().deleteUser(phone);
+
+        expect(hoisted.mockFindUserByUsername).not.toHaveBeenCalled();
+        expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
+      },
+    );
+
+    it('deletes nothing when Authentik has no such user', async () => {
+      hoisted.mockFindUserByUsername.mockResolvedValueOnce({
+        success: true,
+        exists: false,
+        user: null,
+      });
+
+      await new AuthentikServiceUtiles().deleteUser('+85512345678');
+
+      expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
+    });
+
+    it('throws instead of deleting a user whose username does not match', async () => {
+      hoisted.mockFindUserByUsername.mockResolvedValueOnce(found('85599999999'));
+
+      await expect(new AuthentikServiceUtiles().deleteUser('+85512345678')).rejects.toThrow(
+        'different user',
+      );
+      expect(hoisted.mockDeleteUser).not.toHaveBeenCalled();
+    });
+
+    it('throws when the lookup fails', async () => {
+      hoisted.mockFindUserByUsername.mockResolvedValueOnce({
+        success: false,
+        exists: false,
+        user: null,
+        error: 'lookup down',
+      });
+
+      await expect(new AuthentikServiceUtiles().deleteUser('+85512345678')).rejects.toThrow(
+        'lookup down',
+      );
+    });
+
+    it('throws when Authentik refuses the delete', async () => {
+      hoisted.mockDeleteUser.mockResolvedValueOnce({ success: false, error: 'forbidden' });
+
+      await expect(
+        new AuthentikServiceUtiles().deleteUser('+85512345678', '42'),
+      ).rejects.toThrow('forbidden');
     });
   });
 

@@ -1241,6 +1241,26 @@ export class AuthentikClient {
     }
   }
   // --- User Management & Groups ---
+  // Permanently removes a user. 404 counts as done, so a retried account
+  // deletion succeeds.
+  async deleteUser(userPk: string) {
+    const logTag = `[AuthentikClient.deleteUser userPk=${userPk}]`;
+    console.log(`${logTag} start`);
+    try {
+      await this.client.delete(`/api/v3/core/users/${userPk}/`, {
+        headers: this.getAuthHeader(),
+      });
+      console.log(`${logTag} succeeded`);
+      return { success: true as const };
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        console.log(`${logTag} already gone (404), treating as success`);
+        return { success: true as const };
+      }
+      console.error(`${logTag} failed:`, parseAuthentikError(error));
+      return { success: false as const, error: parseAuthentikError(error) };
+    }
+  }
   /**
    * Update custom attributes for a specific user in Authentik.
    */

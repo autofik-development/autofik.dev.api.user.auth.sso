@@ -41,6 +41,9 @@ shared via `test/integration/mocks/`:
   (`src/utils/authentikUtiles.ts`) is replaced everywhere via
   `vi.mock('../../src/utils', ...)`. Configure/assert on it via
   `authentikMocks` (`mocks/authentikServiceUtiles.ts`).
+- **Object storage** (S3/MinIO) — `getMinioClient` is replaced via
+  `vi.mock('../../src/config', ...)` with `minioMocks` (`mocks/minio.ts`),
+  which only provides what account deletion calls.
 - **Plasgate** (the SMS gateway) — `PlasgateSmsClient`
   (`src/config/smsGatewayConfig.ts`) is replaced via
   `vi.mock('../../src/config', ...)`. Use `smsGatewayMocks`
@@ -51,7 +54,7 @@ shared via `test/integration/mocks/`:
   (`.env.integration`) makes `UserOtpService` bypass it and use a fixed local
   code (`'12345'`) — see `userOtpLogin.integration.test.ts`.
 
-Both `vi.mock` calls use `importOriginal` + spread, so every other export
+The `vi.mock` calls use `importOriginal` + spread, so every other export
 from those barrels (`AppDataSource`, `getRedisClient`, `AuthentikClient`,
 `TelegramGatewayClient`, etc.) stays the real thing.
 
@@ -63,8 +66,8 @@ to pass (e.g. `userOtpLogin.integration.test.ts`'s login-state test), it
 seeds `profileImage` directly via the repository instead of exercising the
 upload endpoint.
 
-Current coverage: user OTP register/login (Telegram + SMS), session
-lifecycle (refresh/logout/logout-all), profile/info, vehicles, the SMS
+Current coverage: user OTP register/login (Telegram + SMS), account
+deletion, session lifecycle (refresh/logout/logout-all), profile/info, vehicles, the SMS
 webhook, and the mechanic-side profile/info/skill-service and
 publishable-API-key-gated verify-token routes. Not yet covered: the
 Authentik browser-redirect flow (`/auth/start`, `/auth/callback`,

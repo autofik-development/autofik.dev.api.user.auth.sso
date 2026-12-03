@@ -684,6 +684,41 @@ describe('AuthentikClient', () => {
     });
   });
 
+  describe('deleteUser', () => {
+    it('deletes the user by pk with the admin token', async () => {
+      hoisted.mockDelete.mockResolvedValueOnce({});
+
+      const client = new AuthentikClient(baseConfig);
+      const result = await client.deleteUser('42');
+
+      expect(result).toEqual({ success: true });
+      expect(hoisted.mockDelete).toHaveBeenCalledWith('/api/v3/core/users/42/', {
+        headers: { Authorization: 'Bearer api-token' },
+      });
+    });
+
+    it('treats a 404 as success so a retried deletion goes through', async () => {
+      hoisted.mockDelete.mockRejectedValueOnce({ response: { status: 404 } });
+
+      const client = new AuthentikClient(baseConfig);
+
+      await expect(client.deleteUser('42')).resolves.toEqual({ success: true });
+    });
+
+    it('returns a failure result for other errors', async () => {
+      hoisted.mockDelete.mockRejectedValueOnce({
+        response: { status: 403, data: { detail: 'forbidden' } },
+      });
+
+      const client = new AuthentikClient(baseConfig);
+
+      await expect(client.deleteUser('42')).resolves.toEqual({
+        success: false,
+        error: 'forbidden',
+      });
+    });
+  });
+
   describe('deleteAccessTokenByPk', () => {
     it('returns success on successful delete', async () => {
       hoisted.mockDelete.mockResolvedValueOnce({});

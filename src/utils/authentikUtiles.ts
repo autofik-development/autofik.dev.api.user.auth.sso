@@ -234,6 +234,35 @@ export class AuthentikServiceUtiles {
     }
   }
 
+  // Removes the user from the identity provider. Throws on failure, unlike the
+  // best-effort cleanup helpers around it: account deletion must not report
+  // success while the identity still exists.
+  async deleteUser(phone?: string, authentikPk?: string): Promise<void> {
+    const pk = authentikPk || (await this.findPkByPhone(phone));
+    // Never provisioned in Authentik — nothing to remove.
+    if (!pk) return;
+    const result = await this.getClient().deleteUser(pk);
+    if (!result.success) {
+      throw new Error(result.error);
+    }
+  }
+
+  private async findPkByPhone(phone?: string): Promise<string | undefined> {
+    const username = phone?.replace(/^\+/, '');
+    // Authentik ignores an empty filter and would list every user.
+    if (!username) return undefined;
+    const found = await this.getClient().findUserByUsername(username);
+    if (!found.success) {
+      throw new Error(found.error);
+    }
+    if (!found.user) return undefined;
+    // This feeds a delete, so never accept anything but an exact match.
+    if (found.user.username !== username) {
+      throw new Error('Authentik returned a different user than the one requested');
+    }
+    return String(found.user.pk);
+  }
+
   // Manual stand-in for OIDC's end-session endpoint. That endpoint identifies
   // the session to end purely from the caller's browser cookie — this backend
   // never holds one (logins are driven server-side via recovery-code

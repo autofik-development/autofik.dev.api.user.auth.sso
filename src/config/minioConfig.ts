@@ -3,6 +3,8 @@ import {
   PutObjectCommand,
   DeleteObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
+  ListObjectsV2CommandOutput,
 } from '@aws-sdk/client-s3';
 
 export interface MinioConfig {
@@ -156,6 +158,28 @@ export class MinioClient {
         Key: key,
       }),
     );
+  }
+
+  // Removes every profile and vehicle image a user ever uploaded. Lists the
+  // folders rather than following the URLs in the database, because images of
+  // already-deleted vehicles are no longer referenced anywhere.
+  async deleteUserImages(userId: string): Promise<void> {
+    for (const prefix of [`profiles/${userId}/`, `vehicles/${userId}/`]) {
+      let continuationToken: string | undefined;
+      do {
+        const page: ListObjectsV2CommandOutput = await this.client.send(
+          new ListObjectsV2Command({
+            Bucket: this.bucketName,
+            Prefix: prefix,
+            ContinuationToken: continuationToken,
+          }),
+        );
+        for (const { Key } of page.Contents ?? []) {
+          await this.client.send(new DeleteObjectCommand({ Bucket: this.bucketName, Key }));
+        }
+        continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (continuationToken);
+    }
   }
 
   async objectExists(key: string): Promise<boolean> {

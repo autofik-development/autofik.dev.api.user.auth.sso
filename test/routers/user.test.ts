@@ -32,6 +32,7 @@ vi.mock('../../src/controller', () => ({
     'deleteVehicle',
   ]),
   VerifyTokenController: makeController(['billingVerifyToken', 'billingVerifyProfile']),
+  UserAccountController: makeController(['deleteAccount']),
 }));
 
 vi.mock('../../src/middleware/userMiddleware', () => ({
@@ -74,6 +75,7 @@ describe('user router', () => {
       { path: '/logout', methods: ['post'] },
       { path: '/logout/all', methods: ['post'] },
       { path: '/auth/logout', methods: ['post'] },
+      { path: '/account/delete', methods: ['post'] },
       { path: '/verify-profile', methods: ['get'] },
       { path: '/info', methods: ['get'] },
       { path: '/profile', methods: ['put'] },
