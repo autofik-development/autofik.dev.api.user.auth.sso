@@ -97,6 +97,7 @@ describe('user profile + info routes (integration)', () => {
       .set('service-code', 'integration-test-service');
 
     expect(getRes.status).toBe(200);
+    expect(getRes.body.data.user.role).toBe(Role.USER);
     expect(getRes.body.data.user.profile).toMatchObject({
       username: 'Sokha',
       gender: UserGender.FEMALE,
