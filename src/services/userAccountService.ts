@@ -2,10 +2,18 @@ import { AppDataSource, getMinioClient } from '../config';
 import { DeletedUser, User, UserProfile, VerifyToken } from '../entities';
 import { AuthError, AuthentikServiceUtiles, ErrorCodeUtiles, formatLocalTimestamp } from '../utils';
 
-export const MIN_ACCOUNT_AGE_DAYS = 30;
 export const MAX_DELETE_REASON_LENGTH = 500;
 
-const MIN_ACCOUNT_AGE_MS = MIN_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000;
+const DEFAULT_MIN_AGE_MINUTES = 30 * 24 * 60;
+
+// 30 days. ACCOUNT_DELETE_MIN_AGE_MINUTES can only shorten it, for testing; a
+// blank or unusable value keeps the default.
+function minAccountAgeMinutes(): number {
+  const raw = process.env.ACCOUNT_DELETE_MIN_AGE_MINUTES?.trim();
+  const minutes = raw ? Number(raw) : DEFAULT_MIN_AGE_MINUTES;
+  const usable = minutes >= 0 && minutes < DEFAULT_MIN_AGE_MINUTES;
+  return usable ? minutes : DEFAULT_MIN_AGE_MINUTES;
+}
 
 export class UserAccountService {
   private authentikService = new AuthentikServiceUtiles();
@@ -47,12 +55,15 @@ export class UserAccountService {
   }
 
   private assertOldEnough(user: User): void {
-    const canDeleteAt = new Date(user.createdAt.getTime() + MIN_ACCOUNT_AGE_MS);
+    const minutes = minAccountAgeMinutes();
+    const canDeleteAt = new Date(user.createdAt.getTime() + minutes * 60 * 1000);
     if (canDeleteAt.getTime() <= Date.now()) return;
+    // A shortened test value is shown in minutes, so the message stays true.
+    const minAge = minutes === DEFAULT_MIN_AGE_MINUTES ? `30 days` : `${minutes} minutes`;
     throw new AuthError(
       'ACCOUNT_TOO_NEW',
       403,
-      `Your account must be at least ${MIN_ACCOUNT_AGE_DAYS} days old to delete it. You can delete it after ${formatLocalTimestamp(canDeleteAt)}.`,
+      `Your account must be at least ${minAge} old to delete it. You can delete it after ${formatLocalTimestamp(canDeleteAt)}.`,
     );
   }
 
