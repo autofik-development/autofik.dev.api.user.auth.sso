@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => {
   const manager = {
@@ -153,6 +153,57 @@ describe('UserAccountService.deleteAccount', () => {
     await new UserAccountService().deleteAccount(makeUser(30), 'reason');
 
     expect(hoisted.manager.delete).toHaveBeenCalled();
+  });
+
+  describe('ACCOUNT_DELETE_MIN_AGE_MINUTES', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function makeUserAgedMinutes(minutes: number): User {
+      return { ...makeUser(), createdAt: new Date(Date.now() - minutes * 60 * 1000) } as User;
+    }
+
+    it('shortens the minimum age, for testing', async () => {
+      vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', ' 5 ');
+
+      await new UserAccountService().deleteAccount(makeUserAgedMinutes(6), 'reason');
+
+      expect(hoisted.manager.delete).toHaveBeenCalled();
+    });
+
+    it('allows any account at 0', async () => {
+      vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', '0');
+
+      await new UserAccountService().deleteAccount(makeUserAgedMinutes(0), 'reason');
+
+      expect(hoisted.manager.delete).toHaveBeenCalled();
+    });
+
+    it('states the shortened age in minutes when refusing', async () => {
+      vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', '5');
+      const user = makeUserAgedMinutes(4);
+      const allowedFrom = new Date(user.createdAt.getTime() + 5 * 60 * 1000).toISOString();
+
+      await expect(new UserAccountService().deleteAccount(user, 'reason')).rejects.toMatchObject({
+        code: 'ACCOUNT_TOO_NEW',
+        message: `Your account must be at least 5 minutes old to delete it. You can delete it after ${allowedFrom}.`,
+      });
+    });
+
+    it.each(['', '   ', 'abc', '-1', String(30 * 24 * 60), String(31 * 24 * 60), 'Infinity'])(
+      'keeps 30 days for %j',
+      async (value) => {
+        vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', value);
+
+        await expect(
+          new UserAccountService().deleteAccount(makeUser(29), 'reason'),
+        ).rejects.toMatchObject({
+          code: 'ACCOUNT_TOO_NEW',
+          message: expect.stringContaining('at least 30 days old'),
+        });
+      },
+    );
   });
 
   it('records nothing when the user row was already deleted by a parallel request', async () => {
