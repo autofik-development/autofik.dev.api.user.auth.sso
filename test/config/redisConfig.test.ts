@@ -43,6 +43,8 @@ describe('redisConfig', () => {
     expect(hoisted.mockRedisCtor).toHaveBeenCalledTimes(1);
     expect(hoisted.mockRedisCtor).toHaveBeenCalledWith('redis://localhost:6379', {
       lazyConnect: true,
+      enableReadyCheck: false,
+
     });
     expect(client).toBeDefined();
   });
