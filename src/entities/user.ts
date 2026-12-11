@@ -14,7 +14,6 @@ import { Device } from './userDevice';
 import { OtpVerification } from './userVerifyOtp';
 import { VerifyProfile } from './userVerifyProfile';
 import { VerifyToken } from './userVerifyToken';
-import { GarageProfile } from './userGarageProfile';
 import { Role, LoginType, UserStatus } from '../enum';
 
 @Entity('users')
@@ -99,7 +98,4 @@ export class User {
 
   @OneToMany(() => VerifyToken, (verifyToken) => verifyToken.user)
   verifyTokens!: VerifyToken[];
-
-  @OneToOne(() => GarageProfile, (garageProfile) => garageProfile.user)
-  garageProfile?: GarageProfile;
 }
