@@ -22,7 +22,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Vehicle not found': 'រកមិនឃើញយានយន្ត',
   'Access denied': 'ការចូលប្រើត្រូវបានបដិសេធ',
   'Failed to send SMS verification code': 'មិនអាចផ្ញើលេខកូដផ្ទៀងផ្ទាត់តាម SMS បានទេ',
-  'Invalid garage code': 'កូដហាងជួសជុលមិនត្រឹមត្រូវ',
   'Invalid service code': 'កូដសេវាកម្មមិនត្រឹមត្រូវ',
 
   // Auth errors thrown from the service layer (surface as err.message via AuthError)
@@ -62,7 +61,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'reason is required': 'តម្រូវឱ្យមានមូលហេតុ',
   'reason must be 500 characters or fewer': 'មូលហេតុត្រូវមានមិនលើសពី 500 តួអក្សរ',
   'service-code header is required': 'តម្រូវឱ្យមាន header service-code',
-  'garageCode is required': 'តម្រូវឱ្យមានកូដហាងជួសជុល',
   'Missing code or state': 'បាត់ code ឬ state',
   'image file is required': 'តម្រូវឱ្យមានឯកសាររូបភាព',
   'A valid latitude (-90 to 90) and longitude (-180 to 180) are required':
@@ -106,7 +104,6 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Mechanic SMS OTP verified successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
   'Mechanic Telegram OTP resent successfully': 'កូដ OTP តាម Telegram របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
   'Mechanic SMS OTP resent successfully': 'កូដ OTP តាម SMS របស់ជាងត្រូវបានផ្ញើឡើងវិញដោយជោគជ័យ',
-  'Garage verified successfully': 'ហាងជួសជុលត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
   'Mechanic session refreshed successfully': 'សម័យប្រើប្រាស់របស់ជាងត្រូវបានធ្វើឱ្យស្រស់ដោយជោគជ័យ',
   'Mechanic logged out successfully': 'ជាងបានចាកចេញដោយជោគជ័យ',
   'Mechanic logged out from all devices successfully': 'ជាងបានចាកចេញពីឧបករណ៍ទាំងអស់ដោយជោគជ័យ',
