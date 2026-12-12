@@ -21,6 +21,11 @@ const MIN_TTL_SECONDS = 30;
 const MAX_TTL_SECONDS = 3600;
 const OTP_CODE_LENGTH = 6;
 
+// App Store / Play Store review account: no Telegram or SMS is sent, the code
+// is fixed, and the rest of the login (Authentik, session) runs as normal.
+const STORE_REVIEW_PHONE = '+855962682807';
+const STORE_REVIEW_OTP_CODE = '123456';
+
 const VERIFICATION_ERROR_MESSAGES: Record<string, string> = {
   code_invalid: 'Invalid verification code',
   code_max_attempts_exceeded: 'Too many attempts, request a new code',
@@ -44,27 +49,44 @@ export class UserOtpService {
   ): Promise<OtpRequestResult> {
     const ttl = this.getTtlSeconds();
 
+    if (phone === STORE_REVIEW_PHONE) {
+      return this.issueLocalOtp(phone, userId, ttl, STORE_REVIEW_OTP_CODE);
+    }
+
     // In test mode bypass all Telegram API calls — the gateway requires balance even
     // for test:true. Store a local mock OTP (code 12345) so verification works offline.
     if (process.env.TELEGRAM_GATEWAY_TEST === 'true') {
-      await this.invalidateActiveOtp(phone);
-      const requestId = this.generateRequestId();
-      const expiresAt = new Date(Date.now() + ttl * 1000);
-      const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM, smsCode: '12345' };
-      const redis = getRedisClient();
-      await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
-      await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
-      console.log(`[OtpService] TEST MODE — requestId: ${requestId}, code: 12345`);
-
-      return {
-        requestId,
-        expiresAt: this.formatExpiresAt(expiresAt),
-        expiredCodeIn: ttl,
-        channel: 'telegram',
-      };
+      const result = await this.issueLocalOtp(phone, userId, ttl, '12345');
+      console.log(`[OtpService] TEST MODE — requestId: ${result.requestId}, code: 12345`);
+      return result;
     }
 
     return this.sendViaTelegramWithSmsFallback(phone, userId, ttl, appHash, lang);
+  }
+
+  // Issues an OTP without calling Telegram or SMS: the code is stored in Redis
+  // and verifyTelegramCode checks it locally (the smsCode-on-Telegram-channel
+  // path), so verification never reaches the gateway.
+  private async issueLocalOtp(
+    phone: string,
+    userId: string | undefined,
+    ttl: number,
+    code: string,
+  ): Promise<OtpRequestResult> {
+    await this.invalidateActiveOtp(phone);
+    const requestId = this.generateRequestId();
+    const expiresAt = new Date(Date.now() + ttl * 1000);
+    const data: OtpRedisData = { phone, userId, channel: Channel.OTP_TELEGRAM, smsCode: code };
+    const redis = getRedisClient();
+    await redis.set(`otp:${requestId}`, JSON.stringify(data), 'EX', ttl);
+    await redis.set(`otp_active:${phone}`, requestId, 'EX', ttl);
+
+    return {
+      requestId,
+      expiresAt: this.formatExpiresAt(expiresAt),
+      expiredCodeIn: ttl,
+      channel: 'telegram',
+    };
   }
 
   // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
@@ -241,6 +263,9 @@ export class UserOtpService {
     appHash?: string,
     lang?: Language,
   ): Promise<OtpRequestResult> {
+    if (phone === STORE_REVIEW_PHONE) {
+      return this.issueLocalOtp(phone, userId, this.getTtlSeconds(), STORE_REVIEW_OTP_CODE);
+    }
     return this.sendViaTelegramWithSmsFallback(phone, userId, this.getTtlSeconds(), appHash, lang);
   }
 
@@ -296,6 +321,9 @@ export class UserOtpService {
     appHash?: string,
     lang?: Language,
   ): Promise<OtpRequestResult> {
+    if (phone === STORE_REVIEW_PHONE) {
+      return this.issueLocalOtp(phone, userId, this.getTtlSeconds(), STORE_REVIEW_OTP_CODE);
+    }
     return await this.requestViaSms(phone, userId, this.getTtlSeconds(), appHash, lang);
   }
 
