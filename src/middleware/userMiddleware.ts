@@ -11,6 +11,7 @@ import {
   resolveAccessTokenSession,
   ACCESS_TOKEN_REVOKED,
   verifyAuthentikJwt,
+  isAuthKeysUnavailable,
 } from '../utils';
 
 declare global {
@@ -32,6 +33,18 @@ const UNAUTHORIZED = (res: Response) =>
     ErrorCodeUtiles.INVALID_TOKEN.code,
     401,
   );
+
+// Authentik unreachable is not the caller's fault: answer 503 so the gateway
+// may retry, and keep 401 for tokens that are genuinely bad (never retry those).
+const rejectAuth = (res: Response, err: unknown) =>
+  isAuthKeysUnavailable(err)
+    ? ApiResponse.failure(
+        res,
+        ErrorCodeUtiles.AUTHENTIK_CONNECTION_ERROR.message,
+        ErrorCodeUtiles.AUTHENTIK_CONNECTION_ERROR.code,
+        ErrorCodeUtiles.AUTHENTIK_CONNECTION_ERROR.statusCode,
+      )
+    : UNAUTHORIZED(res);
 
 // Loads a session together with its user. Deliberately find(), not
 // findOne(): findOne() adds LIMIT 1, and TypeORM runs any LIMIT-plus-join query
@@ -172,7 +185,7 @@ export async function requireAuthForSetup(
       '[requireAuthForSetup] JWT verification failed:',
       err instanceof Error ? err.message : err,
     );
-    UNAUTHORIZED(res);
+    rejectAuth(res, err);
   }
 }
 
@@ -303,7 +316,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       '[requireAuth] JWT verification failed:',
       err instanceof Error ? err.message : err,
     );
-    UNAUTHORIZED(res);
+    rejectAuth(res, err);
   }
 }
 
@@ -431,6 +444,6 @@ export async function requireAuthForVerifyToken(
       '[requireAuthForVerifyToken] JWT verification failed:',
       err instanceof Error ? err.message : err,
     );
-    UNAUTHORIZED(res);
+    rejectAuth(res, err);
   }
 }
