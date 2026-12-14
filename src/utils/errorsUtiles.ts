@@ -72,4 +72,17 @@ export const ErrorCodeUtiles = {
     statusCode: 400,
     message: 'Invalid service code',
   },
+  // The caller's session is live but not verified yet. 403, not 401: a client
+  // that sees 401 logs the user out, which cannot help them finish onboarding.
+  // The billing gateways map both codes to 403 PERMISSION_DENIED.
+  OTP_NOT_VERIFIED: {
+    code: 'OTP_NOT_VERIFIED',
+    statusCode: 403,
+    message: 'OTP not verified',
+  },
+  PROFILE_NOT_VERIFIED: {
+    code: 'PROFILE_NOT_VERIFIED',
+    statusCode: 403,
+    message: 'user not complete profile',
+  },
 };

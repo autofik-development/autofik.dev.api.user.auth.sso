@@ -6,6 +6,7 @@ import {
   VerifyTokenResponse,
 } from '../services/userVerifyTokenService';
 import { UserService } from '../services/userService';
+import type { VerifyToken } from '../entities';
 import { TokenStatus } from '../enum';
 import { ApiResponse, ErrorCodeUtiles, setEndUserAttributes } from '../utils';
 
@@ -37,6 +38,17 @@ export class VerifyTokenController {
       return false;
     }
     return true;
+  }
+
+  // The session the bearer token belongs to, as requireAuthForVerifyToken
+  // resolved it (req.auth.sessionId). findByUserId returns every session the
+  // account has, one per device, and logging out keeps the row (status unauth,
+  // isLogout true), so only this one says anything about the caller. Judging
+  // every row refused a fully verified caller as soon as any other device had
+  // logged out or not finished verifying.
+  private callerSession(req: Request, tokens: VerifyToken[]): VerifyToken | undefined {
+    const sessionId = req.auth?.sessionId;
+    return sessionId ? tokens.find((token) => token.id === sessionId) : undefined;
   }
 
   async list(req: Request, res: Response) {
@@ -98,13 +110,20 @@ export class VerifyTokenController {
       const user = req.authUser ?? (await this.userService.findById(String(userId)));
       if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
+      const session = this.callerSession(req, tokens);
 
-      if (!tokens.length || tokens.some((token) => !token.otpVerify)) {
+      if (!session || session.isLogout) {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+      // Create subscription is allowed before the profile is verified, so the
+      // profile is not checked here.
+      if (!session.otpVerify) {
+        const { message, code, statusCode } = ErrorCodeUtiles.OTP_NOT_VERIFIED;
+        return ApiResponse.failure(res, message, code, statusCode, state);
       }
 
       const data = this.verifyTokenService.toBillingResponseList(
-        tokens,
+        [session],
         user?.userId,
         user?.serviceCode,
       );
@@ -140,19 +159,24 @@ export class VerifyTokenController {
       const user = req.authUser ?? (await this.userService.findById(String(userId)));
       if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
       const tokens = await this.verifyTokenService.findByUserId(String(userId));
+      const session = this.callerSession(req, tokens);
 
-      if (
-        !tokens.length ||
-        tokens.some(
-          (token) =>
-            !token.otpVerify || !token.profileVerify || token.status !== TokenStatus.SUCCESS,
-        )
-      ) {
+      if (!session || session.isLogout) {
         return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      }
+      if (!session.otpVerify) {
+        const { message, code, statusCode } = ErrorCodeUtiles.OTP_NOT_VERIFIED;
+        return ApiResponse.failure(res, message, code, statusCode, state);
+      }
+      // A session is success only once its OTP and profile are both verified;
+      // unauth without isLogout is one still onboarding.
+      if (!session.profileVerify || session.status !== TokenStatus.SUCCESS) {
+        const { message, code, statusCode } = ErrorCodeUtiles.PROFILE_NOT_VERIFIED;
+        return ApiResponse.failure(res, message, code, statusCode, state);
       }
 
       const data = this.verifyTokenService.toBillingVerifyProfileResponseList(
-        tokens,
+        [session],
         user?.userId,
         user?.serviceCode,
       );

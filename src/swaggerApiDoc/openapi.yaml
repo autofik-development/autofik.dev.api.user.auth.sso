@@ -1969,10 +1969,12 @@ paths:
       tags: [Verify Token]
       summary: Verify the current user's billing token
       description: >
-        Returns the authenticated user's verify-token records when every record
-        has `otpVerify: true`. This endpoint checks the bearer access token from
-        the         `Authorization` header and does not require profile verification.
-        The `service-code` header must match the value stored for the user.
+        Returns the verify-token record of the session the bearer access token
+        (from the `Authorization` header) belongs to, when that session is not
+        logged out and has `otpVerify: true`. The account's other sessions
+        (other devices, logged-out sessions) are neither checked nor returned.
+        This endpoint does not require profile verification. The `service-code`
+        header must match the value stored for the user.
       operationId: verifyBillingTokenForCurrentUser
       security:
         - bearerAuth: []
@@ -2013,11 +2015,22 @@ paths:
                     message: "Invalid service code"
                     code: INVALID_SERVICE_CODE
         '401':
-          description: Missing or invalid bearer token, or OTP verification is incomplete.
+          description: Missing or invalid bearer token, or its session is logged out.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: The token's session is live but its OTP is not verified yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                status: failure
+                message: "OTP not verified"
+                code: OTP_NOT_VERIFIED
+                state: user_verify_token
 
   /api/user/billing/verify-profile:
     parameters:
@@ -2027,9 +2040,11 @@ paths:
       tags: [Verify Token]
       summary: Verify the current user's profile
       description: >
-        Returns the authenticated user's verify-token records when every record
-        has `otpVerify: true`, `profileVerify: true`, and `TokenStatus: success`.
-        The bearer access token is read from the `Authorization` header. The
+        Returns the verify-token record of the session the bearer access token
+        (from the `Authorization` header) belongs to, when that session is not
+        logged out and has `otpVerify: true`, `profileVerify: true`, and
+        `TokenStatus: success`. The account's other sessions (other devices,
+        logged-out sessions) are neither checked nor returned. The
         `service-code` header must match the value stored for the user.
       operationId: verifyBillingProfileForCurrentUser
       security:
@@ -2074,9 +2089,30 @@ paths:
                     message: "Invalid service code"
                     code: INVALID_SERVICE_CODE
         '401':
-          description: Missing or invalid bearer token, or profile verification is incomplete.
+          description: Missing or invalid bearer token, or its session is logged out.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorResponse'
+        '403':
+          description: >
+            The token's session is live but not verified yet: its OTP
+            (`OTP_NOT_VERIFIED`) or its profile (`PROFILE_NOT_VERIFIED`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              examples:
+                profileNotVerified:
+                  value:
+                    status: failure
+                    message: "user not complete profile"
+                    code: PROFILE_NOT_VERIFIED
+                    state: user_verify_profile_list
+                otpNotVerified:
+                  value:
+                    status: failure
+                    message: "OTP not verified"
+                    code: OTP_NOT_VERIFIED
+                    state: user_verify_profile_list
 
