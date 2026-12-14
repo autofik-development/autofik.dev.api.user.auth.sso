@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import { UUID_RE } from './errorsUtiles';
 
 const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
-const slug = process.env.AUTHENTIK_APP_SLUG ;
+const slug = process.env.AUTHENTIK_APP_SLUG;
 
 // The gateway calls verify-token / profile on every request, so the hot path
 // must not wait on Authentik. The key set is held in memory and refetched only
