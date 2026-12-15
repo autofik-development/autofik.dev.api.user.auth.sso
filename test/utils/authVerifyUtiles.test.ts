@@ -14,9 +14,18 @@ const hoisted = vi.hoisted(() => {
   };
 });
 
-vi.mock('jwks-rsa', () => ({
-  default: vi.fn(() => ({ getSigningKey: hoisted.mockGetSigningKey })),
-}));
+// jose fetches the JWKS over HTTP; stand in a key getter driven by
+// mockGetSigningKey so each test picks the "public key" (an HS256 secret).
+vi.mock('jose', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('jose')>();
+  return {
+    ...actual,
+    createRemoteJWKSet: vi.fn(() => async () => {
+      const key = await hoisted.mockGetSigningKey();
+      return new TextEncoder().encode(key.getPublicKey());
+    }),
+  };
+});
 
 import { verifyLogoutToken, extractNonUuidBearer } from '../../src/utils/authVerifyUtiles';
 
