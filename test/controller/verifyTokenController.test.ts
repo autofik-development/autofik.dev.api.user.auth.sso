@@ -56,6 +56,16 @@ vi.mock('../../src/utils', () => ({
       statusCode: 400,
       message: 'Invalid service code',
     },
+    OTP_NOT_VERIFIED: {
+      code: 'OTP_NOT_VERIFIED',
+      statusCode: 403,
+      message: 'OTP not verified',
+    },
+    PROFILE_NOT_VERIFIED: {
+      code: 'PROFILE_NOT_VERIFIED',
+      statusCode: 403,
+      message: 'user not complete profile',
+    },
   },
 }));
 
@@ -63,13 +73,48 @@ import { VerifyTokenController } from '../../src/controller/verifyTokenControlle
 
 const USER_ID = 'user-1';
 const SERVICE_CODE = 'integration-test-service';
+const SESSION_ID = 'session-1';
 
-function billingRequest(headers: Record<string, string> = { 'service-code': SERVICE_CODE }) {
+function billingRequest(
+  headers: Record<string, string> = { 'service-code': SERVICE_CODE },
+  auth: Record<string, unknown> = { sub: USER_ID, sessionId: SESSION_ID },
+) {
   return {
-    auth: { sub: USER_ID },
+    auth,
     headers,
   } as unknown as Request;
 }
+
+// A verify_token row as findByUserId returns it: by default the caller's own
+// session (req.auth.sessionId), live and fully verified.
+function sessionRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: SESSION_ID,
+    userId: USER_ID,
+    deviceId: 'device-1',
+    otpVerify: true,
+    profileVerify: true,
+    status: 'success',
+    isLogout: false,
+    ...overrides,
+  };
+}
+
+// The same account's sessions on other devices: logout keeps the row.
+const loggedOutElsewhere = sessionRow({
+  id: 'session-old',
+  deviceId: 'device-old',
+  status: 'unauth',
+  isLogout: true,
+});
+const onboardingElsewhere = sessionRow({
+  id: 'session-new',
+  deviceId: 'device-new',
+  otpVerify: false,
+  profileVerify: false,
+  status: 'unauth',
+});
+const verifiedElsewhere = sessionRow({ id: 'session-other', deviceId: 'device-other' });
 
 function makeRes() {
   const json = vi.fn();
@@ -320,46 +365,106 @@ describe('VerifyTokenController.list with the user loaded by the auth middleware
 
     beforeEach(() => {
       vi.clearAllMocks();
+      hoisted.mockFindById.mockResolvedValue({ userId: '12345678', serviceCode: SERVICE_CODE });
+      hoisted.mockToBillingVerifyProfileResponseList.mockImplementation(
+        (tokens: unknown[]) => tokens,
+      );
       controller = new VerifyTokenController();
     });
 
-    it('returns the verified profile list when every token is complete and successful', async () => {
-      const data = [{ ...verifiedToken, userId: '12345678', serviceCode: SERVICE_CODE }];
-      hoisted.mockFindByUserId.mockResolvedValue([
-        { otpVerify: true, profileVerify: true, status: 'success' },
-      ]);
-      hoisted.mockFindById.mockResolvedValue({ userId: '12345678', serviceCode: SERVICE_CODE });
-      hoisted.mockToBillingVerifyProfileResponseList.mockReturnValue(data);
+    it("returns the caller's own session when it is complete and successful", async () => {
+      const session = sessionRow();
+      hoisted.mockFindByUserId.mockResolvedValue([session]);
       const req = billingRequest();
       const { res, status, json } = makeRes();
 
       await controller.billingVerifyProfile(req, res);
 
       expect(status).toHaveBeenCalledWith(200);
+      expect(hoisted.mockToBillingVerifyProfileResponseList).toHaveBeenCalledWith(
+        [session],
+        '12345678',
+        SERVICE_CODE,
+      );
       expect(json).toHaveBeenCalledWith(
         expect.objectContaining({
           code: 'VERIFY_PROFILE_LIST_SUCCESS',
           state: 'user_verify_profile_list',
-          data,
+          data: [session],
         }),
       );
     });
 
-    it.each([
-      ['otpVerify', { otpVerify: false, profileVerify: true, status: 'success' }],
-      ['profileVerify', { otpVerify: true, profileVerify: false, status: 'success' }],
-      ['TokenStatus', { otpVerify: true, profileVerify: true, status: 'unauth' }],
-    ])('returns 401 when %s is not valid', async (_field, token) => {
-      hoisted.mockFindByUserId.mockResolvedValue([token]);
-      hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE });
+    it("ignores the account's other sessions, logged out or still onboarding", async () => {
+      const session = sessionRow();
+      hoisted.mockFindByUserId.mockResolvedValue([
+        loggedOutElsewhere,
+        onboardingElsewhere,
+        session,
+      ]);
       const req = billingRequest();
       const { res, status } = makeRes();
 
       await controller.billingVerifyProfile(req, res);
 
+      expect(status).toHaveBeenCalledWith(200);
+      expect(hoisted.mockToBillingVerifyProfileResponseList).toHaveBeenCalledWith(
+        [session],
+        '12345678',
+        SERVICE_CODE,
+      );
+    });
+
+    it.each([
+      [
+        "the caller's session is logged out",
+        { sub: USER_ID, sessionId: SESSION_ID },
+        [sessionRow({ status: 'unauth', isLogout: true }), verifiedElsewhere],
+      ],
+      [
+        "the caller's session is not one of the account's",
+        { sub: USER_ID, sessionId: SESSION_ID },
+        [verifiedElsewhere],
+      ],
+      ['the request names no session', { sub: USER_ID }, [sessionRow(), verifiedElsewhere]],
+    ])('returns 401 UNAUTHORIZED when %s', async (_case, auth, rows) => {
+      hoisted.mockFindByUserId.mockResolvedValue(rows);
+      const req = billingRequest(undefined, auth);
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyProfile(req, res);
+
       expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'UNAUTHORIZED', state: 'user_verify_profile_list' }),
+      );
       expect(hoisted.mockToBillingVerifyProfileResponseList).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['otpVerify is false', { otpVerify: false, status: 'unauth' }, 'OTP_NOT_VERIFIED'],
+      [
+        'profileVerify is false',
+        { profileVerify: false, status: 'unauth' },
+        'PROFILE_NOT_VERIFIED',
+      ],
+      ['TokenStatus is unauth, not logged out', { status: 'unauth' }, 'PROFILE_NOT_VERIFIED'],
+    ])(
+      "returns 403 when the caller's live session %s, whatever other devices say",
+      async (_case, overrides, code) => {
+        hoisted.mockFindByUserId.mockResolvedValue([sessionRow(overrides), verifiedElsewhere]);
+        const req = billingRequest();
+        const { res, status, json } = makeRes();
+
+        await controller.billingVerifyProfile(req, res);
+
+        expect(status).toHaveBeenCalledWith(403);
+        expect(json).toHaveBeenCalledWith(
+          expect.objectContaining({ code, state: 'user_verify_profile_list' }),
+        );
+        expect(hoisted.mockToBillingVerifyProfileResponseList).not.toHaveBeenCalled();
+      },
+    );
 
     it('requires service-code', async () => {
       const req = billingRequest({});
@@ -415,19 +520,91 @@ describe('VerifyTokenController.list with the user loaded by the auth middleware
 
     beforeEach(() => {
       vi.clearAllMocks();
+      hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE, userId: '12345678' });
+      hoisted.mockToBillingResponseList.mockImplementation((tokens: unknown[]) => tokens);
       controller = new VerifyTokenController();
     });
 
-    it('returns billing tokens when the service-code matches', async () => {
-      hoisted.mockFindById.mockResolvedValue({ serviceCode: SERVICE_CODE, userId: '12345678' });
-      hoisted.mockFindByUserId.mockResolvedValue([{ otpVerify: true }]);
-      hoisted.mockToBillingResponseList.mockReturnValue([]);
+    it("returns the caller's own session, ignoring the account's other sessions", async () => {
+      const session = sessionRow();
+      hoisted.mockFindByUserId.mockResolvedValue([
+        loggedOutElsewhere,
+        onboardingElsewhere,
+        session,
+      ]);
+      const req = billingRequest();
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(200);
+      expect(hoisted.mockToBillingResponseList).toHaveBeenCalledWith(
+        [session],
+        '12345678',
+        SERVICE_CODE,
+      );
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ state: 'user_verify_token', data: [session] }),
+      );
+    });
+
+    it('lets a session whose profile is not verified yet create a subscription', async () => {
+      const session = sessionRow({ profileVerify: false, status: 'unauth' });
+      hoisted.mockFindByUserId.mockResolvedValue([session]);
       const req = billingRequest();
       const { res, status } = makeRes();
 
       await controller.billingVerifyToken(req, res);
 
       expect(status).toHaveBeenCalledWith(200);
+      expect(hoisted.mockToBillingResponseList).toHaveBeenCalledWith(
+        [session],
+        '12345678',
+        SERVICE_CODE,
+      );
+    });
+
+    it.each([
+      [
+        "the caller's session is logged out",
+        { sub: USER_ID, sessionId: SESSION_ID },
+        [sessionRow({ status: 'unauth', isLogout: true }), verifiedElsewhere],
+      ],
+      [
+        "the caller's session is not one of the account's",
+        { sub: USER_ID, sessionId: SESSION_ID },
+        [verifiedElsewhere],
+      ],
+      ['the request names no session', { sub: USER_ID }, [sessionRow(), verifiedElsewhere]],
+    ])('returns 401 UNAUTHORIZED when %s', async (_case, auth, rows) => {
+      hoisted.mockFindByUserId.mockResolvedValue(rows);
+      const req = billingRequest(undefined, auth);
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'UNAUTHORIZED', state: 'user_verify_token' }),
+      );
+      expect(hoisted.mockToBillingResponseList).not.toHaveBeenCalled();
+    });
+
+    it("returns 403 OTP_NOT_VERIFIED when the caller's live session has otpVerify false", async () => {
+      hoisted.mockFindByUserId.mockResolvedValue([
+        sessionRow({ otpVerify: false, status: 'unauth' }),
+        verifiedElsewhere,
+      ]);
+      const req = billingRequest();
+      const { res, status, json } = makeRes();
+
+      await controller.billingVerifyToken(req, res);
+
+      expect(status).toHaveBeenCalledWith(403);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'OTP_NOT_VERIFIED', state: 'user_verify_token' }),
+      );
+      expect(hoisted.mockToBillingResponseList).not.toHaveBeenCalled();
     });
 
     it('requires service-code', async () => {

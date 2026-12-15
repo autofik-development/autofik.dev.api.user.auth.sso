@@ -40,6 +40,9 @@ describe('translateMessage', () => {
       'ព្យាយាមច្រើនដងពេក សូមស្នើសុំកូដថ្មី',
     );
     expect(translateMessage('OTP expired', Language.KM)).toBe('កូដ OTP បានផុតកំណត់ហើយ');
+    expect(translateMessage('OTP not verified', Language.KM)).toBe(
+      'កូដ OTP មិនទាន់បានផ្ទៀងផ្ទាត់ទេ',
+    );
     expect(translateMessage('Verification failed', Language.KM)).toBe('ការផ្ទៀងផ្ទាត់បរាជ័យ');
   });
 

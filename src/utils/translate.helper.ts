@@ -44,6 +44,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Invalid verification code': 'កូដផ្ទៀងផ្ទាត់មិនត្រឹមត្រូវ',
   'Too many attempts, request a new code': 'ព្យាយាមច្រើនដងពេក សូមស្នើសុំកូដថ្មី',
   'OTP expired': 'កូដ OTP បានផុតកំណត់ហើយ',
+  'OTP not verified': 'កូដ OTP មិនទាន់បានផ្ទៀងផ្ទាត់ទេ',
   'Verification failed': 'ការផ្ទៀងផ្ទាត់បរាជ័យ',
   'Failed to verify code': 'មិនអាចផ្ទៀងផ្ទាត់កូដបានទេ',
   'Failed to send verification code': 'មិនអាចផ្ញើកូដផ្ទៀងផ្ទាត់បានទេ',
