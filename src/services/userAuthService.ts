@@ -6,6 +6,7 @@ import {
   SessionServiceUtiles,
   bindAccessTokenToSession,
   formatLocalTimestamp,
+  resolveAccessTokenExpiresAt,
   markAccessTokenRevoked,
   rememberAuthentikTokenPk,
   resolveAccessTokenSession,
@@ -18,7 +19,7 @@ import { UserDeviceService } from './userDeviceService';
 import { UserOtpService } from './userOtpService';
 import { VerifyOtpParams, VerifySmsOtpParams, VerifyOtpResult, OtpRequestResult } from './types';
 import { UserService } from './userService';
-import { AuthProvider, Channel, Language, LoginType, TokenStatus, UserStatus } from '../enum';
+import { AuthProvider, Channel, Language, LoginType, UserStatus } from '../enum';
 import { getRedisClient } from '../config';
 
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
@@ -154,7 +155,13 @@ export class UserAuthService {
     refreshTokenExpiresAt: string;
   }> {
     const record = await this.sessionService.findById(sessionId);
-    if (!record || !record.user || !record.refreshToken) {
+    if (
+      !record ||
+      !record.user ||
+      !record.refreshToken ||
+      record.isLogout ||
+      record.otpVerify === false
+    ) {
       throw new AuthError('INVALID_SESSION', 401, 'Session not found or expired');
     }
 
@@ -215,7 +222,7 @@ export class UserAuthService {
     return {
       state: 'refresh',
       accessToken: minted.accessToken,
-      accessTokenExpiresAt: formatLocalTimestamp(new Date(Date.now() + minted.expiresIn * 1000)),
+      accessTokenExpiresAt: resolveAccessTokenExpiresAt(minted.accessToken, minted.expiresIn),
       refreshToken: sessionId,
       refreshTokenExpiresAt: formatLocalTimestamp(slidExpiry),
     };
@@ -287,7 +294,7 @@ export class UserAuthService {
     if (params.sid) {
       const session = await this.sessionService.findByAuthentikSid(params.sid);
       if (session) {
-        if (session.status !== TokenStatus.SUCCESS) return; // stale echo/retry — already dead
+        if (session.isLogout) return; // stale echo/retry — already dead
         if (await isBackchannelLogoutSuppressed(session.userId)) return;
         await this.sessionService.revoke(session.id);
         return;

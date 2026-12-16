@@ -36,6 +36,7 @@ import {
   verifyLogoutToken,
   extractNonUuidBearer,
   warmAuthentikJwks,
+  getJwtExpiredDetails,
 } from '../../src/utils/authVerifyUtiles';
 
 // The JWKS mock returns this string as the "public key"; we sign test tokens
@@ -174,5 +175,37 @@ describe('warmAuthentikJwks', () => {
       'jwks unreachable',
     );
     warnSpy.mockRestore();
+  });
+});
+
+describe('getJwtExpiredDetails', () => {
+  it('returns null for non-JWTExpired errors', () => {
+    expect(getJwtExpiredDetails(new Error('other'))).toBeNull();
+  });
+
+  it('extracts exp, iat, now, expiredBySec, and tokenTtlSec from JWTExpired', async () => {
+    const { errors } = await import('jose');
+    const now = Math.floor(Date.now() / 1000);
+    const err = new errors.JWTExpired(
+      '"exp" claim timestamp check failed',
+      { iat: now - 3600, exp: now - 120 },
+      'exp',
+      'check_failed',
+    );
+    const details = getJwtExpiredDetails(err);
+    expect(details).toMatchObject({
+      iat: now - 3600,
+      exp: now - 120,
+      tokenTtlSec: 3480,
+    });
+    expect(details?.expiredBySec).toBeGreaterThanOrEqual(120);
+    expect(details?.expiredBySec).toBeLessThanOrEqual(122);
+  });
+
+  it('omits exp/iat derived fields when JWTExpired payload lacks numeric exp/iat', async () => {
+    const { errors } = await import('jose');
+    const err = new errors.JWTExpired('expired', {}, 'exp', 'check_failed');
+    const details = getJwtExpiredDetails(err);
+    expect(details).toEqual({ now: expect.any(Number) });
   });
 });

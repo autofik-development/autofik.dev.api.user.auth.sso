@@ -915,6 +915,22 @@ describe('UserProfileController.getProfile database round trips', () => {
     expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
   });
 
+  it('reuses req.authUser in updateProfile without re-querying findById', async () => {
+    const req = {
+      auth: AUTH,
+      authUser: { ...baseUser, authentikUserId: 'ak-99', role: 'user' },
+      body: { username: 'fast' },
+    } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.updateProfile(req, res);
+
+    expect(status).toHaveBeenCalledWith(200);
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(hoisted.mockSetProfileVerified).toHaveBeenCalledWith('ak-99');
+    expect(hoisted.mockAssignRoleGroup).toHaveBeenCalledWith('ak-99', 'user');
+  });
+
   it('loads the profile once and judges completeness from the loaded rows', async () => {
     const profile = { id: 'p1', username: 'john', profileImage: 'x.png' };
     hoisted.mockGetProfile.mockResolvedValue(profile);

@@ -10,9 +10,14 @@ function routeOf(req: Request): string {
   return typeof pattern === 'string' ? `${req.baseUrl}${pattern}` : req.baseUrl || 'unmatched';
 }
 
+function isKnownRoutePrefix(path: string): boolean {
+  return path.startsWith('/api/') || path.startsWith('/webhook/');
+}
+
 // Logs what the response helpers don't: 4xx responses and slow requests.
 // 5xx is already logged once by ApiResponse.error, so it is skipped here to
-// avoid double lines. Health checks are skipped as noise.
+// avoid double lines. Health checks and non-API/webhook unmatched 404s
+// (internet bot/scanner noise) are skipped unless slow.
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const started = process.hrtime.bigint();
   res.on('finish', () => {
@@ -22,9 +27,13 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
     const isClientError = status >= 400 && status < 500;
     const isSlow = ms >= SLOW_REQUEST_MS;
     if (!isClientError && !isSlow) return;
+    const route = routeOf(req);
+    if (!isSlow && status === 404 && route === 'unmatched' && !isKnownRoutePrefix(req.path || '')) {
+      return;
+    }
     console.warn(isSlow ? '[request] slow' : '[request] client error', {
       method: req.method,
-      route: routeOf(req),
+      route,
       status,
       ms,
       ...traceLogFields(),

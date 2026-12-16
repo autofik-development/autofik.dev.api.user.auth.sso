@@ -99,29 +99,46 @@ export class VerifyTokenController {
     }
   }
 
+  private async resolveBillingSession(
+    req: Request,
+    res: Response,
+    state: string,
+  ): Promise<{ user: Awaited<ReturnType<UserService['findById']>>; session: VerifyToken } | null> {
+    const userId = req.auth?.sub;
+    if (!userId) {
+      ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      return null;
+    }
+
+    setEndUserAttributes('user', userId);
+    const user = req.authUser ?? (await this.userService.findById(String(userId)));
+    if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return null;
+    const tokens = await this.verifyTokenService.findByUserId(String(userId));
+    const session = this.callerSession(req, tokens);
+
+    if (!session || session.isLogout) {
+      console.warn('[VerifyTokenController] rejected', {
+        reason: session ? 'session_logged_out' : 'session_not_found',
+        state,
+      });
+      ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
+      return null;
+    }
+    if (!session.otpVerify) {
+      const { message, code, statusCode } = ErrorCodeUtiles.OTP_NOT_VERIFIED;
+      ApiResponse.failure(res, message, code, statusCode, state);
+      return null;
+    }
+
+    return { user, session };
+  }
+
   async billingVerifyToken(req: Request, res: Response) {
     const state = 'user_verify_token';
     try {
-      const userId = req.auth?.sub;
-      if (!userId) {
-        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
-      }
-
-      setEndUserAttributes('user', userId);
-      const user = req.authUser ?? (await this.userService.findById(String(userId)));
-      if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
-      const tokens = await this.verifyTokenService.findByUserId(String(userId));
-      const session = this.callerSession(req, tokens);
-
-      if (!session || session.isLogout) {
-        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
-      }
-      // Create subscription is allowed before the profile is verified, so the
-      // profile is not checked here.
-      if (!session.otpVerify) {
-        const { message, code, statusCode } = ErrorCodeUtiles.OTP_NOT_VERIFIED;
-        return ApiResponse.failure(res, message, code, statusCode, state);
-      }
+      const resolved = await this.resolveBillingSession(req, res, state);
+      if (!resolved) return;
+      const { user, session } = resolved;
 
       const data = this.verifyTokenService.toBillingResponseList(
         [session],
@@ -152,24 +169,10 @@ export class VerifyTokenController {
   async billingVerifyProfile(req: Request, res: Response) {
     const state = 'user_verify_profile_list';
     try {
-      const userId = req.auth?.sub;
-      if (!userId) {
-        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
-      }
+      const resolved = await this.resolveBillingSession(req, res, state);
+      if (!resolved) return;
+      const { user, session } = resolved;
 
-      setEndUserAttributes('user', userId);
-      const user = req.authUser ?? (await this.userService.findById(String(userId)));
-      if (!this.validateBillingServiceCode(req, res, user?.serviceCode, state)) return;
-      const tokens = await this.verifyTokenService.findByUserId(String(userId));
-      const session = this.callerSession(req, tokens);
-
-      if (!session || session.isLogout) {
-        return ApiResponse.failure(res, 'Unauthorized', 'UNAUTHORIZED', 401, state);
-      }
-      if (!session.otpVerify) {
-        const { message, code, statusCode } = ErrorCodeUtiles.OTP_NOT_VERIFIED;
-        return ApiResponse.failure(res, message, code, statusCode, state);
-      }
       // A session is success only once its OTP and profile are both verified;
       // unauth without isLogout is one still onboarding.
       if (!session.profileVerify || session.status !== TokenStatus.SUCCESS) {

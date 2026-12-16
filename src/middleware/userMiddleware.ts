@@ -12,6 +12,8 @@ import {
   ACCESS_TOKEN_REVOKED,
   verifyAuthentikJwt,
   isAuthKeysUnavailable,
+  getJwtExpiredDetails,
+  traceLogFields,
 } from '../utils';
 
 declare global {
@@ -61,389 +63,210 @@ async function findSessionWithUser(
   return session;
 }
 
-export async function requireAuthForSetup(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const auth = req.headers.authorization;
-  const match = auth?.match(/^Bearer (.+)$/i);
-
-  if (!match) {
-    return ApiResponse.failure(
-      res,
-      'Missing bearer token',
-      ErrorCodeUtiles.INVALID_TOKEN.code,
-      401,
-    );
-  }
-
-  const token = match[1];
-
-  if (UUID_RE.test(token)) {
-    try {
-      const session = await findSessionWithUser({ id: token, expiresAt: MoreThan(new Date()) });
-
-      if (!session?.user) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      if (session.user.userStatus === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
-
-      next();
-    } catch {
-      UNAUTHORIZED(res);
-    }
-    return;
-  }
-
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
-
-    const boundSessionId = await resolveAccessTokenSession(token);
-    if (boundSessionId === ACCESS_TOKEN_REVOKED) {
-      UNAUTHORIZED(res);
-      return;
-    }
-    if (boundSessionId) {
-      const session = await findSessionWithUser({
-        id: boundSessionId,
-        expiresAt: MoreThan(new Date()),
-      });
-
-      if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
-
-      next();
-      return;
-    }
-
-    if (!preferredUsername) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    console.warn('[requireAuthForSetup] legacy unbound-token fallback taken', {
-      path: req.path,
-      hasBinding: false,
-    });
-
-    const phone = `+${preferredUsername}`;
-    const userRepo = AppDataSource.getRepository(User);
-    const user = await userRepo.findOne({ where: { phoneNumber: phone } });
-
-    if (!user) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    const tokenRepo = AppDataSource.getRepository(VerifyToken);
-    const session = await tokenRepo.findOne({
-      where: { userId: user.id, expiresAt: MoreThan(new Date()) },
-      order: { updatedAt: 'DESC' },
-    });
-
-    if (!session) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    req.auth = {
-      sub: user.id,
-      deviceId: session.deviceId,
-      role: user.role,
-      sessionId: session.id,
-    };
-    req.authUser = user;
-
-    next();
-  } catch (err) {
-    console.error(
-      '[requireAuthForSetup] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
-    rejectAuth(res, err);
-  }
+function routeLabel(req: Request): string {
+  const pattern = req.route?.path;
+  return typeof pattern === 'string'
+    ? `${req.baseUrl ?? ''}${pattern}`
+    : req.baseUrl || req.path || 'unknown';
 }
 
-export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const auth = req.headers.authorization;
-  const match = auth?.match(/^Bearer (.+)$/i);
-
-  if (!match) {
-    return ApiResponse.failure(
-      res,
-      'Missing bearer token',
-      ErrorCodeUtiles.INVALID_TOKEN.code,
-      401,
-    );
-  }
-
-  const token = match[1];
-
-  // Refresh token path: token is a session UUID
-  if (UUID_RE.test(token)) {
-    try {
-      const session = await findSessionWithUser({
-        id: token,
-        status: TokenStatus.SUCCESS,
-        expiresAt: MoreThan(new Date()),
-      });
-
-      if (!session?.user) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      if (session.user.userStatus === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
-
-      next();
-    } catch {
-      UNAUTHORIZED(res);
-    }
-    return;
-  }
-
-  // Access token path: Authentik JWT verified via JWKS
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
-
-    const boundSessionId = await resolveAccessTokenSession(token);
-    if (boundSessionId === ACCESS_TOKEN_REVOKED) {
-      UNAUTHORIZED(res);
-      return;
-    }
-    if (boundSessionId) {
-      const session = await findSessionWithUser({
-        id: boundSessionId,
-        status: TokenStatus.SUCCESS,
-        expiresAt: MoreThan(new Date()),
-      });
-
-      if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
-        UNAUTHORIZED(res);
-        return;
-      }
-
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
-
-      next();
-      return;
-    }
-
-    if (!preferredUsername) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    console.warn('[requireAuth] legacy unbound-token fallback taken', {
-      path: req.path,
-      hasBinding: false,
-    });
-
-    const phone = `+${preferredUsername}`;
-    const userRepo = AppDataSource.getRepository(User);
-    const user = await userRepo.findOne({ where: { phoneNumber: phone } });
-
-    if (!user) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    const tokenRepo = AppDataSource.getRepository(VerifyToken);
-    const session = await tokenRepo.findOne({
-      where: { userId: user.id, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
-      order: { updatedAt: 'DESC' },
-    });
-
-    if (!session) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    req.auth = {
-      sub: user.id,
-      deviceId: session.deviceId,
-      role: user.role,
-      sessionId: session.id,
-    };
-    req.authUser = user;
-
-    next();
-  } catch (err) {
-    console.error(
-      '[requireAuth] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
-    rejectAuth(res, err);
-  }
+function logAuthRejection(logTag: string, req: Request, reason: string): void {
+  console.warn(`${logTag} rejected`, {
+    reason,
+    method: req.method,
+    route: routeLabel(req),
+    ...traceLogFields(),
+  });
 }
 
-export async function requireAuthForVerifyToken(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): Promise<void> {
-  const auth = req.headers.authorization;
-  const match = auth?.match(/^Bearer (.+)$/i);
+function attachAuth(req: Request, user: User, sessionId: string, deviceId: string): void {
+  req.auth = {
+    sub: user.id,
+    deviceId,
+    role: user.role,
+    sessionId,
+  };
+  req.authUser = user;
+}
 
-  if (!match) {
-    return ApiResponse.failure(
-      res,
-      'Missing bearer token',
-      ErrorCodeUtiles.INVALID_TOKEN.code,
-      401,
-    );
-  }
+interface AuthGuardOptions {
+  logTag: string;
+  requireSuccess: boolean;
+  onSuspended: (res: Response) => void;
+}
 
-  const token = match[1];
+function createAuthMiddleware({ logTag, requireSuccess, onSuspended }: AuthGuardOptions) {
+  const statusFilter: Pick<FindOptionsWhere<VerifyToken>, 'status'> = requireSuccess
+    ? { status: TokenStatus.SUCCESS }
+    : {};
 
-  // Refresh token path: token is a session UUID
-  if (UUID_RE.test(token)) {
+  return async function authMiddleware(
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> {
+    const auth = req.headers.authorization;
+    const match = auth?.match(/^Bearer (.+)$/i);
+
+    if (!match) {
+      logAuthRejection(logTag, req, 'missing_bearer_token');
+      return ApiResponse.failure(
+        res,
+        'Missing bearer token',
+        ErrorCodeUtiles.INVALID_TOKEN.code,
+        401,
+      );
+    }
+
+    const token = match[1];
+
+    // Refresh/session token path: token is a session UUID
+    if (UUID_RE.test(token)) {
+      try {
+        const session = await findSessionWithUser({
+          id: token,
+          ...statusFilter,
+          isLogout: false,
+          expiresAt: MoreThan(new Date()),
+        });
+
+        if (!session?.user) {
+          logAuthRejection(logTag, req, 'uuid_session_invalid');
+          UNAUTHORIZED(res);
+          return;
+        }
+
+        if (session.user.userStatus === UserStatus.SUSPENDED) {
+          logAuthRejection(logTag, req, 'user_suspended');
+          onSuspended(res);
+          return;
+        }
+
+        attachAuth(req, session.user, session.id, session.deviceId);
+        next();
+      } catch {
+        logAuthRejection(logTag, req, 'uuid_lookup_error');
+        UNAUTHORIZED(res);
+      }
+      return;
+    }
+
+    // Access token path: Authentik JWT verified via JWKS
     try {
-      const session = await findSessionWithUser({ id: token, expiresAt: MoreThan(new Date()) });
+      const payload = await verifyAuthentikJwt(token);
+      const preferredUsername = payload.preferred_username as string | undefined;
 
-      if (!session?.user) {
+      const boundSessionId = await resolveAccessTokenSession(token);
+      if (boundSessionId === ACCESS_TOKEN_REVOKED) {
+        logAuthRejection(logTag, req, 'access_token_revoked');
         UNAUTHORIZED(res);
         return;
       }
 
-      if (session.user.userStatus === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
+      if (boundSessionId) {
+        const session = await findSessionWithUser({
+          id: boundSessionId,
+          ...statusFilter,
+          isLogout: false,
+          expiresAt: MoreThan(new Date()),
+        });
+
+        if (!session?.user) {
+          logAuthRejection(logTag, req, 'bound_session_invalid');
+          UNAUTHORIZED(res);
+          return;
+        }
+
+        if (session.user.userStatus === UserStatus.SUSPENDED) {
+          logAuthRejection(logTag, req, 'user_suspended');
+          onSuspended(res);
+          return;
+        }
+
+        attachAuth(req, session.user, session.id, session.deviceId);
+        next();
+        return;
       }
 
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
+      if (!preferredUsername) {
+        logAuthRejection(logTag, req, 'unbound_token_missing_username');
+        UNAUTHORIZED(res);
+        return;
+      }
 
-      next();
-    } catch {
-      UNAUTHORIZED(res);
-    }
-    return;
-  }
-
-  // Access token path: Authentik JWT verified via JWKS
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
-
-    const boundSessionId = await resolveAccessTokenSession(token);
-    if (boundSessionId === ACCESS_TOKEN_REVOKED) {
-      UNAUTHORIZED(res);
-      return;
-    }
-    if (boundSessionId) {
-      const session = await findSessionWithUser({
-        id: boundSessionId,
-        expiresAt: MoreThan(new Date()),
+      console.warn(`${logTag} legacy unbound-token fallback taken`, {
+        path: req.path,
+        hasBinding: false,
       });
 
-      if (!session?.user || session.user.userStatus === UserStatus.SUSPENDED) {
-        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401);
+      const phone = `+${preferredUsername}`;
+      const userRepo = AppDataSource.getRepository(User);
+      const user = await userRepo.findOne({ where: { phoneNumber: phone } });
+
+      if (!user) {
+        logAuthRejection(logTag, req, 'legacy_user_not_found');
+        UNAUTHORIZED(res);
+        return;
       }
 
-      req.auth = {
-        sub: session.user.id,
-        deviceId: session.deviceId,
-        role: session.user.role,
-        sessionId: session.id,
-      };
-      req.authUser = session.user;
+      if (user.userStatus === UserStatus.SUSPENDED) {
+        logAuthRejection(logTag, req, 'user_suspended');
+        onSuspended(res);
+        return;
+      }
 
+      const tokenRepo = AppDataSource.getRepository(VerifyToken);
+      const session = await tokenRepo.findOne({
+        where: {
+          userId: user.id,
+          ...statusFilter,
+          isLogout: false,
+          expiresAt: MoreThan(new Date()),
+        },
+        order: { updatedAt: 'DESC' },
+      });
+
+      if (!session) {
+        logAuthRejection(logTag, req, 'legacy_session_not_found');
+        UNAUTHORIZED(res);
+        return;
+      }
+
+      attachAuth(req, user, session.id, session.deviceId);
       next();
-      return;
+    } catch (err) {
+      const expired = getJwtExpiredDetails(err);
+      if (expired) {
+        console.error(`${logTag} JWT verification failed: "exp" claim timestamp check failed`, {
+          ...expired,
+          ...traceLogFields(),
+        });
+      } else {
+        console.error(
+          `${logTag} JWT verification failed:`,
+          err instanceof Error ? err.message : err,
+          traceLogFields(),
+        );
+      }
+      rejectAuth(res, err);
     }
-
-    if (!preferredUsername) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    console.warn('[requireAuthForVerifyToken] legacy unbound-token fallback taken', {
-      path: req.path,
-      hasBinding: false,
-    });
-
-    const phone = `+${preferredUsername}`;
-    const userRepo = AppDataSource.getRepository(User);
-    const user = await userRepo.findOne({ where: { phoneNumber: phone } });
-
-    if (!user) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    const tokenRepo = AppDataSource.getRepository(VerifyToken);
-    const session = await tokenRepo.findOne({
-      where: { userId: user.id, expiresAt: MoreThan(new Date()) },
-      order: { updatedAt: 'DESC' },
-    });
-
-    if (!session) {
-      UNAUTHORIZED(res);
-      return;
-    }
-
-    req.auth = {
-      sub: user.id,
-      deviceId: session.deviceId,
-      role: user.role,
-      sessionId: session.id,
-    };
-    req.authUser = user;
-
-    next();
-  } catch (err) {
-    console.error(
-      '[requireAuthForVerifyToken] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
-    rejectAuth(res, err);
-  }
+  };
 }
+
+export const requireAuthForSetup = createAuthMiddleware({
+  logTag: '[requireAuthForSetup]',
+  requireSuccess: false,
+  onSuspended: UNAUTHORIZED,
+});
+
+export const requireAuth = createAuthMiddleware({
+  logTag: '[requireAuth]',
+  requireSuccess: true,
+  onSuspended: UNAUTHORIZED,
+});
+
+export const requireAuthForVerifyToken = createAuthMiddleware({
+  logTag: '[requireAuthForVerifyToken]',
+  requireSuccess: false,
+  onSuspended: (res) => ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401),
+});

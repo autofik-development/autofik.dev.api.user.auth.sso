@@ -31,6 +31,7 @@ import { TokenStatus } from '../../src/enum';
 import {
   SessionServiceUtiles,
   bindAccessTokenToSession,
+  resolveAccessTokenExpiresAt,
   resolveAccessTokenSession,
   rememberAuthentikTokenPk,
   takeAuthentikTokenPk,
@@ -237,13 +238,13 @@ describe('SessionServiceUtiles', () => {
   });
 
   describe('findById', () => {
-    it('queries by id with SUCCESS status, unexpired expiresAt, and user relation', async () => {
+    it('queries by id with isLogout: false, unexpired expiresAt, and user relation', async () => {
       const service = new SessionServiceUtiles();
       await service.findById('session-abc');
 
       expect(hoisted.mockRepo.findOne).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ id: 'session-abc', status: TokenStatus.SUCCESS }),
+          where: expect.objectContaining({ id: 'session-abc', isLogout: false }),
           relations: { user: true },
         }),
       );
@@ -490,11 +491,11 @@ describe('SessionServiceUtiles', () => {
   });
 
   describe('revokeAllForUser', () => {
-    it('revokes every active session for the user and clears their stored refresh tokens', async () => {
+    it('revokes every non-logged-out session for the user and clears their stored refresh tokens', async () => {
       const service = new SessionServiceUtiles();
       await service.revokeAllForUser('user-1');
       expect(hoisted.mockRepo.update).toHaveBeenCalledWith(
-        { userId: 'user-1', status: TokenStatus.SUCCESS },
+        { userId: 'user-1', isLogout: false },
         { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
       );
     });
@@ -530,6 +531,27 @@ describe('bindAccessTokenToSession', () => {
   it('never throws when Redis is unavailable (best-effort contract)', async () => {
     hoisted.mockRedis.set.mockRejectedValueOnce(new Error('redis down'));
     await expect(bindAccessTokenToSession('access-tok', 'session-1', 900)).resolves.toBeUndefined();
+  });
+});
+
+describe('resolveAccessTokenExpiresAt', () => {
+  it('uses the JWT exp claim in UTC+7 when present', () => {
+    // 2026-01-15T11:00:00Z -> 2026-01-15 18:00:00 (UTC+7)
+    const exp = Math.floor(new Date('2026-01-15T11:00:00.000Z').getTime() / 1000);
+    const token = jwt.sign({ exp }, 'secret', { noTimestamp: true });
+    expect(resolveAccessTokenExpiresAt(token, 1800)).toBe('2026-01-15 18:00:00');
+  });
+
+  it('falls back to fallbackSeconds when token is not decodable or throws', () => {
+    const decodeSpy = vi.spyOn(jwt, 'decode').mockImplementationOnce(() => {
+      throw new Error('decode failed');
+    });
+    const before = Date.now();
+    const res = resolveAccessTokenExpiresAt('bad.jwt.token', 900);
+    const diff = new Date(`${res.replace(' ', 'T')}+07:00`).getTime() - before;
+    expect(diff).toBeGreaterThan(890 * 1000);
+    expect(diff).toBeLessThanOrEqual(901 * 1000);
+    decodeSpy.mockRestore();
   });
 });
 

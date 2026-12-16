@@ -95,10 +95,26 @@ export async function markAccessTokenRevoked(
   }
 }
 
+export function resolveAccessTokenExpiresAt(accessToken: string, fallbackSeconds: number): string {
+  try {
+    const exp = (jwt.decode(accessToken) as { exp?: number } | null)?.exp;
+    if (typeof exp === 'number' && Number.isFinite(exp)) {
+      return formatLocalTimestamp(new Date(exp * 1000));
+    }
+  } catch {
+    // fall through to duration-based estimate
+  }
+  return formatLocalTimestamp(new Date(Date.now() + fallbackSeconds * 1000));
+}
+
 export async function resolveAccessTokenSession(accessToken: string): Promise<string | null> {
   try {
     return await withTimeout(getRedisClient().get(accessTokenKey(accessToken)));
-  } catch {
+  } catch (err) {
+    console.warn(
+      '[resolveAccessTokenSession] Redis lookup failed; falling back:',
+      err instanceof Error ? err.message : err,
+    );
     return null;
   }
 }
@@ -315,7 +331,7 @@ export class SessionServiceUtiles {
 
     return {
       accessToken: authentikToken,
-      accessTokenExpiresAt: formatLocalTimestamp(new Date(Date.now() + expiresInSeconds * 1000)),
+      accessTokenExpiresAt: resolveAccessTokenExpiresAt(authentikToken, expiresInSeconds),
       sessionId: saved.id,
       sessionExpiresAt: formatLocalTimestamp(record.expiresAt as Date),
     };
@@ -334,7 +350,7 @@ export class SessionServiceUtiles {
 
   async findById(sessionId: string): Promise<VerifyToken | null> {
     return await this.repo.findOne({
-      where: { id: sessionId, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
+      where: { id: sessionId, isLogout: false, expiresAt: MoreThan(new Date()) },
       relations: { user: true },
     });
   }
@@ -397,7 +413,7 @@ export class SessionServiceUtiles {
 
   async revokeAllForUser(userId: string): Promise<void> {
     await this.repo.update(
-      { userId, status: TokenStatus.SUCCESS },
+      { userId, isLogout: false },
       { status: TokenStatus.UNAUTH, refreshToken: null, isLogout: true },
     );
   }

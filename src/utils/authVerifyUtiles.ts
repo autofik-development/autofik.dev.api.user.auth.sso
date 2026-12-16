@@ -2,9 +2,6 @@ import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTVerifyGetK
 import type { Request } from 'express';
 import { UUID_RE } from './errorsUtiles';
 
-const baseUrl = (process.env.AUTHENTIK_URL || '').replace(/\/$/, '');
-const slug = process.env.AUTHENTIK_APP_SLUG;
-
 // The gateway calls verify-token / profile on every request, so the hot path
 // must not wait on Authentik. The key set is held in memory and refetched only
 // when it goes stale or a token names a kid we have not seen (key rotation),
@@ -20,12 +17,26 @@ const JWKS_OPTIONS = {
 // otherwise reject freshly issued tokens intermittently.
 const CLOCK_TOLERANCE_SECONDS = 30;
 
+function getAuthentikEndpointConfig(): { baseUrl: string; slug: string | undefined } {
+  return {
+    baseUrl: (process.env.AUTHENTIK_URL || '').replace(/\/$/, ''),
+    slug: process.env.AUTHENTIK_APP_SLUG,
+  };
+}
+
 type RemoteJwks = ReturnType<typeof createRemoteJWKSet>;
 let jwks: RemoteJwks | undefined;
+let jwksUrl: string | undefined;
 
-// Built lazily so a missing AUTHENTIK_URL fails the request, not the import.
+// Built lazily so env vars loaded via dotenv after module import are honored,
+// and missing AUTHENTIK_URL fails the request rather than the import.
 function getJwks(): RemoteJwks {
-  jwks ??= createRemoteJWKSet(new URL(`${baseUrl}/application/o/${slug}/jwks/`), JWKS_OPTIONS);
+  const { baseUrl, slug } = getAuthentikEndpointConfig();
+  const nextUrl = `${baseUrl}/application/o/${slug}/jwks/`;
+  if (!jwks || jwksUrl !== nextUrl) {
+    jwks = createRemoteJWKSet(new URL(nextUrl), JWKS_OPTIONS);
+    jwksUrl = nextUrl;
+  }
   return jwks;
 }
 
@@ -43,6 +54,27 @@ export class AuthKeysUnavailableError extends Error {
 
 export function isAuthKeysUnavailable(err: unknown): err is AuthKeysUnavailableError {
   return err instanceof AuthKeysUnavailableError;
+}
+
+// Extracts non-PII numeric timing details from a jose JWTExpired error so logs
+// distinguish client-side stale tokens from Authentik/API clock skew or short TTLs.
+export function getJwtExpiredDetails(err: unknown): {
+  exp?: number;
+  iat?: number;
+  now: number;
+  expiredBySec?: number;
+  tokenTtlSec?: number;
+} | null {
+  if (!(err instanceof joseErrors.JWTExpired)) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const exp = typeof err.payload?.exp === 'number' ? err.payload.exp : undefined;
+  const iat = typeof err.payload?.iat === 'number' ? err.payload.iat : undefined;
+  return {
+    ...(exp !== undefined ? { exp, expiredBySec: now - exp } : {}),
+    ...(iat !== undefined ? { iat } : {}),
+    ...(exp !== undefined && iat !== undefined ? { tokenTtlSec: exp - iat } : {}),
+    now,
+  };
 }
 
 // Wraps key lookup so infrastructure failures are told apart from token
@@ -77,6 +109,7 @@ export async function verifyAuthentikJwt(
   audience?: string,
   issuer?: string,
 ): Promise<Record<string, unknown>> {
+  const { baseUrl, slug } = getAuthentikEndpointConfig();
   const { payload } = await jwtVerify(token, resolveKey, {
     issuer: issuer || `${baseUrl}/application/o/${slug}/`,
     audience: audience || process.env.AUTHENTIK_CLIENT_ID,

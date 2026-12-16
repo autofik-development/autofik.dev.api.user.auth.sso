@@ -136,6 +136,41 @@ export class UserProfileController {
     }
   }
 
+  private async syncVerificationAfterProfileUpdate(
+    auth: NonNullable<Request['auth']>,
+    existingUser: Request['authUser'],
+    logPrefix: string,
+  ): Promise<void> {
+    const user = existingUser ?? (await this.userService.findById(auth.sub));
+    const syncAuthentik = async () => {
+      if (!user?.authentikUserId) return;
+      const groupName = user.role || 'user';
+      await Promise.all([
+        this.authentikService.setProfileVerified(user.authentikUserId).catch((err) => {
+          console.error(
+            `[${logPrefix}] setProfileVerified failed:`,
+            err instanceof Error ? err.message : err,
+          );
+        }),
+        this.authentikService.assignRoleGroup(user.authentikUserId, groupName).catch((err) => {
+          console.warn(
+            `[${logPrefix}] assignRoleGroup failed for group`,
+            groupName,
+            ':',
+            err instanceof Error ? err.message : err,
+          );
+        }),
+      ]);
+    };
+
+    const [, isNowVerified] = await Promise.all([
+      syncAuthentik(),
+      this.userService.ensureVerificationRecord(auth.sub),
+      this.otpService.clearSetupToken(auth.sub),
+    ]);
+    await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+  }
+
   async updateProfile(req: Request, res: Response) {
     const state = 'user_profile_update';
     try {
@@ -190,35 +225,7 @@ export class UserProfileController {
       if (dob) updates.dob = new Date(dob);
 
       await this.userService.updateProfile(auth.sub, updates);
-
-      const user = await this.userService.findById(auth.sub);
-
-      if (user?.authentikUserId) {
-        try {
-          await this.authentikService.setProfileVerified(user.authentikUserId);
-        } catch (err) {
-          console.error(
-            '[updateProfile] setProfileVerified failed:',
-            err instanceof Error ? err.message : err,
-          );
-        }
-        const groupName = user.role || 'user';
-        await this.authentikService
-          .assignRoleGroup(user.authentikUserId, groupName)
-          .catch((err) => {
-            console.warn(
-              '[updateProfile] assignRoleGroup failed for group',
-              groupName,
-              ':',
-              err instanceof Error ? err.message : err,
-            );
-          });
-      }
-
-      const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
-
-      await this.otpService.clearSetupToken(auth.sub);
-      await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+      await this.syncVerificationAfterProfileUpdate(auth, req.authUser, 'updateProfile');
 
       return ApiResponse.success(
         res,
@@ -263,35 +270,7 @@ export class UserProfileController {
         );
 
         await this.userService.updateProfile(auth.sub, { profileImage });
-
-        const user = await this.userService.findById(auth.sub);
-
-        if (user?.authentikUserId) {
-          try {
-            await this.authentikService.setProfileVerified(user.authentikUserId);
-          } catch (err) {
-            console.error(
-              '[updateProfileImage] setProfileVerified failed:',
-              err instanceof Error ? err.message : err,
-            );
-          }
-          const groupName = user.role || 'user';
-          await this.authentikService
-            .assignRoleGroup(user.authentikUserId, groupName)
-            .catch((err) => {
-              console.warn(
-                '[updateProfileImage] assignRoleGroup failed for group',
-                groupName,
-                ':',
-                err instanceof Error ? err.message : err,
-              );
-            });
-        }
-
-        const isNowVerified = await this.userService.ensureVerificationRecord(auth.sub);
-
-        await this.otpService.clearSetupToken(auth.sub);
-        await this.sessionService.updateProfileVerify(auth.sessionId, isNowVerified);
+        await this.syncVerificationAfterProfileUpdate(auth, req.authUser, 'updateProfileImage');
 
         return ApiResponse.success(
           res,
