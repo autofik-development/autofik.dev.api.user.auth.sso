@@ -10,9 +10,10 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { userRouter, webhookRouter, verifyTokenRouter } from './routers';
-import { AppDataSource, getRedisClient } from './config';
-import { ApiResponse, warmAuthentikJwks } from './utils';
+import { AppDataSource, getRedisClient, warmRedis, warmDatabasePool } from './config';
+import { ApiResponse, warmAuthentikJwks, AuthentikServiceUtiles } from './utils';
 import { languageMiddleware } from './middleware/languageMiddleware';
+import { requestLogger, notFoundHandler, errorHandler } from './middleware/errorMiddleware';
 import { setupSwagger } from './swaggerApiDoc/swagger';
 dotenv.config({
   path: process.env.NODE_ENV === 'production' ? '/vault/secrets/config.env' : '.env',
@@ -60,6 +61,7 @@ export function createApp(): Express {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(languageMiddleware);
+  app.use(requestLogger);
 
   // Swagger only in development
   if (process.env.NODE_ENV === 'development') {
@@ -102,7 +104,30 @@ export function createApp(): Express {
     }
   });
 
+  // Must stay last: unmatched routes, then errors from anything above.
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
   return app;
+}
+
+// Opens every connection the first request would otherwise open itself.
+// Runs before listen() so the port (and /health) only come up once the
+// process is warm. Each step swallows its own errors; the cap keeps a hung
+// dependency from delaying boot indefinitely.
+const WARMUP_TIMEOUT_MS = 10_000;
+
+async function warmUp(): Promise<void> {
+  const started = Date.now();
+  const timeout = new Promise<void>((resolve) => setTimeout(resolve, WARMUP_TIMEOUT_MS).unref());
+  const steps = Promise.allSettled([
+    warmRedis(),
+    warmDatabasePool(),
+    warmAuthentikJwks(),
+    new AuthentikServiceUtiles().warmConnection(),
+  ]);
+  await Promise.race([steps, timeout]);
+  console.log(`Warm-up finished in ${Date.now() - started}ms`);
 }
 
 async function startServer() {
@@ -133,6 +158,8 @@ async function startServer() {
     requireEnvVar('S3_SECRET_ACCESS_KEY');
     requireEnvVar('S3_BUCKET_NAME');
 
+    await warmUp();
+
     const app = createApp();
     const PORT = process.env.PORT || 4000;
 
@@ -141,9 +168,6 @@ async function startServer() {
       console.log(`Server is running at http://localhost:${PORT}`);
       console.log(`Database: ${AppDataSource.isInitialized ? 'Connected' : 'Disconnected'}`);
     });
-
-    // Preload Authentik signing keys so early requests do not wait on them.
-    void warmAuthentikJwks();
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);

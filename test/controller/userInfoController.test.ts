@@ -122,6 +122,18 @@ describe('UserInfoController.info', () => {
     expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
   });
 
+  it('uses req.authUser instead of querying the user again', async () => {
+    hoisted.mockGetProfile.mockResolvedValue(null);
+    const req = { auth: AUTH, authUser: baseUser } as unknown as Request;
+    const { res, status } = makeRes();
+
+    await controller.info(req, res);
+
+    expect(hoisted.mockFindById).not.toHaveBeenCalled();
+    expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
+    expect(status).toHaveBeenCalledWith(200);
+  });
+
   it('returns 200 with profile: null when the user has no profile record', async () => {
     hoisted.mockFindById.mockResolvedValue(baseUser);
     hoisted.mockGetProfile.mockResolvedValue(null);
@@ -209,7 +221,7 @@ describe('UserInfoController.info', () => {
     );
   });
 
-  it('returns 500 with the error message when findById throws an Error', async () => {
+  it('returns 500 with a generic message when findById throws an Error', async () => {
     hoisted.mockFindById.mockRejectedValue(new Error('DB down'));
     hoisted.mockGetProfile.mockResolvedValue(null);
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -222,7 +234,7 @@ describe('UserInfoController.info', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INTERNAL_SERVER_ERROR',
-        message: 'DB down',
+        message: 'Internal server error',
         state: 'user_info_get',
       }),
     );

@@ -50,7 +50,7 @@ export class UserProfileController {
     console.error(err);
     return ApiResponse.error(
       res,
-      err instanceof Error ? err.message : 'Internal server error',
+      'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
       undefined,
@@ -95,14 +95,16 @@ export class UserProfileController {
         const { message, code, statusCode } = ErrorCodeUtiles.INVALID_SERVICE_CODE;
         return ApiResponse.failure(res, message, code, statusCode, state);
       }
-      if (!(await this.userService.isProfileAndVehicleVerified(auth.sub))) {
-        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401, state);
-      }
-
+      // One parallel round trip. The completeness check reuses these rows
+      // instead of loading the profile and counting vehicles separately.
       const [profile, vehicles] = await Promise.all([
         this.userService.getProfile(auth.sub),
         this.vehicleService.listVehicles(auth.sub),
       ]);
+
+      if (!this.userService.isProfileAndVehicleComplete(profile, vehicles.length)) {
+        return ApiResponse.failure(res, 'user not complete profile', 'unauthorized', 401, state);
+      }
 
       const activeVehicles = vehicles
         .filter((vehicle) => vehicle.isActive)

@@ -1,7 +1,14 @@
 import crypto from 'crypto';
+import http from 'http';
+import https from 'https';
 import axios, { AxiosInstance } from 'axios';
 import qs from 'qs';
 import { Span, SpanStatusCode, trace } from '@opentelemetry/api';
+
+// Shared across every AuthentikClient so the TCP/TLS connection opened by the
+// first call (or the boot warm-up) is reused instead of re-handshaking.
+const keepAliveHttpAgent = new http.Agent({ keepAlive: true });
+const keepAliveHttpsAgent = new https.Agent({ keepAlive: true });
 
 const authentikTracer = trace.getTracer('autofik-sso-external-calls');
 
@@ -80,6 +87,8 @@ export class AuthentikClient {
     this.client = axios.create({
       baseURL: config.baseUrl.replace(/\/$/, ''),
       timeout: 120000,
+      httpAgent: keepAliveHttpAgent,
+      httpsAgent: keepAliveHttpsAgent,
       headers: {
         'Content-Type': 'application/json',
       },
@@ -119,6 +128,20 @@ export class AuthentikClient {
         return Promise.reject(err);
       },
     );
+  }
+
+  // Opens (and parks in the keep-alive pool) a connection to Authentik so the
+  // first real call skips DNS + TCP + TLS. Any HTTP status counts as success;
+  // never throws.
+  async warmConnection(): Promise<void> {
+    try {
+      await this.client.head('/', { timeout: 5000, validateStatus: () => true });
+    } catch (err) {
+      console.warn(
+        '[AuthentikClient] could not warm connection:',
+        err instanceof Error ? err.message : err,
+      );
+    }
   }
 
   private get clientId(): string {

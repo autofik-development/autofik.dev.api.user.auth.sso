@@ -190,7 +190,7 @@ describe('UserLoginController.requestTelegramOtp', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'telegram down',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_otp_request_telegram',
       }),
@@ -271,7 +271,7 @@ describe('UserLoginController.requestSmsOtp', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'sms gateway down',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_otp_request_sms',
       }),
@@ -544,7 +544,7 @@ describe('UserLoginController.verifyTelegramOtp / verifySmsOtp (handleOtpVerify)
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'service unavailable',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
       }),
     );
@@ -645,7 +645,7 @@ describe('UserLoginController.resendOtp', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'telegram down',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_otp_resend',
       }),
@@ -727,7 +727,7 @@ describe('UserLoginController.authStart', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'oauth provider down',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_oauth_start',
       }),
@@ -989,7 +989,7 @@ describe('UserLoginController.refreshSession — Vuln 1 fix', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'session store down',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_token_refresh',
       }),
@@ -1125,7 +1125,7 @@ describe('UserLoginController.logout / logoutAll', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'error',
-        message: 'revocation failed',
+        message: 'Internal server error',
         code: 'INTERNAL_SERVER_ERROR',
         state: 'user_logout_all',
       }),

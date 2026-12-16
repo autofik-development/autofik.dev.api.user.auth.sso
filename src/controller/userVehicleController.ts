@@ -22,7 +22,7 @@ export class UserVehicleController {
     console.error(err);
     return ApiResponse.error(
       res,
-      err instanceof Error ? err.message : 'Internal server error',
+      'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
       undefined,
