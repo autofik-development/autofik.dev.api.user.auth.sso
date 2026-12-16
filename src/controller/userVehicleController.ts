@@ -27,6 +27,7 @@ export class UserVehicleController {
       500,
       undefined,
       state,
+      err,
     );
   }
 
@@ -145,6 +146,7 @@ export class UserVehicleController {
             500,
             undefined,
             state,
+            uploadErr,
           );
         }
       }
@@ -217,6 +219,7 @@ export class UserVehicleController {
             500,
             undefined,
             state,
+            uploadErr,
           );
         }
       }

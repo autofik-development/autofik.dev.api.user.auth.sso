@@ -47,6 +47,7 @@ export class UserLoginController {
       500,
       undefined,
       state,
+      err,
     );
   }
 

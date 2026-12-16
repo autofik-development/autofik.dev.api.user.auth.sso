@@ -75,5 +75,13 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
     route: routeOf(req),
     ...traceLogFields(),
   });
-  ApiResponse.error(res, 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
+  ApiResponse.error(
+    res,
+    'Internal server error',
+    'INTERNAL_SERVER_ERROR',
+    500,
+    undefined,
+    undefined,
+    err,
+  );
 }

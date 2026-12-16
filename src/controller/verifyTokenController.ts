@@ -94,6 +94,7 @@ export class VerifyTokenController {
         500,
         undefined,
         state,
+        err,
       );
     }
   }
@@ -143,6 +144,7 @@ export class VerifyTokenController {
         500,
         undefined,
         state,
+        err,
       );
     }
   }
@@ -196,6 +198,7 @@ export class VerifyTokenController {
         500,
         undefined,
         state,
+        err,
       );
     }
   }

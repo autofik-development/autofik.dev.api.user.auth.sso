@@ -55,6 +55,7 @@ export class UserProfileController {
       500,
       undefined,
       state,
+      err,
     );
   }
 
@@ -177,6 +178,7 @@ export class UserProfileController {
             500,
             undefined,
             state,
+            uploadErr,
           );
         }
       }
@@ -308,6 +310,7 @@ export class UserProfileController {
           500,
           undefined,
           state,
+          uploadErr,
         );
       }
     } catch (err) {

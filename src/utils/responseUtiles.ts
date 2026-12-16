@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { Language } from '../enum';
 import { translateMessage } from './translate.helper';
-import { traceLogFields } from './telemetryUtiles';
+import { recordSpanError, traceLogFields } from './telemetryUtiles';
 
 export type ApiStatus = 'success' | 'failure' | 'error';
 
@@ -69,6 +69,7 @@ export class ApiResponse {
     statusCode = 400,
     state?: string,
   ): void {
+    recordSpanError({ code, status: statusCode, state });
     res.status(statusCode).json({
       status: 'failure',
       message: translateMessage(message, resolveLang(res)),
@@ -84,7 +85,9 @@ export class ApiResponse {
     statusCode = 500,
     details?: Record<string, unknown>,
     state?: string,
+    cause?: unknown,
   ): void {
+    recordSpanError({ code, status: statusCode, state, cause });
     // Every error response funnels through here, so this one line is what
     // joins a 5xx in the logs to its trace in Jaeger (trace_id/span_id) and
     // to the endpoint (state). Never `message`/`details`: upstream error text

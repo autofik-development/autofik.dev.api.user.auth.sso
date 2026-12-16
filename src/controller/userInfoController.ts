@@ -38,6 +38,7 @@ export class UserInfoController {
       500,
       undefined,
       state,
+      err,
     );
   }
 

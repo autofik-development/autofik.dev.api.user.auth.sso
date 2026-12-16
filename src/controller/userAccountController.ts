@@ -60,6 +60,7 @@ export class UserAccountController {
         500,
         undefined,
         state,
+        err,
       );
     }
   }

@@ -31,6 +31,9 @@ export async function warmRedis(): Promise<void> {
     }
     await redis.ping();
   } catch (err) {
-    console.warn('[warmRedis] could not preconnect to Redis:', err instanceof Error ? err.message : err);
+    console.warn(
+      '[warmRedis] could not preconnect to Redis:',
+      err instanceof Error ? err.message : err,
+    );
   }
 }

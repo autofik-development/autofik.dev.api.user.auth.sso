@@ -2,11 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { EventEmitter } from 'events';
 import { AuthError } from '../../src/utils/errorsUtiles';
-import {
-  errorHandler,
-  notFoundHandler,
-  requestLogger,
-} from '../../src/middleware/errorMiddleware';
+import { errorHandler, notFoundHandler, requestLogger } from '../../src/middleware/errorMiddleware';
 
 function makeRes(statusCode = 200) {
   const json = vi.fn();
@@ -48,7 +44,12 @@ describe('errorHandler', () => {
 
   it('maps malformed JSON to 400', () => {
     const { res, status, json } = makeRes();
-    errorHandler(Object.assign(new SyntaxError('x'), { type: 'entity.parse.failed' }), req, res, vi.fn());
+    errorHandler(
+      Object.assign(new SyntaxError('x'), { type: 'entity.parse.failed' }),
+      req,
+      res,
+      vi.fn(),
+    );
     expect(status).toHaveBeenCalledWith(400);
     expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_REQUEST_BODY' }));
   });
@@ -61,7 +62,12 @@ describe('errorHandler', () => {
 
   it('hides the message of unexpected errors from the client and the log', () => {
     const { res, status, json } = makeRes();
-    errorHandler(new Error('relation "users" does not exist, phone +85512345678'), req, res, vi.fn());
+    errorHandler(
+      new Error('relation "users" does not exist, phone +85512345678'),
+      req,
+      res,
+      vi.fn(),
+    );
     expect(status).toHaveBeenCalledWith(500);
     const body = JSON.stringify(json.mock.calls[0][0]);
     expect(body).not.toContain('relation');

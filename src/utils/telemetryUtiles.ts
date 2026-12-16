@@ -241,3 +241,35 @@ export class QuietSpanExporter implements SpanExporter {
     return this.inner.forceFlush?.() ?? Promise.resolve();
   }
 }
+
+// Marks the request's HTTP server span with the app-level outcome so a failed
+// request can be found in Jaeger by `app.error.code` / `app.endpoint.state`,
+// and flags 5xx responses as errors with the exception *type*. Deliberately
+// never records the error message or stack (span.recordException would):
+// upstream error text can carry phone numbers, and spans are exported off-box.
+// A no-op when nothing is being traced.
+export function recordSpanError(info: {
+  code: string;
+  status: number;
+  state?: string;
+  cause?: unknown;
+}): void {
+  const span = getRPCMetadata(context.active())?.span ?? trace.getActiveSpan();
+  if (!span) return;
+  span.setAttributes({
+    'app.error.code': info.code,
+    'app.error.status': info.status,
+    ...(info.state ? { 'app.endpoint.state': info.state } : {}),
+  });
+  if (info.status < 500) return;
+  const type =
+    info.cause instanceof Error
+      ? info.cause.name
+      : info.cause === undefined
+        ? undefined
+        : typeof info.cause;
+  if (type) {
+    span.addEvent('exception', { 'exception.type': type, 'exception.escaped': false });
+  }
+  span.setStatus({ code: SpanStatusCode.ERROR, message: info.code });
+}
