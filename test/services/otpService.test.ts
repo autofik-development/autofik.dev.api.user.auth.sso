@@ -456,6 +456,44 @@ describe('UserOtpService', () => {
     });
   });
 
+  describe('OTP timeouts', () => {
+    it.each(['requestOtp', 'resendOtp'] as const)(
+      'uses SMS when Telegram times out during %s',
+      async (method) => {
+        hoisted.mockSendVerificationMessage.mockResolvedValueOnce({
+          success: false,
+          error: 'OTP timeout error',
+        });
+        hoisted.mockSendOtp.mockResolvedValueOnce({ success: true, result: { to: '15551234567' } });
+
+        const result = await new UserOtpService()[method]('+15551234567');
+
+        expect(result.channel).toBe('sms');
+        expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledTimes(1);
+        expect(hoisted.mockSendOtp).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['requestOtp', 'resendOtp', 'sendSmsOtp'] as const)(
+      'reports the SMS timeout during %s without storing a new OTP',
+      async (method) => {
+        const timeout = { success: false, error: 'OTP timeout error' };
+        hoisted.mockSendVerificationMessage.mockResolvedValue(timeout);
+        hoisted.mockSendOtp.mockResolvedValueOnce(timeout);
+
+        await expect(new UserOtpService()[method]('+15551234567')).rejects.toMatchObject({
+          statusCode: 502,
+          code: 'SMS_GATEWAY_ERROR',
+          message: 'OTP timeout error',
+        });
+        expect(hoisted.mockSendOtp).toHaveBeenCalledTimes(1);
+        expect(hoisted.mockRedis.set.mock.calls).not.toContainEqual(
+          expect.arrayContaining([expect.stringMatching(/^otp(_active)?:/)]),
+        );
+      },
+    );
+  });
+
   describe('sendSmsOtp', () => {
     it('sends SMS directly and returns a requestId', async () => {
       hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
