@@ -178,6 +178,23 @@ describe('UserService', () => {
     });
   });
 
+  describe('updateServiceCode', () => {
+    it('updates serviceCode when provided', async () => {
+      await service.updateServiceCode(USER_ID, 'AUTOFIK');
+
+      expect(hoisted.mockUserRepo.update).toHaveBeenCalledWith(USER_ID, {
+        serviceCode: 'AUTOFIK',
+      });
+    });
+
+    it('does nothing when serviceCode is omitted or empty', async () => {
+      await service.updateServiceCode(USER_ID);
+      await service.updateServiceCode(USER_ID, '');
+
+      expect(hoisted.mockUserRepo.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateProfile', () => {
     it('merges updates into an existing profile and saves it', async () => {
       const existing = { id: 'profile-1', userId: USER_ID, username: 'old-name' };
@@ -284,6 +301,27 @@ describe('UserService', () => {
       });
 
       expect(await service.isProfileCompleted(USER_ID)).toBe(false);
+    });
+  });
+
+  describe('isProfileAndVehicleComplete', () => {
+    it('returns true when profile meets the bar and vehicleCount > 0', () => {
+      expect(
+        service.isProfileAndVehicleComplete(
+          { id: 'profile-1', username: 'john', profileImage: 'img.jpg' } as never,
+          1,
+        ),
+      ).toBe(true);
+    });
+
+    it('returns false when profile is incomplete or vehicleCount is 0', () => {
+      expect(service.isProfileAndVehicleComplete(null, 1)).toBe(false);
+      expect(
+        service.isProfileAndVehicleComplete(
+          { id: 'profile-1', username: 'john', profileImage: 'img.jpg' } as never,
+          0,
+        ),
+      ).toBe(false);
     });
   });
 

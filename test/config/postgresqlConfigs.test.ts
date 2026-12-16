@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hoisted = vi.hoisted(() => {
+  const mockQuery = vi.fn(async () => []);
   const mockDataSourceCtor = vi.fn(function MockDataSource(this: any, options: unknown) {
     this.options = options;
+    this.query = mockQuery;
   });
-  return { mockDataSourceCtor };
+  return { mockDataSourceCtor, mockQuery };
 });
 
 vi.mock('typeorm', async (importOriginal) => {
@@ -22,6 +24,8 @@ describe('postgresqlConfigs', () => {
   beforeEach(() => {
     vi.resetModules();
     hoisted.mockDataSourceCtor.mockClear();
+    hoisted.mockQuery.mockReset();
+    hoisted.mockQuery.mockResolvedValue([]);
     process.env = { ...ORIGINAL_ENV };
     delete process.env.DB_HOST;
     delete process.env.DB_PORT;
@@ -33,6 +37,7 @@ describe('postgresqlConfigs', () => {
     delete process.env.DB_IDLE_TIMEOUT;
     delete process.env.DB_CONNECTION_TIMEOUT;
     delete process.env.DB_LOGGING;
+    delete process.env.DB_POOL_WARM;
     delete process.env.NODE_ENV;
   });
 
@@ -165,6 +170,54 @@ describe('postgresqlConfigs', () => {
       expect(hoisted.mockDataSourceCtor).toHaveBeenCalledWith(
         expect.objectContaining({ database: 'module_load_db' }),
       );
+    });
+  });
+
+  describe('warmDatabasePool', () => {
+    it('issues DB_POOL_WARM (default 5) SELECT 1 queries up to maxConnections', async () => {
+      const { warmDatabasePool } = await import('../../src/config/postgresqlConfigs');
+
+      await warmDatabasePool();
+
+      expect(hoisted.mockQuery).toHaveBeenCalledTimes(5);
+      expect(hoisted.mockQuery).toHaveBeenCalledWith('SELECT 1');
+    });
+
+    it('uses explicit count and clamps to [1, maxConnections]', async () => {
+      process.env.DB_MAX_CONNECTIONS = '3';
+      const { warmDatabasePool } = await import('../../src/config/postgresqlConfigs');
+
+      await warmDatabasePool(10);
+      expect(hoisted.mockQuery).toHaveBeenCalledTimes(3);
+
+      hoisted.mockQuery.mockClear();
+      await warmDatabasePool(0);
+      expect(hoisted.mockQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to 1 query when DB_POOL_WARM is not a number', async () => {
+      process.env.DB_POOL_WARM = 'invalid';
+      const { warmDatabasePool } = await import('../../src/config/postgresqlConfigs');
+
+      await warmDatabasePool();
+
+      expect(hoisted.mockQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('warns without throwing when one or more warm-up queries fail', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      hoisted.mockQuery
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('connection refused'))
+        .mockResolvedValueOnce([]);
+      const { warmDatabasePool } = await import('../../src/config/postgresqlConfigs');
+
+      await expect(warmDatabasePool(3)).resolves.toBeUndefined();
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[warmDatabasePool] 1/3 warm-up connections failed',
+      );
+      warnSpy.mockRestore();
     });
   });
 });

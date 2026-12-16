@@ -11,6 +11,7 @@ const hoisted = vi.hoisted(() => {
 
   return {
     mockGetSigningKey: vi.fn(),
+    mockReload: vi.fn(async () => undefined),
   };
 });
 
@@ -20,14 +21,22 @@ vi.mock('jose', async (importOriginal) => {
   const actual = await importOriginal<typeof import('jose')>();
   return {
     ...actual,
-    createRemoteJWKSet: vi.fn(() => async () => {
-      const key = await hoisted.mockGetSigningKey();
-      return new TextEncoder().encode(key.getPublicKey());
+    createRemoteJWKSet: vi.fn(() => {
+      const getter = async () => {
+        const key = await hoisted.mockGetSigningKey();
+        return new TextEncoder().encode(key.getPublicKey());
+      };
+      getter.reload = hoisted.mockReload;
+      return getter;
     }),
   };
 });
 
-import { verifyLogoutToken, extractNonUuidBearer } from '../../src/utils/authVerifyUtiles';
+import {
+  verifyLogoutToken,
+  extractNonUuidBearer,
+  warmAuthentikJwks,
+} from '../../src/utils/authVerifyUtiles';
 
 // The JWKS mock returns this string as the "public key"; we sign test tokens
 // with the same string (HS256) so jwt.verify passes natively.
@@ -139,5 +148,31 @@ describe('extractNonUuidBearer', () => {
   it('returns undefined when the Authorization header is missing or malformed', () => {
     expect(extractNonUuidBearer(asReq())).toBeUndefined();
     expect(extractNonUuidBearer(asReq('Basic dXNlcjpwYXNz'))).toBeUndefined();
+  });
+});
+
+describe('warmAuthentikJwks', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockReload.mockResolvedValue(undefined);
+  });
+
+  it('reloads the JWKS key set at startup', async () => {
+    await warmAuthentikJwks();
+
+    expect(hoisted.mockReload).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns without throwing when JWKS reload fails', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    hoisted.mockReload.mockRejectedValue(new Error('jwks unreachable'));
+
+    await expect(warmAuthentikJwks()).resolves.toBeUndefined();
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[warmAuthentikJwks] could not preload Authentik signing keys:',
+      'jwks unreachable',
+    );
+    warnSpy.mockRestore();
   });
 });

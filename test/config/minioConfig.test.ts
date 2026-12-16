@@ -133,6 +133,68 @@ describe('MinioClient', () => {
     });
   });
 
+  describe('uploadVehicleImage', () => {
+    it('uploads under vehicles/ with a sanitized content type and returns the upload result', async () => {
+      hoisted.mockSend.mockResolvedValue({});
+      const client = new MinioClient(baseConfig);
+
+      const result = await client.uploadVehicleImage(
+        'user-1',
+        Buffer.from('veh'),
+        'IMAGE/PNG',
+        'car.PNG',
+      );
+
+      expect(hoisted.mockPutObjectCommand).toHaveBeenCalledWith(
+        expect.objectContaining({
+          Bucket: 'my-bucket',
+          ContentType: 'image/png',
+          ACL: 'public-read',
+        }),
+      );
+      expect(result.key).toMatch(/^vehicles\/user-1\/\d+\.PNG$/);
+      expect(result.url).toBe(`https://minio.example.com/my-bucket/${result.key}`);
+      expect(result.size).toBe(3);
+    });
+
+    it('defaults the extension to jpg when the original name has a trailing dot', async () => {
+      hoisted.mockSend.mockResolvedValue({});
+      const client = new MinioClient(baseConfig);
+
+      const result = await client.uploadVehicleImage(
+        'user-1',
+        Buffer.from('veh'),
+        'image/jpeg',
+        'car.',
+      );
+
+      expect(result.key).toMatch(/^vehicles\/user-1\/\d+\.jpg$/);
+    });
+
+    it('throws for an unsupported content type', async () => {
+      const client = new MinioClient(baseConfig);
+
+      await expect(
+        client.uploadVehicleImage('user-1', Buffer.from('veh'), 'application/pdf', 'car.pdf'),
+      ).rejects.toThrow(
+        'Unsupported image type: application/pdf. Allowed: image/jpeg, image/jpg, image/png',
+      );
+      expect(hoisted.mockSend).not.toHaveBeenCalled();
+    });
+  });
+
+  it('deleteVehicleImage sends a DeleteObjectCommand for the given key', async () => {
+    hoisted.mockSend.mockResolvedValue({});
+    const client = new MinioClient(baseConfig);
+
+    await client.deleteVehicleImage('vehicles/user-1/123.jpg');
+
+    expect(hoisted.mockDeleteObjectCommand).toHaveBeenCalledWith({
+      Bucket: 'my-bucket',
+      Key: 'vehicles/user-1/123.jpg',
+    });
+  });
+
   describe('uploadKycDocument', () => {
     it('uploads without content-type sanitization and returns the upload result', async () => {
       hoisted.mockSend.mockResolvedValue({});
