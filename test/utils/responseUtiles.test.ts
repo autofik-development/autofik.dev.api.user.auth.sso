@@ -3,10 +3,12 @@ import type { Response } from 'express';
 
 const hoisted = vi.hoisted(() => ({
   mockTraceLogFields: vi.fn((): { trace_id?: string; span_id?: string } => ({})),
+  mockRecordSpanError: vi.fn(),
 }));
 
 vi.mock('../../src/utils/telemetryUtiles', () => ({
   traceLogFields: hoisted.mockTraceLogFields,
+  recordSpanError: hoisted.mockRecordSpanError,
 }));
 
 import { ApiResponse } from '../../src/utils/responseUtiles';
@@ -18,6 +20,30 @@ function makeRes(lang?: Language) {
   const res = { status, locals: lang ? { lang } : {} } as unknown as Response;
   return { res, status, json };
 }
+
+describe('ApiResponse span recording', () => {
+  it('records code, status, state and cause on the span for errors', () => {
+    const { res } = makeRes();
+    const cause = new Error('boom');
+    ApiResponse.error(res, 'm', 'INTERNAL_SERVER_ERROR', 500, undefined, 'user_info_get', cause);
+    expect(hoisted.mockRecordSpanError).toHaveBeenCalledWith({
+      code: 'INTERNAL_SERVER_ERROR',
+      status: 500,
+      state: 'user_info_get',
+      cause,
+    });
+  });
+
+  it('records code, status and state for failures', () => {
+    const { res } = makeRes();
+    ApiResponse.failure(res, 'm', 'INVALID_TOKEN', 401, 'user_info_get');
+    expect(hoisted.mockRecordSpanError).toHaveBeenCalledWith({
+      code: 'INVALID_TOKEN',
+      status: 401,
+      state: 'user_info_get',
+    });
+  });
+});
 
 describe('ApiResponse', () => {
   describe('success', () => {
@@ -146,7 +172,14 @@ describe('ApiResponse', () => {
     it('includes the per-endpoint state slug when given, alongside details', () => {
       const { res, json } = makeRes();
 
-      ApiResponse.error(res, 'Downstream timeout', 'GATEWAY_TIMEOUT', 504, undefined, 'user_otp_resend');
+      ApiResponse.error(
+        res,
+        'Downstream timeout',
+        'GATEWAY_TIMEOUT',
+        504,
+        undefined,
+        'user_otp_resend',
+      );
 
       expect(json).toHaveBeenCalledWith({
         status: 'error',
@@ -162,7 +195,14 @@ describe('ApiResponse', () => {
       const failure = makeRes();
 
       ApiResponse.success(success.res, { ok: true }, 'ok', 'OK', 200, 'user_otp_resend');
-      ApiResponse.error(failure.res, 'boom', 'INTERNAL_SERVER_ERROR', 500, undefined, 'user_otp_resend');
+      ApiResponse.error(
+        failure.res,
+        'boom',
+        'INTERNAL_SERVER_ERROR',
+        500,
+        undefined,
+        'user_otp_resend',
+      );
 
       const successPayload = success.json.mock.calls[0][0];
       const failurePayload = failure.json.mock.calls[0][0];
@@ -216,9 +256,15 @@ describe('ApiResponse', () => {
     it('never logs the message or details, which can carry upstream error text', () => {
       const { res, json } = makeRes();
 
-      ApiResponse.error(res, 'getTokensByPassword(85512345678): failed', 'INTERNAL_SERVER_ERROR', 500, {
-        phone: '+85512345678',
-      });
+      ApiResponse.error(
+        res,
+        'getTokensByPassword(85512345678): failed',
+        'INTERNAL_SERVER_ERROR',
+        500,
+        {
+          phone: '+85512345678',
+        },
+      );
 
       expect(JSON.stringify(consoleErrorSpy.mock.calls)).not.toContain('85512345678');
       // The response body itself is unchanged.
@@ -254,9 +300,7 @@ describe('ApiResponse', () => {
 
       ApiResponse.failure(res, 'User not found', 'USER_NOT_FOUND', 404);
 
-      expect(json).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'រកមិនឃើញអ្នកប្រើប្រាស់' }),
-      );
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ message: 'រកមិនឃើញអ្នកប្រើប្រាស់' }));
     });
 
     it('translates the error message to Khmer when res.locals.lang is "km"', () => {

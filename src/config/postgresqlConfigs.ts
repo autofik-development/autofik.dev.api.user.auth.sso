@@ -64,3 +64,22 @@ export const createDataSource = (): DataSource => {
 };
 
 export const AppDataSource = createDataSource();
+
+// TypeORM's initialize() opens a single connection; the pool then grows one
+// connection at a time as concurrent requests arrive, each paying a full
+// connect (public IP, optional TLS). Open several up front so a burst right
+// after a deploy finds idle connections. Never throws.
+export async function warmDatabasePool(count?: number): Promise<void> {
+  const { maxConnections } = getDatabaseConfig();
+  const requested = count ?? parseInt(process.env.DB_POOL_WARM || '5');
+  const target = Math.max(1, Math.min(Number.isNaN(requested) ? 1 : requested, maxConnections));
+  // Queries are issued before any connection is idle, so each one forces the
+  // pool to open its own connection instead of reusing the first.
+  const results = await Promise.allSettled(
+    Array.from({ length: target }, () => AppDataSource.query('SELECT 1')),
+  );
+  const failed = results.filter((r) => r.status === 'rejected').length;
+  if (failed > 0) {
+    console.warn(`[warmDatabasePool] ${failed}/${target} warm-up connections failed`);
+  }
+}

@@ -220,7 +220,7 @@ describe('UserVehicleController.listVehicles', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INTERNAL_SERVER_ERROR',
-        message: 'DB down',
+        message: 'Internal server error',
         state: 'user_vehicle_list',
       }),
     );

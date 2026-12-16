@@ -33,11 +33,12 @@ export class UserInfoController {
     console.error(err);
     return ApiResponse.error(
       res,
-      err instanceof Error ? err.message : 'Internal server error',
+      'Internal server error',
       'INTERNAL_SERVER_ERROR',
       500,
       undefined,
       state,
+      err,
     );
   }
 
@@ -56,8 +57,9 @@ export class UserInfoController {
         );
       }
 
+      // The auth middleware already loaded this user; only fetch it when absent.
       const [user, profile] = await Promise.all([
-        this.userService.findById(auth.sub),
+        req.authUser ?? this.userService.findById(auth.sub),
         this.userService.getProfile(auth.sub),
       ]);
 

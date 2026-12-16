@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 const hoisted = vi.hoisted(() => ({
   mockFindById: vi.fn(),
   mockGetProfile: vi.fn(),
-  mockIsProfileAndVehicleVerified: vi.fn(),
+  mockIsProfileAndVehicleComplete: vi.fn(),
   mockUploadProfileImage: vi.fn(),
   mockUpdateProfile: vi.fn(),
   mockEnsureVerificationRecord: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('../../src/services/userService', () => ({
     return {
       findById: hoisted.mockFindById,
       getProfile: hoisted.mockGetProfile,
-      isProfileAndVehicleVerified: hoisted.mockIsProfileAndVehicleVerified,
+      isProfileAndVehicleComplete: hoisted.mockIsProfileAndVehicleComplete,
       uploadProfileImage: hoisted.mockUploadProfileImage,
       updateProfile: hoisted.mockUpdateProfile,
       ensureVerificationRecord: hoisted.mockEnsureVerificationRecord,
@@ -131,7 +131,7 @@ const baseUser = {
 function defaultResolvedValues() {
   hoisted.mockFindById.mockResolvedValue({ ...baseUser });
   hoisted.mockGetProfile.mockResolvedValue(null);
-  hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(true);
+  hoisted.mockIsProfileAndVehicleComplete.mockReturnValue(true);
   hoisted.mockUpdateProfile.mockResolvedValue({});
   hoisted.mockEnsureVerificationRecord.mockResolvedValue(false);
   hoisted.mockClearSetupToken.mockResolvedValue(undefined);
@@ -222,7 +222,7 @@ describe('UserProfileController.getProfile', () => {
   });
 
   it('rejects users without a complete profile and at least one vehicle', async () => {
-    hoisted.mockIsProfileAndVehicleVerified.mockResolvedValue(false);
+    hoisted.mockIsProfileAndVehicleComplete.mockReturnValue(false);
     const req = profileRequest();
     const { res, status, json } = makeRes();
 
@@ -232,8 +232,8 @@ describe('UserProfileController.getProfile', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'user not complete profile', code: 'unauthorized' }),
     );
-    expect(hoisted.mockGetProfile).not.toHaveBeenCalled();
-    expect(hoisted.mockListVehicles).not.toHaveBeenCalled();
+    expect(hoisted.mockGetProfile).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockListVehicles).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a service-code that does not match the stored value', async () => {
@@ -331,7 +331,7 @@ describe('UserProfileController.getProfile', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INTERNAL_SERVER_ERROR',
-        message: 'DB down',
+        message: 'Internal server error',
         state: 'user_profile_get',
       }),
     );
@@ -613,7 +613,7 @@ describe('UserProfileController.updateProfile', () => {
 
     expect(status).toHaveBeenCalledWith(500);
     expect(json).toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'write failed' }),
+      expect.objectContaining({ code: 'INTERNAL_SERVER_ERROR', message: 'Internal server error' }),
     );
     errSpy.mockRestore();
   });
@@ -913,5 +913,18 @@ describe('UserProfileController.getProfile database round trips', () => {
     expect(status).toHaveBeenCalledWith(200);
     expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
     expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+  });
+
+  it('loads the profile once and judges completeness from the loaded rows', async () => {
+    const profile = { id: 'p1', username: 'john', profileImage: 'x.png' };
+    hoisted.mockGetProfile.mockResolvedValue(profile);
+    hoisted.mockListVehicles.mockResolvedValue([{ id: 'v1', isActive: false }]);
+    const req = profileRequest();
+    const { res } = makeRes();
+
+    await controller.getProfile(req, res);
+
+    expect(hoisted.mockGetProfile).toHaveBeenCalledTimes(1);
+    expect(hoisted.mockIsProfileAndVehicleComplete).toHaveBeenCalledWith(profile, 1);
   });
 });

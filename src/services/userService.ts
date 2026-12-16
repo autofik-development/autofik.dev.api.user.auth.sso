@@ -148,6 +148,12 @@ export class UserService {
     return this.meetsProfileBar(profile);
   }
 
+  // In-memory form of isProfileAndVehicleVerified for callers that already
+  // hold the profile and vehicles — avoids re-querying the same rows.
+  isProfileAndVehicleComplete(profile: UserProfile | null, vehicleCount: number): boolean {
+    return this.meetsVerificationBar(profile, vehicleCount);
+  }
+
   async isProfileAndVehicleVerified(userId: string): Promise<boolean> {
     const [profile, vehicleCount] = await Promise.all([
       this.profileRepository.findOne({ where: { userId } }),

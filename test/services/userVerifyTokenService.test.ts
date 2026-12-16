@@ -130,4 +130,72 @@ describe('UserVerifyTokenService', () => {
       expect(result[1]).toMatchObject({ uuid: USER_ID, otpVerify: false });
     });
   });
+
+  describe('toBillingResponseList', () => {
+    it('maps tokens to billing response shape with userId and serviceCode', () => {
+      const { user: _user, ...tokenWithoutUser } = mockToken;
+      const result = service.toBillingResponseList(
+        [mockToken, tokenWithoutUser] as never,
+        'pub-user-1',
+        'SVC',
+      );
+
+      expect(result).toEqual([
+        {
+          uuid: USER_ID,
+          deviceId: 'device-1',
+          otpVerify: true,
+          isLogout: false,
+          role: 'user',
+          userId: 'pub-user-1',
+          serviceCode: 'SVC',
+        },
+        {
+          uuid: USER_ID,
+          deviceId: 'device-1',
+          otpVerify: true,
+          isLogout: false,
+          role: undefined,
+          userId: 'pub-user-1',
+          serviceCode: 'SVC',
+        },
+      ]);
+    });
+  });
+
+  describe('toBillingVerifyProfileResponseList', () => {
+    it('maps tokens to billing verify-profile response shape with userId and serviceCode', () => {
+      const { user: _user, ...tokenWithoutUser } = mockToken;
+      const result = service.toBillingVerifyProfileResponseList(
+        [mockToken, tokenWithoutUser] as never,
+        'pub-user-1',
+        'SVC',
+      );
+
+      expect(result).toEqual([
+        {
+          uuid: USER_ID,
+          deviceId: 'device-1',
+          otpVerify: true,
+          profileVerify: true,
+          TokenStatus: 'success',
+          isLogout: false,
+          role: 'user',
+          userId: 'pub-user-1',
+          serviceCode: 'SVC',
+        },
+        {
+          uuid: USER_ID,
+          deviceId: 'device-1',
+          otpVerify: true,
+          profileVerify: true,
+          TokenStatus: 'success',
+          isLogout: false,
+          role: undefined,
+          userId: 'pub-user-1',
+          serviceCode: 'SVC',
+        },
+      ]);
+    });
+  });
 });

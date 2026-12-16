@@ -74,4 +74,10 @@ describe('translateMessage', () => {
       ),
     ).toBe('សំណើ OTP ច្រើនពេក។ សូមរង់ចាំ 45 វិនាទី មុននឹងព្យាយាមម្តងទៀត។');
   });
+
+  it('translates the Authentik username phone-resolution error template', () => {
+    expect(
+      translateMessage('Cannot resolve phone from Authentik username: alice', Language.KM),
+    ).toBe('មិនអាចកំណត់លេខទូរស័ព្ទពីឈ្មោះអ្នកប្រើប្រាស់ Authentik: alice បានទេ');
+  });
 });

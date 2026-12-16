@@ -328,7 +328,7 @@ describe('VerifyTokenController.list', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INTERNAL_SERVER_ERROR',
-        message: 'DB unavailable',
+        message: 'Internal server error',
         state: 'user_verify_token_list',
       }),
     );
