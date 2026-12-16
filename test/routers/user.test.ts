@@ -47,8 +47,11 @@ type RouteLayer = {
   route?: {
     path: string;
     methods: Record<string, boolean>;
+    stack: Array<{ handle: unknown }>;
   };
 };
+
+import { requireAuthForSetup } from '../../src/middleware/userMiddleware';
 
 function routes() {
   return (router.stack as RouteLayer[])
@@ -88,5 +91,13 @@ describe('user router', () => {
       { path: '/billing/verify-token', methods: ['get'] },
       { path: '/billing/verify-profile', methods: ['get'] },
     ]);
+  });
+
+  it('allows onboarding sessions (requireAuthForSetup) on /token/refresh, /logout, and /logout/all', () => {
+    const layers = (router.stack as RouteLayer[]).filter((l) => l.route);
+    for (const path of ['/token/refresh', '/logout', '/logout/all']) {
+      const layer = layers.find((l) => l.route!.path === path);
+      expect(layer?.route!.stack.some((s) => s.handle === requireAuthForSetup)).toBe(true);
+    }
   });
 });

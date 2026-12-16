@@ -119,4 +119,29 @@ describe('requestLogger', () => {
     emitter.emit('finish');
     expect(warnSpy).not.toHaveBeenCalled();
   });
+
+  it('skips fast unmatched 404 probes outside /api/ and /webhook/', () => {
+    const { res, emitter } = makeRes(404);
+    requestLogger(
+      { method: 'GET', path: '/.env', baseUrl: '' } as unknown as Request,
+      res,
+      vi.fn(),
+    );
+    emitter.emit('finish');
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs unmatched 404s under /api/ and /webhook/', () => {
+    const { res, emitter } = makeRes(404);
+    requestLogger(
+      { method: 'GET', path: '/api/user/missing', baseUrl: '' } as unknown as Request,
+      res,
+      vi.fn(),
+    );
+    emitter.emit('finish');
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[request] client error',
+      expect.objectContaining({ route: 'unmatched', status: 404 }),
+    );
+  });
 });

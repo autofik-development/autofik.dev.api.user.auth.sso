@@ -169,6 +169,12 @@ vi.mock('../../src/utils', () => ({
   formatLocalTimestamp: vi.fn((d: Date) =>
     new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19),
   ),
+  resolveAccessTokenExpiresAt: vi.fn((_token: string, fallbackSeconds: number) =>
+    new Date(Date.now() + fallbackSeconds * 1000 + 7 * 60 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .slice(0, 19),
+  ),
   AuthError: class AuthError extends Error {
     constructor(
       public code: string,
@@ -810,6 +816,34 @@ describe('UserAuthService', () => {
       });
     });
 
+    it('throws INVALID_SESSION when the session record is logged out or OTP-unverified', async () => {
+      hoisted.mockFindSessionById.mockResolvedValueOnce({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        isLogout: true,
+        otpVerify: true,
+        user: { id: 'user-1' },
+      });
+
+      const service = new UserAuthService();
+      await expect(service.refreshSession('session-1')).rejects.toMatchObject({
+        code: 'INVALID_SESSION',
+        statusCode: 401,
+      });
+
+      hoisted.mockFindSessionById.mockResolvedValueOnce({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        isLogout: false,
+        otpVerify: false,
+        user: { id: 'user-1' },
+      });
+      await expect(service.refreshSession('session-1')).rejects.toMatchObject({
+        code: 'INVALID_SESSION',
+        statusCode: 401,
+      });
+    });
+
     it('exchanges the stored OAuth2 refresh token for a new access token and rotates the stored token', async () => {
       hoisted.mockFindSessionById.mockResolvedValue({
         id: 'session-1',
@@ -1160,6 +1194,7 @@ describe('UserAuthService', () => {
         id: 'session-b',
         userId: 'user-1',
         status: 'unauth',
+        isLogout: true,
       });
 
       const service = new UserAuthService();
@@ -1168,6 +1203,21 @@ describe('UserAuthService', () => {
       expect(hoisted.mockSessionRevoke).not.toHaveBeenCalled();
       expect(hoisted.mockRevokeAllForUser).not.toHaveBeenCalled();
       expect(hoisted.mockFindByAuthentikSub).not.toHaveBeenCalled();
+    });
+
+    it('revokes an active onboarding (UNAUTH, isLogout=false) session by sid', async () => {
+      hoisted.mockFindByAuthentikSid.mockResolvedValue({
+        id: 'session-onboarding',
+        userId: 'user-1',
+        status: 'unauth',
+        isLogout: false,
+      });
+      hoisted.mockIsBackchannelLogoutSuppressed.mockResolvedValue(false);
+
+      const service = new UserAuthService();
+      await service.handleBackchannelLogout({ sid: 'sid-onboarding' });
+
+      expect(hoisted.mockSessionRevoke).toHaveBeenCalledWith('session-onboarding');
     });
 
     it('ignores a sid notification during the self-inflicted suppress window', async () => {

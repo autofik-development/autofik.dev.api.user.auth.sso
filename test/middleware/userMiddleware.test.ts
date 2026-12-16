@@ -940,3 +940,86 @@ describe.each([
     expect(req.authUser).toBe(user);
   });
 });
+
+describe('logout enforcement, expired JWT diagnostics, and legacy suspended check', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+  });
+
+  it.each([
+    ['requireAuthForSetup', requireAuthForSetup],
+    ['requireAuth', requireAuth],
+    ['requireAuthForVerifyToken', requireAuthForVerifyToken],
+  ])('%s enforces isLogout: false on UUID, bound, and legacy queries', async (_name, middleware) => {
+    hoisted.mockTokenRepoFindOne.mockResolvedValue(null);
+    const { req: uuidReq, res: uuidRes } = makeReqRes(`Bearer ${UUID_SESSION}`);
+    Object.assign(uuidReq, { method: 'GET', baseUrl: '/api/user', route: { path: '/vehicles' } });
+    await middleware(uuidReq, uuidRes, vi.fn());
+    const uuidWhere = (hoisted.mockTokenRepoFindOne.mock.calls[0][0] as Record<string, any>).where;
+    expect(uuidWhere.isLogout).toBe(false);
+
+    vi.clearAllMocks();
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-1');
+    const { req: boundReq, res: boundRes } = makeReqRes(`Bearer ${FAKE_JWT}`);
+    await middleware(boundReq, boundRes, vi.fn());
+    const boundWhere = (hoisted.mockTokenRepoFindOne.mock.calls[0][0] as Record<string, any>).where;
+    expect(boundWhere.isLogout).toBe(false);
+
+    vi.clearAllMocks();
+    hoisted.mockUserRepoFindOne.mockResolvedValue({
+      id: 'user-1',
+      phoneNumber: '+15551234567',
+      role: 'user',
+      userStatus: UserStatus.ACTIVE,
+    });
+    const { req: legacyReq, res: legacyRes } = makeReqRes(`Bearer ${FAKE_JWT}`);
+    Object.assign(legacyReq, { path: '/vehicles' });
+    await middleware(legacyReq, legacyRes, vi.fn());
+    const legacyWhere = (hoisted.mockTokenRepoFindOne.mock.calls[0][0] as Record<string, any>).where;
+    expect(legacyWhere.isLogout).toBe(false);
+  });
+
+  it('logs exp/iat/now/expiredBySec details when JWT is expired', async () => {
+    const expiredJwt = jwt.sign(
+      { preferred_username: '15551234567', iat: 1000, exp: 1300 },
+      JWKS_TEST_SECRET,
+      { algorithm: 'HS256', issuer: ISSUER, audience: AUDIENCE },
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { req, res, status } = makeReqRes(`Bearer ${expiredJwt}`);
+
+    await requireAuthForSetup(req, res, vi.fn());
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(errSpy).toHaveBeenCalledWith(
+      '[requireAuthForSetup] JWT verification failed: "exp" claim timestamp check failed',
+      expect.objectContaining({
+        exp: 1300,
+        iat: 1000,
+        tokenTtlSec: 300,
+        now: expect.any(Number),
+        expiredBySec: expect.any(Number),
+      }),
+    );
+    errSpy.mockRestore();
+  });
+
+  it('rejects a suspended user on the legacy unbound-token path', async () => {
+    hoisted.mockUserRepoFindOne.mockResolvedValue({
+      id: 'user-1',
+      phoneNumber: '+15551234567',
+      role: 'user',
+      userStatus: UserStatus.SUSPENDED,
+    });
+    const { req, res, status, json, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await requireAuthForVerifyToken(req, res, next);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'user not complete profile' }),
+    );
+    expect(next).not.toHaveBeenCalled();
+  });
+});
