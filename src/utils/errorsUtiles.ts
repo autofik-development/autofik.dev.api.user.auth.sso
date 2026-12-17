@@ -47,6 +47,15 @@ export const ErrorCodeUtiles = {
     statusCode: 503,
     message: 'Failed to connect to Authentik server',
   },
+  // The token was valid but its session could not be read: Postgres failed,
+  // or Redis could not say whether the token is still bound to a session.
+  // 503, not 401: the token may be fine, and a client that sees 401 logs the
+  // user out. The billing gateways answer 503 for any 5xx from SSO.
+  SESSION_STORE_UNAVAILABLE: {
+    code: 'SESSION_STORE_UNAVAILABLE',
+    statusCode: 503,
+    message: 'Unable to verify session, please try again',
+  },
   VEHICLE_NOT_FOUND: {
     code: 'VEHICLE_NOT_FOUND',
     statusCode: 404,
