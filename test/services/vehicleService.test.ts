@@ -1,13 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Vehicle } from '../../src/entities';
 
 const hoisted = vi.hoisted(() => ({
   mockRepo: {
     find: vi.fn(async (): Promise<unknown[]> => []),
     findOne: vi.fn(async (): Promise<unknown> => null),
     create: vi.fn((x: unknown) => x),
-    save: vi.fn(async (x: unknown) => ({ id: 'vehicle-1', ...(x as Record<string, unknown>) })),
+    save: vi.fn(async (x: Partial<Vehicle>) => ({ id: 'vehicle-1', ...x })),
     update: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
+  },
+  redis: {
+    hmget: vi.fn(),
+    eval: vi.fn(),
+    multi: vi.fn().mockReturnThis(),
+    del: vi.fn().mockReturnThis(),
+    hset: vi.fn().mockReturnThis(),
+    expire: vi.fn().mockReturnThis(),
+    exec: vi.fn(),
   },
   mockMinioClient: {
     parseObjectKey: vi.fn(),
@@ -19,6 +29,7 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('../../src/config', () => ({
   AppDataSource: { getRepository: vi.fn(() => hoisted.mockRepo) },
   getMinioClient: () => hoisted.mockMinioClient,
+  getRedisClient: () => hoisted.redis,
 }));
 
 import { UserVehicleService } from '../../src/services/userVehicleService';
@@ -34,6 +45,7 @@ const mockVehicle = {
   carModel: 'Camry',
   carModelYear: '2022',
   fuelType: 'petrol' as const,
+  isActive: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -43,10 +55,102 @@ describe('UserVehicleService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    hoisted.redis.hmget.mockResolvedValue([null, null]);
+    hoisted.redis.eval.mockResolvedValue(1);
+    hoisted.redis.exec.mockResolvedValue([]);
     hoisted.mockMinioClient.uploadVehicleImage.mockResolvedValue({
       url: 'https://minio.example/new-vehicle-image.jpg',
     });
     service = new UserVehicleService();
+  });
+
+  describe('vehicle cache', () => {
+    const { redis, mockRepo } = hoisted;
+
+    it('serves owned vehicles from Redis and restores dates', async () => {
+      redis.hmget.mockResolvedValueOnce([null, JSON.stringify([mockVehicle])]);
+      redis.hmget.mockResolvedValueOnce([null, JSON.stringify(mockVehicle)]);
+
+      expect(await service.listVehicles(USER_ID)).toEqual([mockVehicle]);
+      expect(await service.getVehicle(VEHICLE_ID, USER_ID)).toEqual(mockVehicle);
+      expect(mockRepo.find).not.toHaveBeenCalled();
+      expect(mockRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('caches empty lists but always reads fresh data for profile checks', async () => {
+      redis.hmget.mockResolvedValueOnce([null, '[]']);
+      mockRepo.find.mockResolvedValueOnce([mockVehicle]);
+
+      expect(await service.listVehicles(USER_ID)).toEqual([]);
+      expect(await service.listVehicles(USER_ID, { fresh: true })).toEqual([mockVehicle]);
+      expect(redis.hmget).toHaveBeenCalledTimes(1);
+      expect(mockRepo.find).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      'invalid JSON',
+      JSON.stringify({ ...mockVehicle, id: 'another-vehicle' }),
+      JSON.stringify({ ...mockVehicle, userId: OTHER_USER_ID }),
+      JSON.stringify({ ...mockVehicle, updatedAt: 'invalid' }),
+    ])('reloads a malformed or mismatched vehicle from Postgres', async (raw) => {
+      redis.hmget.mockResolvedValueOnce(['version', raw]);
+      mockRepo.findOne.mockResolvedValueOnce(mockVehicle);
+
+      expect(await service.getVehicle(VEHICLE_ID, USER_ID)).toEqual(mockVehicle);
+      expect(mockRepo.findOne).toHaveBeenCalledTimes(1);
+      expect(redis.eval).toHaveBeenCalledTimes(1);
+    });
+
+    it('never serves a list containing a vehicle owned by someone else', async () => {
+      redis.hmget.mockResolvedValueOnce([
+        null,
+        JSON.stringify([{ ...mockVehicle, userId: OTHER_USER_ID }]),
+      ]);
+      mockRepo.find.mockResolvedValueOnce([]);
+      expect(await service.listVehicles(USER_ID)).toEqual([]);
+      expect(mockRepo.find).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to the database if Redis fails or times out', async () => {
+      vi.useFakeTimers();
+      try {
+        redis.hmget.mockRejectedValueOnce(new Error('offline'));
+        redis.hmget.mockReturnValueOnce(new Promise(() => {}));
+        mockRepo.find.mockResolvedValueOnce([mockVehicle]);
+        mockRepo.findOne.mockResolvedValueOnce(mockVehicle);
+
+        expect(await service.listVehicles(USER_ID)).toEqual([mockVehicle]);
+        const pending = service.getVehicle(VEHICLE_ID, USER_ID);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(await pending).toEqual(mockVehicle);
+        expect(redis.eval).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('preserves database results on cache write and invalidation failures', async () => {
+      redis.eval.mockRejectedValueOnce(new Error('offline'));
+      redis.exec.mockRejectedValueOnce(new Error('offline'));
+      mockRepo.findOne.mockResolvedValue(mockVehicle);
+
+      expect(await service.getVehicle(VEHICLE_ID, USER_ID)).toEqual(mockVehicle);
+      await expect(service.deleteVehicle(VEHICLE_ID, USER_ID)).resolves.toBeUndefined();
+      expect(redis.del).toHaveBeenCalledWith(`user:vehicles:v1:${USER_ID}`);
+    });
+
+    it('rechecks ownership in Postgres before mutations even if a cached copy exists', async () => {
+      redis.hmget.mockResolvedValue([null, JSON.stringify(mockVehicle)]);
+      mockRepo.findOne.mockResolvedValue({ ...mockVehicle, userId: OTHER_USER_ID });
+      await expect(service.deleteVehicle(VEHICLE_ID, USER_ID)).rejects.toMatchObject({
+        statusCode: 403,
+      });
+      await expect(service.updateVehicle(VEHICLE_ID, USER_ID, {})).rejects.toMatchObject({
+        statusCode: 403,
+      });
+      expect(redis.hmget).not.toHaveBeenCalled();
+      expect(redis.del).not.toHaveBeenCalled();
+    });
   });
 
   describe('listVehicles', () => {
@@ -89,6 +193,7 @@ describe('UserVehicleService', () => {
         code: 'VEHICLE_NOT_FOUND',
         statusCode: 404,
       });
+      expect(hoisted.redis.eval).not.toHaveBeenCalled();
     });
 
     it('throws VEHICLE_FORBIDDEN (403) when the vehicle belongs to a different user', async () => {
@@ -98,6 +203,7 @@ describe('UserVehicleService', () => {
         code: 'VEHICLE_FORBIDDEN',
         statusCode: 403,
       });
+      expect(hoisted.redis.eval).not.toHaveBeenCalled();
     });
   });
 

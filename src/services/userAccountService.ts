@@ -1,4 +1,5 @@
 import { AppDataSource, getMinioClient } from '../config';
+import { invalidateVehicles } from './vehicleCache';
 import { DeletedUser, User, UserProfile, VerifyToken } from '../entities';
 import { AuthError, AuthentikServiceUtiles, ErrorCodeUtiles, formatLocalTimestamp } from '../utils';
 
@@ -47,8 +48,8 @@ export class UserAccountService {
       return owned;
     });
 
-    // Both after the commit: neither can be rolled back, and neither should
-    // happen for an account that is still there.
+    // Clean up only after the transaction commits.
+    await invalidateVehicles(user.id);
     await this.removeAuthentikAccess(user, sessions);
     await this.deleteImages(user.id);
     console.log(`[UserAccountService.deleteAccount] userId=${user.id} deleted`);

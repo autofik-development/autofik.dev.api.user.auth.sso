@@ -100,7 +100,7 @@ export class UserProfileController {
       // instead of loading the profile and counting vehicles separately.
       const [profile, vehicles] = await Promise.all([
         this.userService.getProfile(auth.sub),
-        this.vehicleService.listVehicles(auth.sub),
+        this.vehicleService.listVehicles(auth.sub, { fresh: true }),
       ]);
 
       if (!this.userService.isProfileAndVehicleComplete(profile, vehicles.length)) {

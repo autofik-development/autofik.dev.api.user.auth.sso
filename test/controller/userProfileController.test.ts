@@ -268,7 +268,7 @@ describe('UserProfileController.getProfile', () => {
 
     await controller.getProfile(req, res);
 
-    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1', { fresh: true });
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -912,7 +912,7 @@ describe('UserProfileController.getProfile database round trips', () => {
     await pending;
     expect(status).toHaveBeenCalledWith(200);
     expect(hoisted.mockGetProfile).toHaveBeenCalledWith('user-1');
-    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1');
+    expect(hoisted.mockListVehicles).toHaveBeenCalledWith('user-1', { fresh: true });
   });
 
   it('loads the profile once and judges completeness from the loaded rows', async () => {

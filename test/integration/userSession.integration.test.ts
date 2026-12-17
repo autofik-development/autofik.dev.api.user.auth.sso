@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { req as request } from './helpers/request';
+import { req as request, TEST_SERVICE_CODE } from './helpers/request';
 
 // Session lifecycle (refresh/logout/logout-all) against real Postgres +
 // Redis. Sessions are seeded directly via TypeORM rather than through a full
@@ -65,6 +65,37 @@ describe('user session lifecycle (integration)', () => {
   afterEach(async () => {
     await getRedisClient().flushdb();
   });
+
+  it.each([
+    { path: 'verify-token', change: { profileVerify: false }, status: 401, code: 'unauthorized' },
+    {
+      path: 'billing/verify-token',
+      change: { otpVerify: false },
+      status: 403,
+      code: 'OTP_NOT_VERIFIED',
+    },
+    {
+      path: 'billing/verify-profile',
+      change: { profileVerify: false },
+      status: 403,
+      code: 'PROFILE_NOT_VERIFIED',
+    },
+  ])(
+    'GET /$path rechecks verification after a successful request',
+    async ({ path, change, status, code }) => {
+      const { user, session } = await seedActiveSession();
+      await AppDataSource.getRepository(User).update(user.id, { serviceCode: TEST_SERVICE_CODE });
+      const verify = () =>
+        request(app).get(`/api/user/${path}`).set('Authorization', `Bearer ${session.id}`);
+
+      await verify().expect(200);
+      await AppDataSource.getRepository(VerifyToken).update(session.id, change);
+
+      const response = await verify().expect(status);
+      expect(response.body.code).toBe(code);
+      expect(response.body).not.toHaveProperty('data');
+    },
+  );
 
   it('refresh mints new tokens via the mocked Authentik call and updates the row', async () => {
     const { session } = await seedActiveSession();

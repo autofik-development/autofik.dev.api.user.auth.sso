@@ -2,6 +2,7 @@ import { Vehicle } from '../entities';
 import { UserVehicleRepository } from '../repositories';
 import { AuthError, ErrorCodeUtiles } from '../utils';
 import { getMinioClient } from '../config';
+import { invalidateVehicles, withVehicleCache } from './vehicleCache';
 
 export type VehicleInput = {
   carBrand?: string;
@@ -20,11 +21,17 @@ export class UserVehicleService {
     this.repo = new UserVehicleRepository();
   }
 
-  async listVehicles(userId: string): Promise<Vehicle[]> {
-    return await this.repo.findByUserId(userId);
+  async listVehicles(userId: string, options?: { fresh?: boolean }): Promise<Vehicle[]> {
+    const load = () => this.repo.findByUserId(userId);
+    return options?.fresh ? load() : withVehicleCache(userId, undefined, load);
   }
 
   async getVehicle(vehicleId: string, userId: string): Promise<Vehicle> {
+    return withVehicleCache(userId, vehicleId, () => this.loadOwnedVehicle(vehicleId, userId));
+  }
+
+  // Authorize mutations against the current database row, even when a GET is cached.
+  private async loadOwnedVehicle(vehicleId: string, userId: string): Promise<Vehicle> {
     const vehicle = await this.repo.findById(vehicleId);
     if (!vehicle) {
       throw new AuthError(
@@ -44,7 +51,9 @@ export class UserVehicleService {
   }
 
   async createVehicle(userId: string, data: VehicleInput): Promise<Vehicle> {
-    return await this.repo.create({ userId, ...data });
+    const vehicle = await this.repo.create({ userId, ...data });
+    await invalidateVehicles(userId);
+    return vehicle;
   }
 
   async updateVehicle(
@@ -52,14 +61,16 @@ export class UserVehicleService {
     userId: string,
     data: Partial<VehicleInput>,
   ): Promise<Vehicle> {
-    await this.getVehicle(vehicleId, userId);
+    await this.loadOwnedVehicle(vehicleId, userId);
     await this.repo.update(vehicleId, data);
-    return (await this.repo.findById(vehicleId)) as Vehicle;
+    await invalidateVehicles(userId);
+    return this.loadOwnedVehicle(vehicleId, userId);
   }
 
   async deleteVehicle(vehicleId: string, userId: string): Promise<void> {
-    await this.getVehicle(vehicleId, userId);
+    await this.loadOwnedVehicle(vehicleId, userId);
     await this.repo.delete(vehicleId);
+    await invalidateVehicles(userId);
   }
 
   // Used on create — there's no existing vehicle row/image to clean up yet.
@@ -88,7 +99,7 @@ export class UserVehicleService {
     contentType: string,
     originalName: string,
   ): Promise<string> {
-    const existing = await this.getVehicle(vehicleId, userId);
+    const existing = await this.loadOwnedVehicle(vehicleId, userId);
     const minioClient = getMinioClient();
 
     if (existing.image) {
