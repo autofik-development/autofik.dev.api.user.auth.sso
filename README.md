@@ -75,6 +75,17 @@ DB_SSL=false
 # Redis
 REDIS_URL=redis://localhost:6379
 
+# Response cache for GET /verify-profile, /verify-token, /billing/verify-profile
+# and /billing/verify-token, per pod. Seconds a 200 response is reused; after a
+# logout or profile change, other pods may answer with the old result for up to
+# this long. 0 turns it off.
+VERIFY_CACHE_TTL_SECONDS=5
+# Which of those endpoints to cache, comma-separated (blank = all). For example,
+# leave out billing-verify-profile,billing-verify-token to keep billing uncached.
+VERIFY_CACHE_ENDPOINTS=verify-profile,verify-token,billing-verify-profile,billing-verify-token
+# Most cached responses per pod (~2 KB each; 10000 is about 20 MB at most).
+VERIFY_CACHE_MAX_ENTRIES=10000
+
 # Authentik
 AUTHENTIK_URL=https://your-authentik-instance.com
 AUTHENTIK_CLIENT_ID=your_client_id
