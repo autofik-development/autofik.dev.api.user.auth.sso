@@ -27,13 +27,21 @@ const hoisted = vi.hoisted(() => {
     // Default: no Redis binding — JWTs take the legacy preferred_username path,
     // matching the pre-binding behavior the older tests were written against.
     mockResolveAccessTokenSession: vi.fn(async (): Promise<string | null> => null),
+    // Passes through to the real verifier (driven by the jose mock below);
+    // a test overrides it only to fail the verification step itself.
+    mockVerifyAuthentikJwt: vi.fn(),
   };
 });
 
-vi.mock('../../src/utils', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/utils')>()),
-  resolveAccessTokenSession: hoisted.mockResolveAccessTokenSession,
-}));
+vi.mock('../../src/utils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/utils')>();
+  hoisted.mockVerifyAuthentikJwt.mockImplementation(actual.verifyAuthentikJwt);
+  return {
+    ...actual,
+    resolveAccessTokenSession: hoisted.mockResolveAccessTokenSession,
+    verifyAuthentikJwt: hoisted.mockVerifyAuthentikJwt,
+  };
+});
 
 vi.mock('../../src/config/postgresqlConfigs', () => ({
   AppDataSource: {
@@ -65,6 +73,7 @@ import {
   requireAuthForVerifyToken,
 } from '../../src/middleware/userMiddleware';
 import { TokenStatus, UserStatus } from '../../src/enum';
+import { SessionStoreUnavailableError } from '../../src/utils';
 
 // The JWKS mock will return this string as the "public key".
 // We sign our test JWTs with the same string so jwt.verify passes natively —
@@ -169,11 +178,14 @@ describe('requireAuthForSetup', () => {
       });
     });
 
-    it('returns 401 when the DB lookup throws', async () => {
+    it('returns 503 (retryable), not 401, when the DB lookup throws', async () => {
       hoisted.mockTokenRepoFindOne.mockRejectedValue(new Error('DB unavailable'));
-      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${UUID_SESSION}`);
       await requireAuthForSetup(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'SESSION_STORE_UNAVAILABLE' }),
+      );
       expect(next).not.toHaveBeenCalled();
     });
   });
@@ -204,13 +216,14 @@ describe('requireAuthForSetup', () => {
       expect(next).not.toHaveBeenCalled();
     });
 
-    it('returns 401 and handles a non-Error rejection from the JWT path gracefully', async () => {
+    it('returns 503 and handles a non-Error rejection from the session lookup gracefully', async () => {
       hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
       hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce('redis exploded');
       const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
       await requireAuthForSetup(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
       expect(next).not.toHaveBeenCalled();
+      expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
     });
 
     it('returns 401 when no local user matches the JWT preferred_username', async () => {
@@ -434,11 +447,14 @@ describe('requireAuth', () => {
       });
     });
 
-    it('returns 401 when the DB lookup throws', async () => {
+    it('returns 503 (retryable), not 401, when the DB lookup throws', async () => {
       hoisted.mockTokenRepoFindOne.mockRejectedValue(new Error('DB unavailable'));
-      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${UUID_SESSION}`);
       await requireAuth(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'SESSION_STORE_UNAVAILABLE' }),
+      );
       expect(next).not.toHaveBeenCalled();
     });
   });
@@ -471,13 +487,14 @@ describe('requireAuth', () => {
       expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
     });
 
-    it('returns 401 and handles a non-Error rejection from the JWT path gracefully', async () => {
+    it('returns 503 and handles a non-Error rejection from the session lookup gracefully', async () => {
       hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
       hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce('redis exploded');
       const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
       await requireAuth(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
       expect(next).not.toHaveBeenCalled();
+      expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
     });
 
     it('returns 401 when no local user matches the JWT preferred_username', async () => {
@@ -718,11 +735,14 @@ describe('requireAuthForVerifyToken', () => {
       });
     });
 
-    it('returns 401 when the DB lookup throws', async () => {
+    it('returns 503 (retryable), not 401, when the DB lookup throws', async () => {
       hoisted.mockTokenRepoFindOne.mockRejectedValue(new Error('DB unavailable'));
-      const { req, res, next, status } = makeReqRes(`Bearer ${UUID_SESSION}`);
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${UUID_SESSION}`);
       await requireAuthForVerifyToken(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'SESSION_STORE_UNAVAILABLE' }),
+      );
       expect(next).not.toHaveBeenCalled();
     });
   });
@@ -745,13 +765,14 @@ describe('requireAuthForVerifyToken', () => {
       expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
     });
 
-    it('returns 401 and handles a non-Error rejection from the JWT path gracefully', async () => {
+    it('returns 503 and handles a non-Error rejection from the session lookup gracefully', async () => {
       hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
       hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce('redis exploded');
       const { req, res, next, status } = makeReqRes(`Bearer ${FAKE_JWT}`);
       await requireAuthForVerifyToken(req, res, next);
-      expect(status).toHaveBeenCalledWith(401);
+      expect(status).toHaveBeenCalledWith(503);
       expect(next).not.toHaveBeenCalled();
+      expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
     });
 
     it('returns 401 when no local user matches the JWT preferred_username', async () => {
@@ -938,5 +959,156 @@ describe.each([
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(req.authUser).toBe(user);
+  });
+});
+
+// ── Session store failures ───────────────────────────────────────────────────
+// Once the token itself is proven valid, failing to read its session is the
+// server's problem, not the caller's: 503, so the gateways and the app retry
+// instead of logging the user out (a 401 made every database or Redis hiccup
+// look like a bad token). A Redis that cannot answer never sends the token to
+// the legacy fallback, which picks whichever of the user's sessions changed
+// last and would let a revoked token back in.
+
+describe.each([
+  ['requireAuthForSetup', requireAuthForSetup],
+  ['requireAuth', requireAuth],
+  ['requireAuthForVerifyToken', requireAuthForVerifyToken],
+])('%s when the session store cannot be read', (name, middleware) => {
+  const LEGACY_USER = { id: 'user-1', phoneNumber: '+15551234567', role: 'user' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+  });
+
+  async function expectSessionStoreUnavailable(authHeader: string) {
+    const { req, res, next, status, json } = makeReqRes(authHeader);
+    await middleware(req, res, next);
+    expect(status).toHaveBeenCalledWith(503);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'failure',
+        code: 'SESSION_STORE_UNAVAILABLE',
+        message: 'Unable to verify session, please try again',
+      }),
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(req.auth).toBeUndefined();
+  }
+
+  it('answers 503 when Redis cannot say whether the token is bound — no legacy fallback', async () => {
+    hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce(
+      new SessionStoreUnavailableError(new Error('redis timeout')),
+    );
+
+    await expectSessionStoreUnavailable(`Bearer ${FAKE_JWT}`);
+
+    expect(hoisted.mockUserRepoFindOne).not.toHaveBeenCalled();
+    expect(hoisted.mockTokenRepoFindOne).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 when the bound session lookup throws', async () => {
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce('bound-session-1');
+    hoisted.mockTokenRepoFind.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+
+    await expectSessionStoreUnavailable(`Bearer ${FAKE_JWT}`);
+  });
+
+  it('answers 503 when the legacy user lookup throws', async () => {
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce(null);
+    hoisted.mockUserRepoFindOne.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+
+    await expectSessionStoreUnavailable(`Bearer ${FAKE_JWT}`);
+  });
+
+  it('answers 503 when the legacy session lookup throws', async () => {
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce(null);
+    hoisted.mockUserRepoFindOne.mockResolvedValueOnce(LEGACY_USER);
+    hoisted.mockTokenRepoFindOne.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'));
+
+    await expectSessionStoreUnavailable(`Bearer ${FAKE_JWT}`);
+  });
+
+  it('logs the cause as a session lookup failure, never as a bad JWT, and never the token', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce(
+        new SessionStoreUnavailableError(new Error('redis timeout')),
+      );
+      const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+      await middleware(req, res, next);
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        `[${name}] session lookup failed:`,
+        'Session store unavailable: redis timeout',
+      );
+      const logged = JSON.stringify(errorSpy.mock.calls);
+      expect(logged).not.toContain('JWT verification failed');
+      expect(logged).not.toContain(FAKE_JWT);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('still answers 401 for a token that fails verification, without reading the session store', async () => {
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => 'wrong-secret' });
+    const { req, res, next, status, json } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+    expect(next).not.toHaveBeenCalled();
+    expect(hoisted.mockResolveAccessTokenSession).not.toHaveBeenCalled();
+  });
+
+  it('never lets the legacy fallback pick a logged-out session', async () => {
+    hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce(null);
+    hoisted.mockUserRepoFindOne.mockResolvedValueOnce(LEGACY_USER);
+    hoisted.mockTokenRepoFindOne.mockResolvedValueOnce({ id: 'session-1', deviceId: 'device-1' });
+    const { req, res, next } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+    await middleware(req, res, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    const { where } = hoisted.mockTokenRepoFindOne.mock.calls[0][0] as {
+      where: Record<string, unknown>;
+    };
+    expect(where).toMatchObject({ userId: 'user-1', isLogout: false });
+    expect(where.expiresAt).toBeDefined();
+  });
+});
+
+// ── JWT verification failures ────────────────────────────────────────────────
+// Only the verification step decides 401 (or 503 for Authentik's keys), and
+// it copes with a rejection that is not an Error.
+
+describe.each([
+  ['requireAuthForSetup', requireAuthForSetup],
+  ['requireAuth', requireAuth],
+  ['requireAuthForVerifyToken', requireAuthForVerifyToken],
+])('%s when JWT verification itself fails', (name, middleware) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns 401 and handles a non-Error rejection from the JWT path gracefully', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      hoisted.mockVerifyAuthentikJwt.mockRejectedValueOnce('jwt exploded');
+      const { req, res, next, status, json } = makeReqRes(`Bearer ${FAKE_JWT}`);
+
+      await middleware(req, res, next);
+
+      expect(status).toHaveBeenCalledWith(401);
+      expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+      expect(next).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(`[${name}] JWT verification failed:`, 'jwt exploded');
+      expect(hoisted.mockResolveAccessTokenSession).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

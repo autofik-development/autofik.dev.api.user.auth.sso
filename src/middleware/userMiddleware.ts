@@ -59,6 +59,36 @@ function logJwtFailure(tag: string, err: unknown): void {
   }
 }
 
+// Verifies the Authentik access token itself: signature, issuer, audience,
+// expiry. A token that fails is the caller's problem (401), except Authentik's
+// signing keys being unreachable (503). Undefined once the failure has been
+// answered.
+async function verifiedJwtPayload(
+  tag: string,
+  token: string,
+  res: Response,
+): Promise<Record<string, unknown> | undefined> {
+  try {
+    return await verifyAuthentikJwt(token);
+  } catch (err) {
+    logJwtFailure(tag, err);
+    rejectAuth(res, err);
+    return undefined;
+  }
+}
+
+// The caller's session could not be read - Postgres failed, or Redis could
+// not say whether the token is still bound to a session - so whether they are
+// still logged in is unknown. 503, so the gateways and the app retry instead
+// of logging the user out: a 401 here turned every database or Redis hiccup
+// (a cold start, a failover) into "log in again". The log line names the
+// cause, never the token.
+function rejectSessionLookup(res: Response, tag: string, err: unknown): void {
+  console.error(`[${tag}] session lookup failed:`, err instanceof Error ? err.message : err);
+  const { message, code, statusCode } = ErrorCodeUtiles.SESSION_STORE_UNAVAILABLE;
+  ApiResponse.failure(res, message, code, statusCode);
+}
+
 // Loads a session together with its user. Deliberately find(), not
 // findOne(): findOne() adds LIMIT 1, and TypeORM runs any LIMIT-plus-join query
 // as two sequential queries (distinct ids first, then the rows). Every caller
@@ -116,16 +146,19 @@ export async function requireAuthForSetup(
       req.authUser = session.user;
 
       next();
-    } catch {
-      UNAUTHORIZED(res);
+    } catch (err) {
+      rejectSessionLookup(res, 'requireAuthForSetup', err);
     }
     return;
   }
 
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
+  const payload = await verifiedJwtPayload('requireAuthForSetup', token, res);
+  if (!payload) return;
+  const preferredUsername = payload.preferred_username as string | undefined;
 
+  // The token itself is valid from here on: failing to read its session is
+  // not the caller's fault (see rejectSessionLookup).
+  try {
     const boundSessionId = await resolveAccessTokenSession(token);
     if (boundSessionId === ACCESS_TOKEN_REVOKED) {
       UNAUTHORIZED(res);
@@ -173,9 +206,14 @@ export async function requireAuthForSetup(
       return;
     }
 
+    // Never a logged-out session, in any of the three guards. Logout keeps the
+    // row and its expiresAt, so the newest row can be another device's
+    // logged-out session, which would then stand in for this token. requireAuth
+    // also asks for status SUCCESS, which logout clears, but a profile or
+    // vehicle update recomputes a session's status without looking at the flag.
     const tokenRepo = AppDataSource.getRepository(VerifyToken);
     const session = await tokenRepo.findOne({
-      where: { userId: user.id, expiresAt: MoreThan(new Date()) },
+      where: { userId: user.id, isLogout: false, expiresAt: MoreThan(new Date()) },
       order: { updatedAt: 'DESC' },
     });
 
@@ -194,8 +232,7 @@ export async function requireAuthForSetup(
 
     next();
   } catch (err) {
-    logJwtFailure('requireAuthForSetup', err);
-    rejectAuth(res, err);
+    rejectSessionLookup(res, 'requireAuthForSetup', err);
   }
 }
 
@@ -242,17 +279,20 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       req.authUser = session.user;
 
       next();
-    } catch {
-      UNAUTHORIZED(res);
+    } catch (err) {
+      rejectSessionLookup(res, 'requireAuth', err);
     }
     return;
   }
 
   // Access token path: Authentik JWT verified via JWKS
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
+  const payload = await verifiedJwtPayload('requireAuth', token, res);
+  if (!payload) return;
+  const preferredUsername = payload.preferred_username as string | undefined;
 
+  // The token itself is valid from here on: failing to read its session is
+  // not the caller's fault (see rejectSessionLookup).
+  try {
     const boundSessionId = await resolveAccessTokenSession(token);
     if (boundSessionId === ACCESS_TOKEN_REVOKED) {
       UNAUTHORIZED(res);
@@ -301,9 +341,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
+    // Never a logged-out session (see requireAuthForSetup).
     const tokenRepo = AppDataSource.getRepository(VerifyToken);
     const session = await tokenRepo.findOne({
-      where: { userId: user.id, status: TokenStatus.SUCCESS, expiresAt: MoreThan(new Date()) },
+      where: {
+        userId: user.id,
+        status: TokenStatus.SUCCESS,
+        isLogout: false,
+        expiresAt: MoreThan(new Date()),
+      },
       order: { updatedAt: 'DESC' },
     });
 
@@ -322,8 +368,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     next();
   } catch (err) {
-    logJwtFailure('requireAuth', err);
-    rejectAuth(res, err);
+    rejectSessionLookup(res, 'requireAuth', err);
   }
 }
 
@@ -369,17 +414,20 @@ export async function requireAuthForVerifyToken(
       req.authUser = session.user;
 
       next();
-    } catch {
-      UNAUTHORIZED(res);
+    } catch (err) {
+      rejectSessionLookup(res, 'requireAuthForVerifyToken', err);
     }
     return;
   }
 
   // Access token path: Authentik JWT verified via JWKS
-  try {
-    const payload = await verifyAuthentikJwt(token);
-    const preferredUsername = payload.preferred_username as string | undefined;
+  const payload = await verifiedJwtPayload('requireAuthForVerifyToken', token, res);
+  if (!payload) return;
+  const preferredUsername = payload.preferred_username as string | undefined;
 
+  // The token itself is valid from here on: failing to read its session is
+  // not the caller's fault (see rejectSessionLookup).
+  try {
     const boundSessionId = await resolveAccessTokenSession(token);
     if (boundSessionId === ACCESS_TOKEN_REVOKED) {
       UNAUTHORIZED(res);
@@ -426,9 +474,10 @@ export async function requireAuthForVerifyToken(
       return;
     }
 
+    // Never a logged-out session (see requireAuthForSetup).
     const tokenRepo = AppDataSource.getRepository(VerifyToken);
     const session = await tokenRepo.findOne({
-      where: { userId: user.id, expiresAt: MoreThan(new Date()) },
+      where: { userId: user.id, isLogout: false, expiresAt: MoreThan(new Date()) },
       order: { updatedAt: 'DESC' },
     });
 
@@ -447,7 +496,6 @@ export async function requireAuthForVerifyToken(
 
     next();
   } catch (err) {
-    logJwtFailure('requireAuthForVerifyToken', err);
-    rejectAuth(res, err);
+    rejectSessionLookup(res, 'requireAuthForVerifyToken', err);
   }
 }

@@ -29,7 +29,10 @@ vi.mock('../../src/config/redisConfig', () => ({
 
 import { TokenStatus } from '../../src/enum';
 import {
+  ACCESS_TOKEN_LOOKUP_TIMEOUT_MS,
+  ACCESS_TOKEN_REVOKED,
   SessionServiceUtiles,
+  SessionStoreUnavailableError,
   bindAccessTokenToSession,
   resolveAccessTokenSession,
   rememberAuthentikTokenPk,
@@ -544,18 +547,55 @@ describe('resolveAccessTokenSession', () => {
     expect(result).toBe('session-42');
   });
 
-  it('returns null when Redis takes longer than the internal timeout window', async () => {
-    // A promise that never settles forces withTimeout's race to be decided by
-    // its internal setTimeout branch instead of the real Redis call.
-    hoisted.mockRedis.get.mockImplementationOnce(() => new Promise<string | null>(() => {}));
-    const result = await resolveAccessTokenSession('access-tok');
-    expect(result).toBeNull();
-  }, 2000);
+  it('returns the revoked sentinel for a token marked revoked', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce(ACCESS_TOKEN_REVOKED);
+    await expect(resolveAccessTokenSession('access-tok')).resolves.toBe(ACCESS_TOKEN_REVOKED);
+  });
 
-  it('returns null when Redis is unavailable (best-effort contract)', async () => {
+  it('returns null only when Redis answers that the token has no binding', async () => {
+    hoisted.mockRedis.get.mockResolvedValueOnce(null);
+    await expect(resolveAccessTokenSession('access-tok')).resolves.toBeNull();
+  });
+
+  // "No answer" is not "no binding": the token may have been revoked, so the
+  // middleware must not take the legacy fallback for it (it answers 503).
+  it('throws SessionStoreUnavailableError when Redis does not answer within the lookup budget', async () => {
+    vi.useFakeTimers();
+    try {
+      // A promise that never settles forces withTimeout's race to be decided by
+      // its internal setTimeout branch instead of the real Redis call.
+      hoisted.mockRedis.get.mockImplementationOnce(() => new Promise<string | null>(() => {}));
+      let settled: unknown;
+      const lookup = resolveAccessTokenSession('access-tok').catch((err: unknown) => {
+        settled = err;
+      });
+
+      // The 300ms budget of the best-effort writes is not enough to fail auth on
+      await vi.advanceTimersByTimeAsync(ACCESS_TOKEN_LOOKUP_TIMEOUT_MS - 1);
+      expect(settled).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await lookup;
+      expect(settled).toBeInstanceOf(SessionStoreUnavailableError);
+      expect((settled as Error).message).toBe('Session store unavailable: redis timeout');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('throws SessionStoreUnavailableError when Redis fails', async () => {
     hoisted.mockRedis.get.mockRejectedValueOnce(new Error('redis down'));
-    const result = await resolveAccessTokenSession('access-tok');
-    expect(result).toBeNull();
+    const err = await resolveAccessTokenSession('access-tok').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SessionStoreUnavailableError);
+    expect((err as Error).message).toBe('Session store unavailable: redis down');
+  });
+
+  it('keeps the cause of a non-Error failure in the message', async () => {
+    hoisted.mockRedis.get.mockRejectedValueOnce('ECONNRESET');
+    const err = await resolveAccessTokenSession('access-tok').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SessionStoreUnavailableError);
+    expect((err as Error).name).toBe('SessionStoreUnavailableError');
+    expect((err as Error).message).toBe('Session store unavailable: ECONNRESET');
   });
 });
 
