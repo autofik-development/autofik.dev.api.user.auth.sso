@@ -12,6 +12,7 @@ import {
   ACCESS_TOKEN_REVOKED,
   verifyAuthentikJwt,
   isAuthKeysUnavailable,
+  describeJwtClaimFailure,
 } from '../utils';
 
 declare global {
@@ -45,6 +46,18 @@ const rejectAuth = (res: Response, err: unknown) =>
         ErrorCodeUtiles.AUTHENTIK_CONNECTION_ERROR.statusCode,
       )
     : UNAUTHORIZED(res);
+
+// Keeps the existing log line and, when the token failed on a claim, adds
+// what the token carried (its iss, aud or exp) so the cause can be traced.
+function logJwtFailure(tag: string, err: unknown): void {
+  const message = err instanceof Error ? err.message : err;
+  const details = describeJwtClaimFailure(err);
+  if (details) {
+    console.error(`[${tag}] JWT verification failed:`, message, details);
+  } else {
+    console.error(`[${tag}] JWT verification failed:`, message);
+  }
+}
 
 // Loads a session together with its user. Deliberately find(), not
 // findOne(): findOne() adds LIMIT 1, and TypeORM runs any LIMIT-plus-join query
@@ -181,10 +194,7 @@ export async function requireAuthForSetup(
 
     next();
   } catch (err) {
-    console.error(
-      '[requireAuthForSetup] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
+    logJwtFailure('requireAuthForSetup', err);
     rejectAuth(res, err);
   }
 }
@@ -312,10 +322,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     next();
   } catch (err) {
-    console.error(
-      '[requireAuth] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
+    logJwtFailure('requireAuth', err);
     rejectAuth(res, err);
   }
 }
@@ -440,10 +447,7 @@ export async function requireAuthForVerifyToken(
 
     next();
   } catch (err) {
-    console.error(
-      '[requireAuthForVerifyToken] JWT verification failed:',
-      err instanceof Error ? err.message : err,
-    );
+    logJwtFailure('requireAuthForVerifyToken', err);
     rejectAuth(res, err);
   }
 }
