@@ -72,17 +72,52 @@ export async function warmAuthentikJwks(): Promise<void> {
   }
 }
 
+const defaultIssuer = () => `${baseUrl}/application/o/${slug}/`;
+
 export async function verifyAuthentikJwt(
   token: string,
   audience?: string,
   issuer?: string,
 ): Promise<Record<string, unknown>> {
   const { payload } = await jwtVerify(token, resolveKey, {
-    issuer: issuer || `${baseUrl}/application/o/${slug}/`,
+    issuer: issuer || defaultIssuer(),
     audience: audience || process.env.AUTHENTIK_CLIENT_ID,
     clockTolerance: CLOCK_TOLERANCE_SECONDS,
   });
   return payload as Record<string, unknown>;
+}
+
+// For a token rejected on one of its claims, says what the token carried and
+// what was expected. jose's message alone ("unexpected "iss" claim value")
+// cannot tell a token from another Authentik application or hostname apart
+// from a misconfigured AUTHENTIK_URL / AUTHENTIK_APP_SLUG. Only iss, aud and
+// exp are reported: never sub or preferred_username, which identify the user.
+// Undefined for any other failure (bad signature, Authentik unreachable).
+// Assumes the default issuer and audience, as the auth middleware uses.
+export function describeJwtClaimFailure(err: unknown): Record<string, unknown> | undefined {
+  if (
+    !(err instanceof joseErrors.JWTClaimValidationFailed) &&
+    !(err instanceof joseErrors.JWTExpired)
+  ) {
+    return undefined;
+  }
+  const { claim, payload } = err;
+  switch (claim) {
+    case 'iss':
+      return { claim, got: payload.iss, expected: defaultIssuer() };
+    case 'aud':
+      return { claim, got: payload.aud, expected: process.env.AUTHENTIK_CLIENT_ID };
+    case 'exp':
+      return typeof payload.exp === 'number'
+        ? {
+            claim,
+            expiredAt: new Date(payload.exp * 1000).toISOString(),
+            expiredSecondsAgo: Math.floor(Date.now() / 1000) - payload.exp,
+          }
+        : { claim };
+    default:
+      return { claim };
+  }
 }
 
 const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';

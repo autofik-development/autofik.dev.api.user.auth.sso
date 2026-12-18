@@ -921,6 +921,35 @@ describe('UserAuthService', () => {
       expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
     });
 
+    it('still refreshes, leaving the claimed token alone, when Redis cannot say who owns it', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      // The binding lookup fails closed (SessionStoreUnavailableError) instead
+      // of answering null; unconfirmed ownership is no ownership
+      hoisted.mockResolveAccessTokenSession.mockRejectedValueOnce(
+        new Error('Session store unavailable: redis timeout'),
+      );
+
+      const service = new UserAuthService();
+      const result = await service.refreshSession('session-1', 'old-jwt');
+
+      expect(result.accessToken).toBe('refreshed-jwt');
+      expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
+      expect(hoisted.mockBindAccessTokenToSession).toHaveBeenCalledWith(
+        'refreshed-jwt',
+        'session-1',
+        1800,
+      );
+    });
+
     it('deletes the Authentik row remembered by the previous mint and records the new one', async () => {
       hoisted.mockFindSessionById.mockResolvedValue({
         id: 'session-1',

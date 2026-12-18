@@ -22,11 +22,33 @@ export function formatLocalTimestamp(date: Date): string {
 // stays usable until expiry even after its session is revoked. These Redis
 // mappings tie each issued token to the exact session that minted it, letting
 // the middleware reject a token the moment its session dies (logout) or it is
-// superseded (profile-update rotation). All operations are best-effort with a
-// short timeout: if Redis is unavailable the middleware falls back to the
-// legacy any-live-session check instead of failing auth entirely.
+// superseded (profile-update rotation). The writes are best-effort with a
+// short timeout. The one read authentication waits on is not: when Redis
+// cannot answer, resolveAccessTokenSession throws SessionStoreUnavailableError
+// and the middleware answers 503. "No answer" is not "no binding" - the token
+// may have been revoked - so only a token Redis confirms has no binding takes
+// the legacy any-live-session check.
 
 export const ACCESS_TOKEN_REVOKED = 'revoked';
+
+// Thrown when Redis could not say whether an access token is bound to a
+// session: it failed, or did not answer within the lookup's budget. That is
+// neither the token's fault nor proof that it is unbound, so the middleware
+// answers 503 rather than falling back to the legacy check, which picks
+// whichever session of the user's changed last (it could be another device's)
+// and would let a revoked token back in.
+export class SessionStoreUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(`Session store unavailable: ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'SessionStoreUnavailableError';
+  }
+}
+
+// The budget of the binding lookup in resolveAccessTokenSession. A miss there
+// fails the request, unlike the best-effort writes (300ms), so it gets more
+// room: a reconnect after Redis restarts, or a short event-loop stall, should
+// not cost a 503. Still well inside the gateways' 3s limit on one SSO call.
+export const ACCESS_TOKEN_LOOKUP_TIMEOUT_MS = 1000;
 
 // Only used when a binding key carries no usable TTL. Matches Authentik's
 // current 1h access-token lifetime plus a minute of margin; the normal path
@@ -95,11 +117,17 @@ export async function markAccessTokenRevoked(
   }
 }
 
+// The session the access token is bound to, ACCESS_TOKEN_REVOKED for a token
+// marked revoked, or null only when Redis answered that the token has no
+// binding. Throws SessionStoreUnavailableError when Redis could not answer.
 export async function resolveAccessTokenSession(accessToken: string): Promise<string | null> {
   try {
-    return await withTimeout(getRedisClient().get(accessTokenKey(accessToken)));
-  } catch {
-    return null;
+    return await withTimeout(
+      getRedisClient().get(accessTokenKey(accessToken)),
+      ACCESS_TOKEN_LOOKUP_TIMEOUT_MS,
+    );
+  } catch (err) {
+    throw new SessionStoreUnavailableError(err);
   }
 }
 
@@ -260,10 +288,10 @@ export class SessionServiceUtiles {
     opts?: { profileVerify?: boolean; expiresIn?: number; authentikSessionUuid?: string },
   ): Promise<IssuedTokens> {
     // Revoke the bound access token of any session being replaced so the old
-    // AT is rejected even via the legacy fallback when Redis was unavailable at
-    // the moment of re-login. Best-effort: if Redis is down the forward binding
-    // (AT hash → sessionId) will also be unresolvable, so the legacy fallback
-    // is the only risk path — acceptable given the narrow Redis-down window.
+    // AT is rejected outright. Best-effort: if Redis is down here, the old AT's
+    // forward binding (AT hash → sessionId) still names the session deleted
+    // below, so the bound path refuses it; and while Redis stays down the
+    // middleware answers 503 rather than taking the legacy fallback.
     try {
       const old = await this.repo.find({ where: { userId: user.id, deviceId } });
       await Promise.all(old.map((s) => revokeBoundAccessToken(s.id)));

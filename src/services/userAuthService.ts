@@ -162,9 +162,11 @@ export class UserAuthService {
     // and only honour it if it really belongs to this session. Skipping this
     // would turn the body field into a revocation oracle: any caller holding
     // one valid session could post another user's access token and have us
-    // revoke it at Authentik.
+    // revoke it at Authentik. Ownership that Redis cannot confirm is not
+    // ownership: the claimed token is then left alone, and the refresh goes on.
     const ownsClaimedToken =
-      !!currentAccessToken && (await resolveAccessTokenSession(currentAccessToken)) === sessionId;
+      !!currentAccessToken &&
+      (await resolveAccessTokenSession(currentAccessToken).catch(() => null)) === sessionId;
 
     let minted: { accessToken: string; refreshToken: string; expiresIn: number };
     try {

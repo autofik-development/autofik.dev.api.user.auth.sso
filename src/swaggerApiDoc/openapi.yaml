@@ -777,6 +777,29 @@ components:
             message: "user not complete profile"
             code: unauthorized
 
+    SessionUnavailable:
+      description: >
+        The bearer token could not be checked: Authentik's signing keys were
+        unreachable (`AUTHENTIK_CONNECTION_ERROR`), or the token was valid but
+        its session could not be read from Postgres or Redis
+        (`SESSION_STORE_UNAVAILABLE`). Retry later; the token may still be
+        valid, so this is no reason to log the user out.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiErrorResponse'
+          examples:
+            sessionStoreUnavailable:
+              value:
+                status: failure
+                message: "Unable to verify session, please try again"
+                code: SESSION_STORE_UNAVAILABLE
+            authentikUnavailable:
+              value:
+                status: failure
+                message: "Failed to connect to Authentik server"
+                code: AUTHENTIK_CONNECTION_ERROR
+
     NotFound:
       description: Resource not found
       content:
@@ -1173,6 +1196,8 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
           description: User not found
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
 
   /api/user/profile:
     parameters:
@@ -1960,6 +1985,8 @@ paths:
                     status: failure
                     message: "user not complete profile"
                     code: unauthorized
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
 
   /api/user/billing/verify-token:
     parameters:
@@ -2031,6 +2058,8 @@ paths:
                 message: "OTP not verified"
                 code: OTP_NOT_VERIFIED
                 state: user_verify_token
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
 
   /api/user/billing/verify-profile:
     parameters:
@@ -2115,4 +2144,6 @@ paths:
                     message: "OTP not verified"
                     code: OTP_NOT_VERIFIED
                     state: user_verify_profile_list
+        '503':
+          $ref: '#/components/responses/SessionUnavailable'
 

@@ -19,6 +19,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'Invalid or expired token': 'Token មិនត្រឹមត្រូវ ឬបានផុតកំណត់ហើយ',
   'Token has expired': 'Token បានផុតកំណត់ហើយ',
   'Failed to connect to Authentik server': 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេ Authentik បានទេ',
+  'Unable to verify session, please try again': 'មិនអាចផ្ទៀងផ្ទាត់សម័យប្រើប្រាស់បានទេ សូមព្យាយាមម្តងទៀត',
   'Vehicle not found': 'រកមិនឃើញយានយន្ត',
   'Access denied': 'ការចូលប្រើត្រូវបានបដិសេធ',
   'Failed to send SMS verification code': 'មិនអាចផ្ញើលេខកូដផ្ទៀងផ្ទាត់តាម SMS បានទេ',

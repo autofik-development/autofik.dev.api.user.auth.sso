@@ -41,7 +41,34 @@ vi.mock('../../src/middleware/userMiddleware', () => ({
   requireAuthForVerifyToken: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
 }));
 
+// Each cache middleware is a distinct function, so a test can find it on a route.
+const cacheHandlers = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('../../src/middleware/verifyCacheMiddleware', () => ({
+  serveCachedVerify: vi.fn((endpoint: string) => {
+    const middleware = (_req: unknown, _res: unknown, next: () => void) => next();
+    cacheHandlers.set(endpoint, middleware);
+    return middleware;
+  }),
+  invalidateVerifyCacheOnWrite: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
+  clearVerifyCacheAfter: vi.fn((_req: unknown, _res: unknown, next: () => void) => next()),
+}));
+
 import router from '../../src/routers/user';
+import {
+  requireAuthForSetup,
+  requireAuthForVerifyToken,
+} from '../../src/middleware/userMiddleware';
+
+type RouteStack = {
+  route?: { path: string; methods: Record<string, boolean>; stack: { handle: unknown }[] };
+};
+
+function handlersOf(path: string, method: string) {
+  const layer = (router.stack as RouteStack[]).find(
+    (l) => l.route?.path === path && l.route.methods[method],
+  );
+  return layer!.route!.stack.map((l) => l.handle);
+}
 
 type RouteLayer = {
   route?: {
@@ -87,6 +114,21 @@ describe('user router', () => {
       { path: '/vehicles/:id', methods: ['delete'] },
       { path: '/billing/verify-token', methods: ['get'] },
       { path: '/billing/verify-profile', methods: ['get'] },
+    ]);
+  });
+
+  it('answers the verify routes from the cache before running auth', () => {
+    expect(handlersOf('/verify-profile', 'get').slice(0, 2)).toEqual([
+      cacheHandlers.get('verify-profile'),
+      requireAuthForSetup,
+    ]);
+    expect(handlersOf('/billing/verify-profile', 'get').slice(0, 2)).toEqual([
+      cacheHandlers.get('billing-verify-profile'),
+      requireAuthForVerifyToken,
+    ]);
+    expect(handlersOf('/billing/verify-token', 'get').slice(0, 2)).toEqual([
+      cacheHandlers.get('billing-verify-token'),
+      requireAuthForVerifyToken,
     ]);
   });
 });

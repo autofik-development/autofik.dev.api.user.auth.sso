@@ -34,6 +34,8 @@ vi.mock('jose', async (importOriginal) => {
 
 import {
   verifyLogoutToken,
+  verifyAuthentikJwt,
+  describeJwtClaimFailure,
   extractNonUuidBearer,
   warmAuthentikJwks,
 } from '../../src/utils/authVerifyUtiles';
@@ -174,5 +176,79 @@ describe('warmAuthentikJwks', () => {
       'jwks unreachable',
     );
     warnSpy.mockRestore();
+  });
+});
+
+describe('describeJwtClaimFailure', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => JWKS_TEST_SECRET });
+  });
+
+  // Runs the real verifier so the error is exactly what the middleware catches.
+  async function failureFor(token: string): Promise<unknown> {
+    try {
+      await verifyAuthentikJwt(token);
+    } catch (err) {
+      return err;
+    }
+    throw new Error('expected verifyAuthentikJwt to reject');
+  }
+
+  const sign = (payload: Record<string, unknown>, opts: jwt.SignOptions = {}) =>
+    jwt.sign(payload, JWKS_TEST_SECRET, {
+      algorithm: 'HS256',
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      ...opts,
+    });
+
+  it('reports the issuer the token carried next to the expected one', async () => {
+    const otherIssuer = 'https://authentik.example.com/application/o/other-app/';
+    const err = await failureFor(sign({ sub: 'u' }, { issuer: otherIssuer }));
+
+    expect(describeJwtClaimFailure(err)).toEqual({
+      claim: 'iss',
+      got: otherIssuer,
+      expected: ISSUER,
+    });
+  });
+
+  it('reports the audience the token carried next to the expected one', async () => {
+    const err = await failureFor(sign({ sub: 'u' }, { audience: 'other-client' }));
+
+    expect(describeJwtClaimFailure(err)).toEqual({
+      claim: 'aud',
+      got: 'other-client',
+      expected: AUDIENCE,
+    });
+  });
+
+  it('reports when an expired token expired', async () => {
+    const exp = Math.floor(Date.now() / 1000) - 120;
+    const err = await failureFor(sign({ sub: 'u', exp }));
+
+    const details = describeJwtClaimFailure(err);
+    expect(details).toMatchObject({
+      claim: 'exp',
+      expiredAt: new Date(exp * 1000).toISOString(),
+    });
+    expect(details?.expiredSecondsAgo).toBeGreaterThanOrEqual(120);
+  });
+
+  it('never reports identifying claims', async () => {
+    const err = await failureFor(
+      sign({ sub: 'user-sub', preferred_username: '85512345678' }, { audience: 'other-client' }),
+    );
+
+    expect(JSON.stringify(describeJwtClaimFailure(err))).not.toMatch(/user-sub|85512345678/);
+  });
+
+  it('returns undefined for failures that are not about a claim', async () => {
+    hoisted.mockGetSigningKey.mockResolvedValue({ getPublicKey: () => 'wrong-secret' });
+    const err = await failureFor(sign({ sub: 'u' }));
+
+    expect(describeJwtClaimFailure(err)).toBeUndefined();
+    expect(describeJwtClaimFailure(new Error('boom'))).toBeUndefined();
   });
 });
