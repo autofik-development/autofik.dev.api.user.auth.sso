@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createOtpSender } from '../../src/config/otpCircuitBreaker';
 import { PlasgateSmsClient } from '../../src/config/smsGatewayConfig';
 import { TelegramGatewayClient } from '../../src/config/telegramGatewayConfig';
 
@@ -95,15 +96,36 @@ describe.each([
     expect(post).toHaveBeenCalledTimes(5);
   });
 
-  it.each([undefined, ' '])('rejects missing or blank timeout %s before sending', async (value) => {
-    vi.stubEnv('OTP_REQUEST_TIMEOUT_MS', value);
+  it('allows another send at exactly 50% failures and opens above 50%', async () => {
     const send = createSend();
+    post.mockResolvedValueOnce(success).mockResolvedValueOnce(success).mockResolvedValue(failure);
+
+    expect((await send()).success).toBe(true);
+    expect((await send()).success).toBe(true);
+    expect((await send()).success).toBe(false);
+    expect((await send()).success).toBe(false);
+    expect((await send()).success).toBe(false);
+    expect(post).toHaveBeenCalledTimes(5);
+
     expect(await send()).toEqual({
       success: false,
-      error: 'OTP_REQUEST_TIMEOUT_MS must be a positive integer in milliseconds.',
+      error: `${provider} OTP gateway temporarily unavailable`,
     });
-    expect(post).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(5);
   });
+
+  it.each([undefined, ' ', '0', '-1', '1.5', '6000ms'])(
+    'rejects invalid timeout %j before sending',
+    async (value) => {
+      vi.stubEnv('OTP_REQUEST_TIMEOUT_MS', value);
+      const send = createSend();
+      expect(await send()).toEqual({
+        success: false,
+        error: 'OTP_REQUEST_TIMEOUT_MS must be a positive integer in milliseconds.',
+      });
+      expect(post).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([2500, 6000, 9000])(
     'uses the same %i ms timeout for Axios and the breaker',
@@ -123,6 +145,13 @@ describe.each([
       expect(post.mock.calls[1][2].signal.aborted).toBe(false);
     },
   );
+});
+
+it('returns a failure result when a gateway rejects with a string', async () => {
+  const send = createOtpSender('SMS', () => false);
+  const gateway = vi.fn().mockRejectedValue('offline');
+
+  await expect(send(gateway)).resolves.toEqual({ success: false, error: 'offline' });
 });
 
 it('keeps SMS and Telegram verification available while Telegram sends are blocked', async () => {

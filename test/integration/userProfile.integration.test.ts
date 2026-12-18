@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { req as request } from './helpers/request';
 
 // Real Postgres, no Authentik call: the seeded user has no authentikUserId,
@@ -147,7 +147,7 @@ describe('user profile + info routes (integration)', () => {
     expect((await getInfo()).body.data.user.profile.username).toBe('Sokha');
   });
 
-  it('GET /verify-profile checks the current vehicle count even with a cached list', async ({
+  it('GET /verify-profile rechecks the vehicle count after the response expires even with a cached list', async ({
     onTestFinished,
   }) => {
     const { user, session } = await createAuthenticatedSession();
@@ -160,14 +160,24 @@ describe('user profile + info routes (integration)', () => {
     const { id } = await vehicles.save({ userId: user.id, carBrand: 'Toyota' });
     const key = `user:vehicles:v1:${user.id}`;
     onTestFinished(async () => {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
       await getRedisClient().del(key);
     });
     const get = (path: string) =>
       request(app).get(`/api/user/${path}`).set('Authorization', `Bearer ${session.id}`);
 
     await get('vehicles').expect(200);
+    vi.stubEnv('VERIFY_CACHE_TTL_SECONDS', '5');
+    vi.stubEnv('VERIFY_CACHE_ENDPOINTS', 'verify-profile');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
     await get('verify-profile').expect(200);
     await vehicles.delete(id);
+    vi.setSystemTime(start + 4999);
+    await get('verify-profile').expect(200);
+
+    vi.setSystemTime(start + 5000);
     expect(await getRedisClient().hget(key, 'list')).toContain(id);
 
     const response = await get('verify-profile').expect(401);
