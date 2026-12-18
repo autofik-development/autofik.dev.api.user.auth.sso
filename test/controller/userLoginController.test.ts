@@ -96,6 +96,34 @@ function makeRes() {
   };
 }
 
+describe('OTP timeout responses', () => {
+  it.each([
+    {
+      method: 'requestTelegramOtp',
+      request: hoisted.mockRequestOtp,
+      state: 'user_otp_request_telegram',
+    },
+    { method: 'requestSmsOtp', request: hoisted.mockRequestSmsOtp, state: 'user_otp_request_sms' },
+    { method: 'resendOtp', request: hoisted.mockResendOtp, state: 'user_otp_resend' },
+  ] as const)('returns 502 for an SMS timeout in $method', async ({ method, request, state }) => {
+    const { AuthError } = await import('../../src/utils');
+    request.mockRejectedValueOnce(new AuthError('SMS_GATEWAY_ERROR', 502, 'OTP timeout error'));
+    const controller = new UserLoginController();
+    const req = { body: { phone: '+855123456789' } } as Request;
+    const { res, status, json } = makeRes();
+
+    await controller[method](req, res);
+
+    expect(status).toHaveBeenCalledWith(502);
+    expect(json).toHaveBeenCalledWith({
+      status: 'failure',
+      code: 'SMS_GATEWAY_ERROR',
+      message: 'OTP timeout error',
+      state,
+    });
+  });
+});
+
 describe('UserLoginController.requestTelegramOtp', () => {
   beforeEach(() => vi.clearAllMocks());
 

@@ -111,10 +111,17 @@ describe('account deletion (integration)', () => {
 
   it('deletes the account from this app and keeps only the record with the reason', async () => {
     const { user, session } = await seedAccount(31);
+    const cacheKey = `user:vehicles:v1:${user.id}`;
+    await request(app)
+      .get('/api/user/vehicles')
+      .set('Authorization', `Bearer ${session.id}`)
+      .expect(200);
+    expect(await getRedisClient().hget(cacheKey, 'list')).toBeTruthy();
 
     const res = await deleteAccount(session.id);
 
     expect(res.status).toBe(200);
+    expect(await getRedisClient().hget(cacheKey, 'list')).toBeNull();
     expect(res.body).toMatchObject({ code: 'ACCOUNT_DELETE_SUCCESS', data: { deleted: true } });
     expect(await ownedRowCounts(user.id)).toEqual({ users: 0, owned: [0, 0, 0, 0, 0] });
     expect(await records()).toEqual([

@@ -38,7 +38,7 @@ const PHONE_DIGITS = '15551234567';
 
 // An Authentik access token for the seeded user, never bound to a session in
 // Redis (as when Redis was down at login). jti keeps each one distinct.
-function accessToken(): string {
+function accessToken(expiresInSeconds = 30 * 60): string {
   return jwt.sign(
     { preferred_username: PHONE_DIGITS, jti: crypto.randomUUID() },
     hoisted.JWKS_SECRET,
@@ -46,7 +46,7 @@ function accessToken(): string {
       algorithm: 'HS256',
       issuer: `${process.env.AUTHENTIK_URL}/application/o/${process.env.AUTHENTIK_APP_SLUG}/`,
       audience: process.env.AUTHENTIK_CLIENT_ID,
-      expiresIn: '30m',
+      expiresIn: expiresInSeconds,
     },
   );
 }
@@ -127,6 +127,8 @@ describe('verify endpoints when the session store misleads or fails (integration
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
     await getRedisClient().flushdb();
   });
 
@@ -149,6 +151,29 @@ describe('verify endpoints when the session store misleads or fails (integration
       expect(res.body.data[0]).toMatchObject({ deviceId: phone.id, isLogout: false });
     },
   );
+
+  it('rechecks Redis at JWT expiry even when the five-second cache TTL is still active', async () => {
+    await seedUser({ loggedOutDevice: false });
+    vi.stubEnv('VERIFY_CACHE_TTL_SECONDS', '5');
+    vi.stubEnv('VERIFY_CACHE_ENDPOINTS', 'billing-verify-profile');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    const token = accessToken(3);
+    const verify = () =>
+      request(app).get('/api/user/billing/verify-profile').set('Authorization', `Bearer ${token}`);
+
+    await verify().expect(200);
+    // Simulate revocation on another server, without invalidating this server's cache.
+    await markAccessTokenRevoked(token);
+    vi.setSystemTime(start + 1000);
+    await verify().expect(200);
+
+    // JWT verification allows clock drift, but a cached success must end at exp.
+    vi.setSystemTime(start + 3000);
+    const response = await verify().expect(401);
+    expect(response.body.code).toBe('INVALID_TOKEN');
+    expect(response.body).not.toHaveProperty('data');
+  });
 
   // Before: Redis failing made the lookup answer "no binding", and the fallback
   // let the revoked token in on the user's live session.

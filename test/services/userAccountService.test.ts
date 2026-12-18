@@ -14,6 +14,7 @@ const hoisted = vi.hoisted(() => {
   return {
     manager,
     mockCommit,
+    invalidateVehicles: vi.fn(async () => undefined),
     mockTransaction: vi.fn(async (work: (m: typeof manager) => Promise<unknown>) => {
       const result = await work(manager);
       mockCommit();
@@ -24,6 +25,10 @@ const hoisted = vi.hoisted(() => {
     mockDeleteUserImages: vi.fn(async () => undefined),
   };
 });
+
+vi.mock('../../src/services/vehicleCache', () => ({
+  invalidateVehicles: hoisted.invalidateVehicles,
+}));
 
 vi.mock('../../src/config', () => ({
   AppDataSource: { transaction: hoisted.mockTransaction },
@@ -57,6 +62,7 @@ function makeUser(ageDays = 31): User {
 }
 
 function expectNoCleanup() {
+  expect(hoisted.invalidateVehicles).not.toHaveBeenCalled();
   expect(hoisted.mockEndSession).not.toHaveBeenCalled();
   expect(hoisted.mockPurgeAppOauthTokens).not.toHaveBeenCalled();
   expect(hoisted.mockDeleteUserImages).not.toHaveBeenCalled();
@@ -103,10 +109,12 @@ describe('UserAccountService.deleteAccount', () => {
     expect(hoisted.manager.find).toHaveBeenCalledWith(VerifyToken, {
       where: { userId: 'user-uuid' },
     });
+    expect(hoisted.invalidateVehicles).toHaveBeenCalledWith('user-uuid');
     const order = [
       hoisted.manager.find,
       hoisted.manager.delete,
       hoisted.mockCommit,
+      hoisted.invalidateVehicles,
       hoisted.mockEndSession,
       hoisted.mockPurgeAppOauthTokens,
       hoisted.mockDeleteUserImages,

@@ -1,5 +1,5 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { req as request } from './helpers/request';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { req as request, TEST_SERVICE_CODE } from './helpers/request';
 
 // Session lifecycle (refresh/logout/logout-all) against real Postgres +
 // Redis. Sessions are seeded directly via TypeORM rather than through a full
@@ -63,7 +63,70 @@ describe('user session lifecycle (integration)', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
     await getRedisClient().flushdb();
+  });
+
+  it.each([
+    { path: 'verify-token', change: { profileVerify: false }, status: 401, code: 'unauthorized' },
+    {
+      path: 'billing/verify-token',
+      change: { otpVerify: false },
+      status: 403,
+      code: 'OTP_NOT_VERIFIED',
+    },
+    {
+      path: 'billing/verify-profile',
+      change: { profileVerify: false },
+      status: 403,
+      code: 'PROFILE_NOT_VERIFIED',
+    },
+  ])(
+    'GET /$path rechecks an external session change when the cached response expires',
+    async ({ path, change, status, code }) => {
+      const { user, session } = await seedActiveSession();
+      await AppDataSource.getRepository(User).update(user.id, { serviceCode: TEST_SERVICE_CODE });
+      const verify = () =>
+        request(app).get(`/api/user/${path}`).set('Authorization', `Bearer ${session.id}`);
+
+      vi.stubEnv('VERIFY_CACHE_TTL_SECONDS', '5');
+      vi.stubEnv('VERIFY_CACHE_ENDPOINTS', '');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      const first = await verify().expect(200);
+      await AppDataSource.getRepository(VerifyToken).update(session.id, change);
+
+      vi.setSystemTime(start + 4999);
+      const cached = await verify().expect(200);
+      expect(cached.body).toEqual(first.body);
+
+      vi.setSystemTime(start + 5000);
+      const response = await verify().expect(status);
+      expect(response.body.code).toBe(code);
+      expect(response.body).not.toHaveProperty('data');
+    },
+  );
+
+  it('logout immediately invalidates both cached billing responses on this server', async () => {
+    const { user, session } = await seedActiveSession();
+    await AppDataSource.getRepository(User).update(user.id, { serviceCode: TEST_SERVICE_CODE });
+    vi.stubEnv('VERIFY_CACHE_TTL_SECONDS', '5');
+    vi.stubEnv('VERIFY_CACHE_ENDPOINTS', '');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const bearer = `Bearer ${session.id}`;
+    const verify = (path: string) =>
+      request(app).get(`/api/user/billing/${path}`).set('Authorization', bearer);
+
+    await verify('verify-token').expect(200);
+    await verify('verify-profile').expect(200);
+    await request(app).post('/api/user/logout').set('Authorization', bearer).send({}).expect(200);
+
+    for (const path of ['verify-token', 'verify-profile']) {
+      const response = await verify(path).expect(401);
+      expect(response.body.code).toBe('UNAUTHORIZED');
+      expect(response.body).not.toHaveProperty('data');
+    }
   });
 
   it('refresh mints new tokens via the mocked Authentik call and updates the row', async () => {
