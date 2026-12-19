@@ -94,6 +94,11 @@ AUTHENTIK_REDIRECT_URI=http://localhost:4000/api/user/auth/callback
 AUTHENTIK_API_TOKEN=your_api_token
 AUTHENTIK_APP_SLUG=autofik
 AUTHENTIK_SCOPE=openid profile autofik
+# Live link: how often (ms) to check Authentik's /-/health/live/. Each check
+# keeps the pooled connection open, so keep it below the shortest idle timeout
+# of any proxy between this service and Authentik. /health reports the result
+# as `authentik: connecting | connected | disconnected`. Default 20000.
+AUTHENTIK_HEARTBEAT_INTERVAL_MS=20000
 
 # Telegram Gateway OTP
 TELEGRAM_GATEWAY_TOKEN=your_telegram_gateway_token

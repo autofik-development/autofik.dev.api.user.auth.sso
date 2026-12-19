@@ -833,7 +833,9 @@ paths:
       description: >
         Checks if the server, database, and Redis are running.
         Returns HTTP 200 when all services are healthy, or HTTP 503 when
-        any dependency is unreachable.
+        the database or Redis is unreachable. Also reports the live link to
+        Authentik (`authentik`: connecting, connected or disconnected) from a
+        background heartbeat; Authentik being down does not turn this into a 503.
       responses:
         '200':
           description: All services are operational
@@ -849,7 +851,9 @@ paths:
                   status: ok
                   database: connected
                   redis: connected
+                  authentik: connected
                   redisLatencyMs: 2
+                  authentikLatencyMs: 180
                   timestamp: "2024-01-15T10:30:00Z"
         '503':
           description: One or more services are degraded
@@ -865,6 +869,7 @@ paths:
                   database: connected
                   redis: error
                   redisError: ECONNREFUSED ::1:6379
+                  authentik: connected
 
   # ========== Telegram OTP ==========
   /api/user/otp/request:
