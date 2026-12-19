@@ -114,10 +114,6 @@ export class AuthentikServiceUtiles {
     }
   }
 
-  async warmConnection(): Promise<void> {
-    await this.getClient().warmConnection();
-  }
-
   async setProfileVerified(authentikPk: string): Promise<void> {
     await this.getClient().setUserAttributes(authentikPk, { profile_verified: true });
   }
