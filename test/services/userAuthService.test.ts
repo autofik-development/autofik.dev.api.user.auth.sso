@@ -858,6 +858,35 @@ describe('UserAuthService', () => {
       expect(result.refreshTokenExpiresAt).toBe('2026-08-17 13:00:00');
     });
 
+    it('uses the new one-day Authentik lifetime when refreshing a session', async ({
+      onTestFinished,
+    }) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-18T06:00:00Z') });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      hoisted.mockFindSessionById.mockResolvedValueOnce({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValueOnce({
+        accessToken: 'one-day-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 86_400,
+      });
+
+      const result = await new UserAuthService().refreshSession('session-1');
+
+      expect(result.accessTokenExpiresAt).toBe('2026-07-19 13:00:00');
+      expect(result.refreshTokenExpiresAt).toBe('2026-08-17 13:00:00');
+      expect(hoisted.mockBindAccessTokenToSession).toHaveBeenCalledWith(
+        'one-day-jwt',
+        'session-1',
+        86_400,
+      );
+    });
+
     it('throws AUTHENTIK_ERROR when the refresh call fails — and does NOT slide the session', async () => {
       hoisted.mockFindSessionById.mockResolvedValue({
         id: 'session-1',
