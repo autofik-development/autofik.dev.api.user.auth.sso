@@ -174,18 +174,33 @@ describe('SessionServiceUtiles', () => {
       );
     });
 
-    it('computes accessTokenExpiresAt 30 minutes from now in +00:00 format', async () => {
-      const service = new SessionServiceUtiles();
-      const before = Date.now();
-      const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident');
+    it.each([
+      { expiresIn: 300, expected: '2026-12-19 15:58:13', bindingTtl: 360 },
+      { expiresIn: 86_400, expected: '2026-12-20 15:53:13', bindingTtl: 86_460 },
+      { expiresIn: undefined, expected: '2026-12-19 16:23:13', bindingTtl: 1860 },
+    ])(
+      'sets UTC+7 expiry and Redis lifetime for Authentik expiresIn=$expiresIn',
+      async ({ expiresIn, expected, bindingTtl }) => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-19T08:53:13Z') });
+        try {
+          const service = new SessionServiceUtiles();
+          const tokens = await service.issueTokens(baseUser, 'device-1', 'tok', 'ident', {
+            expiresIn,
+          });
 
-      expect(tokens.accessTokenExpiresAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-      // Wire format is UTC+7 with no offset suffix; parse it as such rather than
-      // relying on the test runner's local timezone matching UTC+7.
-      const diff = new Date(`${tokens.accessTokenExpiresAt.replace(' ', 'T')}+07:00`).getTime() - before;
-      expect(diff).toBeGreaterThan(29 * 60 * 1000);
-      expect(diff).toBeLessThanOrEqual(30 * 60 * 1000 + 1000);
-    });
+          expect(tokens.accessTokenExpiresAt).toBe(expected);
+          expect(tokens.sessionExpiresAt).toBe('2027-01-18 15:53:13');
+          expect(hoisted.mockRedis.set).toHaveBeenCalledWith(
+            accessTokenKeyFor(tokens.accessToken),
+            tokens.sessionId,
+            'EX',
+            bindingTtl,
+          );
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
 
     it('returns the authentik access token directly (no local JWT signing)', async () => {
       const service = new SessionServiceUtiles();

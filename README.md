@@ -160,7 +160,7 @@ docker compose -f docker/docker-compose.yaml up jaeger
 - `JAEGER_ENABLED=false` turns span export off; W3C trace context (`traceparent`) is still passed through, so a trace from the gateway is not cut in two here. Tracing is always off when `NODE_ENV=test`.
 - `JAEGER_EXPORTER_OTLP_ENDPOINT` points at Jaeger's OTLP/HTTP receiver (protobuf) — swap it for any other OTLP-compatible collector.
 - `JAEGER_SAMPLE_RATIO` (0–1, clamped; unparseable means 1) controls what fraction of traces *started here* are kept. A request carrying the gateway's `traceparent` follows the gateway's sampling decision.
-- The `/health` and `/api-docs` endpoints are excluded from tracing to avoid noise from health checks.
+- The `/health` endpoint is excluded from tracing to avoid noise from health checks.
 
 **One trace across services.** The SOS internal gateway (`autofik-sos-gateway`) and the SOS service (`autofik-sos-service`) use the same four `JAEGER_*` variables and W3C `traceparent`/`tracestate`/`baggage` propagation (set explicitly in `src/tracing.ts`). A request through the gateway therefore shows up in Jaeger as one trace: the gateway's `sso verify-token` / `sso profile` calls have this service's server spans under them, and the SOS request follows in the same trace.
 
@@ -204,7 +204,6 @@ src/
 │   ├── user.ts               # /api/user/* routes
 │   └── webhooks.ts           # /webhook/* routes
 ├── services/                 # Business logic
-├── swaggerApiDoc/            # OpenAPI 3.0 spec (openapi.yaml)
 └── utils/                    # AuthError, ApiResponse, SessionServiceUtiles, etc.
 ```
 

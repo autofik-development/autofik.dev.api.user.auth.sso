@@ -30,7 +30,6 @@ export default defineConfig({
         'src/database/**',
         'src/entities/**',
         'src/enum/**',
-        'src/swaggerApiDoc/**',
         'src/**/*.d.ts',
       ],
       thresholds: {

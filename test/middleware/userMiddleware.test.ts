@@ -1174,6 +1174,41 @@ describe.each([
     });
   });
 
+  it('accepts a one-day JWT until its expiry plus the 30-second clock tolerance', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-19T08:53:13Z') });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const token = jwt.sign({ sub: 'user-1' }, JWKS_TEST_SECRET, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      expiresIn: 86_400,
+    });
+    const bearer = `Bearer ${token}`;
+    const expiresAt = Date.parse('2026-12-20T08:53:13Z');
+    for (const secondsFromExpiry of [-1, 29]) {
+      vi.setSystemTime(expiresAt + secondsFromExpiry * 1000);
+      hoisted.mockResolveAccessTokenSession.mockResolvedValueOnce(UUID_SESSION);
+      hoisted.mockTokenRepoFind.mockResolvedValueOnce([
+        { id: UUID_SESSION, deviceId: 'device-1', status: TokenStatus.SUCCESS, user: USER },
+      ]);
+      const { req, res, next } = makeReqRes(bearer);
+      await middleware(req, res, next);
+      expect(next).toHaveBeenCalledTimes(1);
+    }
+
+    vi.setSystemTime(expiresAt + 30_000);
+    const { req, res, next, status, json } = makeReqRes(bearer);
+    await middleware(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledWith(401);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({ code: 'INVALID_TOKEN' }));
+    expect(req.authRejectReason).toBe('jwt_expired');
+    expect(hoisted.mockResolveAccessTokenSession).toHaveBeenCalledTimes(2);
+  });
+
   it('jwt_expired for an expired access token', async () => {
     const expired = jwt.sign(
       { preferred_username: '15551234567', iat: NOW - 7200, exp: NOW - 3600 },
