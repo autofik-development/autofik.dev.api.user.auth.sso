@@ -236,6 +236,20 @@ describe('describeJwtClaimFailure', () => {
     expect(details?.expiredSecondsAgo).toBeGreaterThanOrEqual(120);
   });
 
+  it('reports when the expired token was sent, consistent with expiredSecondsAgo', async () => {
+    const exp = Math.floor(Date.now() / 1000) - 43416;
+    const err = await failureFor(sign({ sub: 'u', exp }));
+
+    const details = describeJwtClaimFailure(err) as {
+      expiredAt: string;
+      rejectedAt: string;
+      expiredSecondsAgo: number;
+    };
+    const rejectedMs = Date.parse(details.rejectedAt);
+    expect(Math.abs(rejectedMs - Date.now())).toBeLessThan(5_000);
+    expect(rejectedMs - Date.parse(details.expiredAt)).toBe(details.expiredSecondsAgo * 1000);
+  });
+
   it('never reports identifying claims', async () => {
     const err = await failureFor(
       sign({ sub: 'user-sub', preferred_username: '85512345678' }, { audience: 'other-client' }),
