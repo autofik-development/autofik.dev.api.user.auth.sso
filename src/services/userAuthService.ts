@@ -186,24 +186,14 @@ export class UserAuthService {
     await revokeBoundAccessToken(sessionId);
     await bindAccessTokenToSession(minted.accessToken, sessionId, minted.expiresIn);
     // Same kill, one layer up, so Authentik's token list shows this device's
-    // new token alone instead of accumulating a row per refresh.
-    //
-    // Two independent routes, because neither covers every case:
-    //  - the pk this session recorded at its last mint, deleted via the admin
-    //    API. Needs no client cooperation and actually removes the row.
-    //  - /application/o/revoke/ on the token the client volunteered, when it
-    //    sent one. Kept as a belt-and-braces path for tokens minted before pk
-    //    tracking existed, whose pk was never recorded.
-    // Both are best-effort: this runs after the refresh has already succeeded,
-    // and the local revoke above is what actually protects this API.
-    await this.dropSupersededAuthentikToken(
+    // new token alone. Not awaited: it is up to three more Authentik round
+    // trips, and the local revoke above is what actually protects this API.
+    this.cleanUpSupersededAuthentikTokens(
       sessionId,
       record.user.authentikUserId,
       minted.expiresIn,
+      ownsClaimedToken ? currentAccessToken : undefined,
     );
-    if (ownsClaimedToken) {
-      await this.authentikService.revokeAccessToken(currentAccessToken as string);
-    }
     // Keep the stored sid aligned with the newest token so back-channel logout
     // keeps matching this one device even after the Authentik session rotates.
     await this.sessionService.syncAuthentikSid(sessionId, minted.accessToken);
@@ -221,6 +211,38 @@ export class UserAuthService {
       refreshToken: sessionId,
       refreshTokenExpiresAt: formatLocalTimestamp(slidExpiry),
     };
+  }
+
+  // Removes the access-token rows a refresh superseded from Authentik's token
+  // list, so it does not grow by one row per refresh. Runs in the background:
+  // the refresh has already succeeded and does not wait for it, and a failure
+  // here is logged, never surfaced to the caller.
+  //
+  // Two independent routes, because neither covers every case:
+  //  - the pk this session recorded at its last mint, deleted via the admin
+  //    API. Needs no client cooperation and actually removes the row.
+  //  - /application/o/revoke/ on the token the client volunteered, when it
+  //    sent one and it belongs to this session. Kept as a belt-and-braces path
+  //    for tokens minted before pk tracking existed, whose pk was never
+  //    recorded.
+  private cleanUpSupersededAuthentikTokens(
+    sessionId: string,
+    authentikUserId: string | undefined,
+    newTokenTtlSeconds: number,
+    claimedAccessToken: string | undefined,
+  ): void {
+    const cleanUp = async () => {
+      await this.dropSupersededAuthentikToken(sessionId, authentikUserId, newTokenTtlSeconds);
+      if (claimedAccessToken) {
+        await this.authentikService.revokeAccessToken(claimedAccessToken);
+      }
+    };
+    cleanUp().catch((err) => {
+      console.warn('[refreshSession] Authentik token cleanup failed', {
+        error: err instanceof Error ? err.message : err,
+        sessionId,
+      });
+    });
   }
 
   // Deletes this session's previous access-token row from Authentik, then

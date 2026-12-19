@@ -1,34 +1,45 @@
 import { NextFunction, Request, Response } from 'express';
-import { AuthError, ApiResponse, traceLogFields } from '../utils';
+import { AuthError, ApiResponse, responseLogInfo, traceLogFields } from '../utils';
 
 const SLOW_REQUEST_MS = Number(process.env.SLOW_REQUEST_MS || 1000);
 
 // Route as declared (e.g. /api/user/vehicles/:id), never the raw URL: the URL
 // carries ids, and query strings can carry codes or phone numbers.
-function routeOf(req: Request): string {
+export function routeOf(req: Request): string {
   const pattern = req.route?.path;
   return typeof pattern === 'string' ? `${req.baseUrl}${pattern}` : req.baseUrl || 'unmatched';
 }
 
-// Logs what the response helpers don't: 4xx responses and slow requests.
-// 5xx is already logged once by ApiResponse.error, so it is skipped here to
-// avoid double lines. Health checks are skipped as noise.
+// Logs what the response helpers don't: every error response, and slow
+// requests. A 5xx sent through ApiResponse.error is logged there already, so
+// it is skipped here to avoid double lines; one sent through
+// ApiResponse.failure (the 503 for an unreachable session store or Authentik,
+// a 502 from an upstream) is not, and is logged here. Each line carries the
+// error code sent and, when an auth guard refused the request, which check
+// refused it. Health checks are skipped as noise.
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
   const started = process.hrtime.bigint();
   res.on('finish', () => {
     if (req.path === '/health') return;
     const status = res.statusCode;
     const ms = Number((process.hrtime.bigint() - started) / 1_000_000n);
+    const { code, logged } = responseLogInfo(res);
     const isClientError = status >= 400 && status < 500;
+    const isUnloggedServerError = status >= 500 && !logged;
     const isSlow = ms >= SLOW_REQUEST_MS;
-    if (!isClientError && !isSlow) return;
-    console.warn(isSlow ? '[request] slow' : '[request] client error', {
+    if (!isClientError && !isUnloggedServerError && !isSlow) return;
+    const fields = {
       method: req.method,
       route: routeOf(req),
       status,
       ms,
+      ...(code ? { code } : {}),
+      ...(req.authRejectReason ? { reason: req.authRejectReason } : {}),
       ...traceLogFields(),
-    });
+    };
+    if (isSlow) console.warn('[request] slow', fields);
+    else if (isClientError) console.warn('[request] client error', fields);
+    else console.error('[request] server error', fields);
   });
   next();
 }

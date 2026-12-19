@@ -107,14 +107,19 @@ export function describeJwtClaimFailure(err: unknown): Record<string, unknown> |
       return { claim, got: payload.iss, expected: defaultIssuer() };
     case 'aud':
       return { claim, got: payload.aud, expected: process.env.AUTHENTIK_CLIENT_ID };
-    case 'exp':
-      return typeof payload.exp === 'number'
-        ? {
-            claim,
-            expiredAt: new Date(payload.exp * 1000).toISOString(),
-            expiredSecondsAgo: Math.floor(Date.now() / 1000) - payload.exp,
-          }
-        : { claim };
+    case 'exp': {
+      if (typeof payload.exp !== 'number') return { claim };
+      // rejectedAt is when the caller sent the expired token, so the line says
+      // both when the token died and when it was still used, in one format:
+      // expiredAt + expiredSecondsAgo = rejectedAt.
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      return {
+        claim,
+        expiredAt: new Date(payload.exp * 1000).toISOString(),
+        rejectedAt: new Date(nowSeconds * 1000).toISOString(),
+        expiredSecondsAgo: nowSeconds - payload.exp,
+      };
+    }
     default:
       return { claim };
   }

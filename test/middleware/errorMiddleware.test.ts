@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { EventEmitter } from 'events';
 import { AuthError } from '../../src/utils/errorsUtiles';
 import { errorHandler, notFoundHandler, requestLogger } from '../../src/middleware/errorMiddleware';
+import { ApiResponse } from '../../src/utils/responseUtiles';
 
 function makeRes(statusCode = 200) {
   const json = vi.fn();
@@ -118,5 +119,65 @@ describe('requestLogger', () => {
     requestLogger({ ...req, path: '/health' } as Request, res, vi.fn());
     emitter.emit('finish');
     expect(warnSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestLogger error details', () => {
+  let warnSpy: ReturnType<typeof vi.spyOn>;
+  let errSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warnSpy.mockRestore();
+    errSpy.mockRestore();
+  });
+
+  it('says which code was sent and which auth check refused the request', () => {
+    const { res, emitter } = makeRes(401);
+    const refused = { ...req, authRejectReason: 'token_revoked' } as Request;
+    requestLogger(refused, res, vi.fn());
+    ApiResponse.failure(res, 'Invalid or expired token', 'INVALID_TOKEN', 401);
+    emitter.emit('finish');
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[request] client error',
+      expect.objectContaining({ status: 401, code: 'INVALID_TOKEN', reason: 'token_revoked' }),
+    );
+  });
+
+  it('adds no reason to an error no auth guard produced', () => {
+    const { res, emitter } = makeRes(404);
+    requestLogger(req, res, vi.fn());
+    ApiResponse.failure(res, 'Vehicle not found', 'VEHICLE_NOT_FOUND', 404);
+    emitter.emit('finish');
+    const fields = warnSpy.mock.calls[0][1] as Record<string, unknown>;
+    expect(fields).toMatchObject({ status: 404, code: 'VEHICLE_NOT_FOUND' });
+    expect(fields).not.toHaveProperty('reason');
+  });
+
+  it('logs a 5xx sent as a failure, which nothing else logs', () => {
+    const { res, emitter } = makeRes(503);
+    const refused = { ...req, authRejectReason: 'session_store_unavailable' } as Request;
+    requestLogger(refused, res, vi.fn());
+    ApiResponse.failure(res, 'Unable to verify session', 'SESSION_STORE_UNAVAILABLE', 503);
+    emitter.emit('finish');
+    expect(errSpy).toHaveBeenCalledWith(
+      '[request] server error',
+      expect.objectContaining({
+        status: 503,
+        code: 'SESSION_STORE_UNAVAILABLE',
+        reason: 'session_store_unavailable',
+      }),
+    );
+  });
+
+  it('does not log a 5xx twice when ApiResponse.error already logged it', () => {
+    const { res, emitter } = makeRes(500);
+    requestLogger(req, res, vi.fn());
+    ApiResponse.error(res, 'Internal server error', 'INTERNAL_SERVER_ERROR', 500);
+    emitter.emit('finish');
+    expect(errSpy).toHaveBeenCalledTimes(1);
+    expect(errSpy).toHaveBeenCalledWith('[ApiResponse] error response', expect.anything());
   });
 });

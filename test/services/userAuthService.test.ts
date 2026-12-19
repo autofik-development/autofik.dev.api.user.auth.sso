@@ -786,6 +786,10 @@ describe('UserAuthService', () => {
   });
 
   describe('refreshSession', () => {
+    // The Authentik cleanup runs after refreshSession returns. Every mock here
+    // settles on the microtask queue, so one macrotask turn lets it finish.
+    const flushBackgroundCleanup = () => new Promise((resolve) => setImmediate(resolve));
+
     it('throws INVALID_SESSION when session is not found', async () => {
       hoisted.mockFindSessionById.mockResolvedValue(null);
 
@@ -889,6 +893,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1', 'old-jwt');
+      await flushBackgroundCleanup();
 
       // Authentik's token list collapses to the new token alone
       expect(hoisted.mockRevokeAccessToken).toHaveBeenCalledWith('old-jwt');
@@ -915,6 +920,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1', 'victim-jwt');
+      await flushBackgroundCleanup();
 
       // Not a revocation oracle: the refresh still succeeds, the foreign
       // token is left alone
@@ -940,6 +946,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       const result = await service.refreshSession('session-1', 'old-jwt');
+      await flushBackgroundCleanup();
 
       expect(result.accessToken).toBe('refreshed-jwt');
       expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
@@ -967,6 +974,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
 
       // Authentik's list drops the superseded row — only the new token remains
       expect(hoisted.mockDeleteAccessTokenByPk).toHaveBeenCalledWith(41);
@@ -991,6 +999,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
 
       expect(hoisted.mockDeleteAccessTokenByPk).not.toHaveBeenCalled();
       expect(hoisted.mockRememberAuthentikTokenPk).toHaveBeenCalledWith('session-1', 42, 1800);
@@ -1010,6 +1019,7 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
 
       expect(hoisted.mockGetLatestAccessTokenPk).not.toHaveBeenCalled();
       expect(hoisted.mockRememberAuthentikTokenPk).not.toHaveBeenCalled();
@@ -1029,11 +1039,64 @@ describe('UserAuthService', () => {
 
       const service = new UserAuthService();
       await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
 
       // Backward compatible: existing clients refresh exactly as before
       expect(hoisted.mockResolveAccessTokenSession).not.toHaveBeenCalled();
       expect(hoisted.mockRevokeAccessToken).not.toHaveBeenCalled();
       expect(hoisted.mockRevokeBoundAccessToken).toHaveBeenCalledWith('session-1');
+    });
+
+    it('returns the new tokens without waiting for the Authentik cleanup', async () => {
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1', authentikUserId: 'ak-pk-9' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      hoisted.mockTakeAuthentikTokenPk.mockResolvedValueOnce(41);
+      // Authentik hangs on the row delete
+      hoisted.mockDeleteAccessTokenByPk.mockReturnValueOnce(new Promise<undefined>(() => {}));
+
+      const service = new UserAuthService();
+      // Resolving at all proves it: the delete it started never settles
+      const result = await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
+
+      expect(result.accessToken).toBe('refreshed-jwt');
+      expect(hoisted.mockDeleteAccessTokenByPk).toHaveBeenCalledWith(41);
+      // The rest of the chain is still waiting on the hung delete
+      expect(hoisted.mockGetLatestAccessTokenPk).not.toHaveBeenCalled();
+    });
+
+    it('logs, and does not fail the refresh, when the Authentik cleanup throws', async () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      hoisted.mockFindSessionById.mockResolvedValue({
+        id: 'session-1',
+        refreshToken: 'stored-oauth-refresh',
+        user: { id: 'user-1', authentikUserId: 'ak-pk-9' },
+      });
+      hoisted.mockRefreshOAuthToken.mockResolvedValue({
+        accessToken: 'refreshed-jwt',
+        refreshToken: 'new-oauth-refresh',
+        expiresIn: 1800,
+      });
+      hoisted.mockGetLatestAccessTokenPk.mockRejectedValueOnce(new Error('authentik down'));
+
+      const service = new UserAuthService();
+      const result = await service.refreshSession('session-1');
+      await flushBackgroundCleanup();
+
+      expect(result.accessToken).toBe('refreshed-jwt');
+      expect(warnSpy).toHaveBeenCalledWith('[refreshSession] Authentik token cleanup failed', {
+        error: 'authentik down',
+        sessionId: 'session-1',
+      });
+      warnSpy.mockRestore();
     });
   });
 
