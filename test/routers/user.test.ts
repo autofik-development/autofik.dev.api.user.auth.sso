@@ -32,7 +32,7 @@ vi.mock('../../src/controller', () => ({
     'deleteVehicle',
   ]),
   VerifyTokenController: makeController(['billingVerifyToken', 'billingVerifyProfile']),
-  UserAccountController: makeController(['deleteAccount']),
+  UserAccountController: makeController(['getAccountAge', 'deleteAccount']),
 }));
 
 vi.mock('../../src/middleware/userMiddleware', () => ({
@@ -55,6 +55,7 @@ vi.mock('../../src/middleware/verifyCacheMiddleware', () => ({
 
 import router from '../../src/routers/user';
 import {
+  requireAuth,
   requireAuthForSetup,
   requireAuthForVerifyToken,
 } from '../../src/middleware/userMiddleware';
@@ -102,6 +103,7 @@ describe('user router', () => {
       { path: '/logout', methods: ['post'] },
       { path: '/logout/all', methods: ['post'] },
       { path: '/auth/logout', methods: ['post'] },
+      { path: '/account/age', methods: ['get'] },
       { path: '/account/delete', methods: ['post'] },
       { path: '/verify-profile', methods: ['get'] },
       { path: '/info', methods: ['get'] },
@@ -115,6 +117,10 @@ describe('user router', () => {
       { path: '/billing/verify-token', methods: ['get'] },
       { path: '/billing/verify-profile', methods: ['get'] },
     ]);
+  });
+
+  it('requires authentication before returning account age', () => {
+    expect(handlersOf('/account/age', 'get')[0]).toBe(requireAuth);
   });
 
   it('answers the verify routes from the cache before running auth', () => {

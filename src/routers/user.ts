@@ -43,6 +43,7 @@ router.post('/logout/all', requireAuth, controller.logoutAll);
 // OIDC back-channel logout — called by Authentik itself (Logout URI on the
 // provider). Authenticated by logout_token signature, NOT requireAuth.
 router.post('/auth/logout', clearVerifyCacheAfter, controller.backchannelLogout);
+router.get('/account/age', requireAuth, accountController.getAccountAge);
 router.post('/account/delete', requireAuth, accountController.deleteAccount);
 router.get(
   '/verify-profile',

@@ -88,6 +88,7 @@ const KM_TRANSLATIONS: Record<string, string> = {
   'OAuth login successful': 'ការចូលប្រើតាម OAuth ជោគជ័យ',
   'Logged out successfully': 'បានចាកចេញដោយជោគជ័យ',
   'Logged out from all devices successfully': 'បានចាកចេញពីឧបករណ៍ទាំងអស់ដោយជោគជ័យ',
+  'Account age retrieved successfully': 'ទាញយកអាយុគណនីដោយជោគជ័យ',
   'Account deleted successfully': 'គណនីត្រូវបានលុបដោយជោគជ័យ',
   'Profile verified successfully': 'ប្រវត្តិរូបត្រូវបានផ្ទៀងផ្ទាត់ដោយជោគជ័យ',
   'Profile retrieved successfully': 'ទាញយកប្រវត្តិរូបដោយជោគជ័យ',

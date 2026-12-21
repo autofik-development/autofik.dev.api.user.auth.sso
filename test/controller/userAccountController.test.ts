@@ -2,13 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 
 const hoisted = vi.hoisted(() => ({
+  mockGetAccountAge: vi.fn(),
   mockDeleteAccount: vi.fn(async () => undefined),
 }));
 
 vi.mock('../../src/services', () => ({
   MAX_DELETE_REASON_LENGTH: 500,
   UserAccountService: vi.fn().mockImplementation(function () {
-    return { deleteAccount: hoisted.mockDeleteAccount };
+    return { getAccountAge: hoisted.mockGetAccountAge, deleteAccount: hoisted.mockDeleteAccount };
   }),
 }));
 
@@ -36,6 +37,43 @@ async function run(body: unknown, user: unknown = authUser) {
   );
   return { status, json };
 }
+
+describe('UserAccountController.getAccountAge', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns the authenticated user’s account age', () => {
+    const data = {
+      accountAgeDays: 10,
+      remainingDay: 20,
+      createAt: '2026-01-01 07:00:00',
+      canDeleteAt: '2026-01-31 07:00:00',
+    };
+    hoisted.mockGetAccountAge.mockReturnValueOnce(data);
+    const { res, status, json } = makeRes();
+    const req = { authUser, query: { userId: 'someone-else' } } as unknown as Request;
+    new UserAccountController().getAccountAge(req, res);
+
+    expect(hoisted.mockGetAccountAge).toHaveBeenCalledWith(authUser);
+    expect(status).toHaveBeenCalledWith(200);
+    expect(json).toHaveBeenCalledWith({
+      status: 'success',
+      message: 'Account age retrieved successfully',
+      code: 'ACCOUNT_AGE_SUCCESS',
+      state: 'user_account_age',
+      data,
+    });
+  });
+
+  it('rejects a request without an authenticated user', () => {
+    const { res, status } = makeRes();
+    new UserAccountController().getAccountAge({} as Request, res);
+
+    expect(status).toHaveBeenCalledWith(401);
+    expect(hoisted.mockGetAccountAge).not.toHaveBeenCalled();
+  });
+});
 
 describe('UserAccountController.deleteAccount', () => {
   beforeEach(() => {
