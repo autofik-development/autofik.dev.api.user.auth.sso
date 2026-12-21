@@ -1,5 +1,9 @@
 import Redis from 'ioredis';
 
+export const REDIS_CONNECT_TIMEOUT_MS = 3_000;
+export const REDIS_COMMAND_TIMEOUT_MS = 2_000;
+export const REDIS_MAX_RETRIES_PER_REQUEST = 2;
+
 let client: Redis | null = null;
 
 export function getRedisClient(): Redis {
@@ -9,6 +13,9 @@ export function getRedisClient(): Redis {
     client = new Redis(url, {
       lazyConnect: true,
       enableReadyCheck: false,
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
+      maxRetriesPerRequest: REDIS_MAX_RETRIES_PER_REQUEST,
     });
 
     client.on('error', (err) => {

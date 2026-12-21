@@ -9,11 +9,14 @@ export type OtpGatewayResult<T> = { success: true; result: T } | { success: fals
 
 type OtpSend<T> = (options: OtpRequestOptions) => Promise<OtpGatewayResult<T>>;
 
+export const DEFAULT_OTP_REQUEST_TIMEOUT_MS = 6_000;
+
 export function createOtpSender<T>(
   provider: string,
   isRecipientError: (error: string) => boolean,
 ): (send: OtpSend<T>) => Promise<OtpGatewayResult<T>> {
-  const timeout = Number(process.env.OTP_REQUEST_TIMEOUT_MS?.trim());
+  const rawTimeout = process.env.OTP_REQUEST_TIMEOUT_MS?.trim();
+  const timeout = rawTimeout ? Number(rawTimeout) : DEFAULT_OTP_REQUEST_TIMEOUT_MS;
   if (!Number.isInteger(timeout) || timeout <= 0) {
     return async () => ({
       success: false,

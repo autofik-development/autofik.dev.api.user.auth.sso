@@ -90,8 +90,8 @@ export class UserOtpService {
   }
 
   // Shared by requestOtp and resendOtp: try Telegram first, and fall back to
-  // SMS when the number has no Telegram account, the gateway errors, or a
-  // short flood-wait retry still fails.
+  // SMS immediately when the number has no Telegram account, hits a short
+  // flood-wait, or the gateway errors/times out.
   private async sendViaTelegramWithSmsFallback(
     phone: string,
     userId: string | undefined,
@@ -120,17 +120,12 @@ export class UserOtpService {
             `Too many OTP requests. Please wait ${seconds} seconds before trying again.`,
           );
         }
+        // Do not sleep in-process inside the HTTP request: falling back to SMS
+        // right away (still protected by enforceSmsOtpRateLimit) avoids hanging
+        // the caller until its timeout fires.
         console.warn(
-          `[OtpService] Telegram FLOOD_WAIT_${seconds}s for ${phone}, retrying after delay`,
+          `[OtpService] Telegram FLOOD_WAIT_${seconds}s for ${phone}, falling back to SMS immediately`,
         );
-        await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
-        try {
-          return await this.requestViaTelegram(phone, userId, ttl);
-        } catch (retryErr: unknown) {
-          console.warn(
-            `[OtpService] Telegram retry failed for ${phone}, falling back to SMS: ${retryErr instanceof Error ? retryErr.message : String(retryErr)}`,
-          );
-        }
       } else {
         console.warn(
           `[OtpService] Telegram send failed for ${phone}, falling back to SMS: ${reason}`,

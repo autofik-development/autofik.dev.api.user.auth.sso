@@ -114,7 +114,18 @@ describe.each([
     expect(post).toHaveBeenCalledTimes(5);
   });
 
-  it.each([undefined, ' ', '0', '-1', '1.5', '6000ms'])(
+  it.each([undefined, ' '])(
+    'falls back to the default 6000ms timeout when OTP_REQUEST_TIMEOUT_MS is %j',
+    async (value) => {
+      vi.stubEnv('OTP_REQUEST_TIMEOUT_MS', value);
+      const send = createSend();
+      post.mockResolvedValueOnce(success);
+      expect((await send()).success).toBe(true);
+      expect(post.mock.calls[0][2].timeout).toBe(6000);
+    },
+  );
+
+  it.each(['0', '-1', '1.5', '6000ms'])(
     'rejects invalid timeout %j before sending',
     async (value) => {
       vi.stubEnv('OTP_REQUEST_TIMEOUT_MS', value);
