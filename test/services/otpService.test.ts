@@ -228,71 +228,33 @@ describe('UserOtpService', () => {
     });
   });
 
-  describe('requestOtp — Telegram FLOOD_WAIT <= 60s retry path', () => {
-    let setTimeoutSpy: ReturnType<typeof vi.spyOn>;
+  describe('requestOtp — Telegram FLOOD_WAIT <= 60s immediate fallback path', () => {
+    it('falls back to SMS immediately without sleeping on a short FLOOD_WAIT', async () => {
+      const setTimeoutSpy = vi.spyOn(global, 'setTimeout');
+      hoisted.mockSendVerificationMessage.mockResolvedValueOnce({
+        success: false,
+        error: 'FLOOD_WAIT_30',
+      });
+      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    beforeEach(() => {
-      // Run the retry delay synchronously so these tests don't sleep in real time.
-      setTimeoutSpy = vi.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void) => {
-        fn();
-        return 0 as unknown as NodeJS.Timeout;
-      }) as unknown as typeof setTimeout);
-    });
+      const service = new UserOtpService();
+      const result = await service.requestOtp('+15551234567', 'user-1', 'FA+9qCX9VSu', Language.KM);
 
-    afterEach(() => {
+      expect(setTimeoutSpy).not.toHaveBeenCalled();
+      expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledTimes(1);
+      expect(hoisted.mockSendOtp).toHaveBeenCalledWith(
+        '+15551234567',
+        expect.any(String),
+        'FA+9qCX9VSu',
+        Language.KM,
+      );
+      expect(result.channel).toBe('sms');
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('FLOOD_WAIT_30s for +15551234567, falling back to SMS immediately'),
+      );
+      warnSpy.mockRestore();
       setTimeoutSpy.mockRestore();
-    });
-
-    it('retries once after a short FLOOD_WAIT and succeeds via Telegram again', async () => {
-      hoisted.mockSendVerificationMessage
-        .mockResolvedValueOnce({ success: false, error: 'FLOOD_WAIT_5' })
-        .mockResolvedValueOnce({
-          success: true,
-          result: { request_id: 'req_after_retry', phone_number: '+15551234567' },
-        });
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      const service = new UserOtpService();
-      const result = await service.requestOtp('+15551234567', 'user-1');
-
-      expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledTimes(2);
-      expect(result.requestId).toBe('req_after_retry');
-      expect(result.channel).toBe('telegram');
-      expect(hoisted.mockSendOtp).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('retrying after delay'));
-      warnSpy.mockRestore();
-    });
-
-    it('falls back to SMS when the retry after a short FLOOD_WAIT also fails', async () => {
-      hoisted.mockSendVerificationMessage
-        .mockResolvedValueOnce({ success: false, error: 'FLOOD_WAIT_5' })
-        .mockResolvedValueOnce({ success: false, error: 'FLOOD_WAIT_5' });
-      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      const service = new UserOtpService();
-      const result = await service.requestOtp('+15551234567', 'user-1');
-
-      expect(hoisted.mockSendVerificationMessage).toHaveBeenCalledTimes(2);
-      expect(hoisted.mockSendOtp).toHaveBeenCalled();
-      expect(result.channel).toBe('sms');
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('retry failed'));
-      warnSpy.mockRestore();
-    });
-
-    it('stringifies a non-Error rejection from the retry attempt itself', async () => {
-      hoisted.mockSendVerificationMessage
-        .mockResolvedValueOnce({ success: false, error: 'FLOOD_WAIT_5' })
-        .mockRejectedValueOnce('retry-raw-error');
-      hoisted.mockSendOtp.mockResolvedValue({ success: true, result: { to: '15551234567' } });
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      const service = new UserOtpService();
-      const result = await service.requestOtp('+15551234567', 'user-1');
-
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('retry-raw-error'));
-      expect(result.channel).toBe('sms');
-      warnSpy.mockRestore();
     });
   });
 

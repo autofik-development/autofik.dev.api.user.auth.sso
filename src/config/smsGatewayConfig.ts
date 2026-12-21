@@ -1,6 +1,16 @@
+import http from 'http';
+import https from 'https';
 import axios, { AxiosInstance } from 'axios';
 import { Language } from '../enum';
-import { createOtpSender, OtpGatewayResult, OtpRequestOptions } from './otpCircuitBreaker';
+import {
+  createOtpSender,
+  DEFAULT_OTP_REQUEST_TIMEOUT_MS,
+  OtpGatewayResult,
+  OtpRequestOptions,
+} from './otpCircuitBreaker';
+
+export const plasgateHttpAgent = new http.Agent({ keepAlive: true });
+export const plasgateHttpsAgent = new https.Agent({ keepAlive: true });
 
 export interface PlasgateSmsConfig {
   privateKey: string;
@@ -52,6 +62,9 @@ export class PlasgateSmsClient {
     this.sender = config.sender || DEFAULT_SENDER;
     this.client = axios.create({
       baseURL: config.baseUrl || DEFAULT_BASE_URL,
+      timeout: DEFAULT_OTP_REQUEST_TIMEOUT_MS,
+      httpAgent: plasgateHttpAgent,
+      httpsAgent: plasgateHttpsAgent,
       headers: {
         'X-Secret': config.secretKey,
         'Content-Type': 'application/json',

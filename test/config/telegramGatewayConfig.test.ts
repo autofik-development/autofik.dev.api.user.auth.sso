@@ -23,12 +23,15 @@ describe('TelegramGatewayClient', () => {
     vi.unstubAllEnvs();
   });
 
-  it('configures axios with a Bearer authorization header', () => {
+  it('configures axios with a Bearer authorization header, default timeout, and keep-alive agents', () => {
     new TelegramGatewayClient({ apiToken: 'my-token' });
 
     expect(hoisted.mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         baseURL: 'https://gatewayapi.telegram.org',
+        timeout: 6000,
+        httpAgent: expect.objectContaining({ keepAlive: true }),
+        httpsAgent: expect.objectContaining({ keepAlive: true }),
         headers: expect.objectContaining({ Authorization: 'Bearer my-token' }),
       }),
     );

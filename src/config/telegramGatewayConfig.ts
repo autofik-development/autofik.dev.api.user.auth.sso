@@ -1,6 +1,16 @@
+import http from 'http';
+import https from 'https';
 import axios, { AxiosInstance } from 'axios';
 import { traceExternalCall } from '../utils/telemetryUtiles';
-import { createOtpSender, OtpGatewayResult, OtpRequestOptions } from './otpCircuitBreaker';
+import {
+  createOtpSender,
+  DEFAULT_OTP_REQUEST_TIMEOUT_MS,
+  OtpGatewayResult,
+  OtpRequestOptions,
+} from './otpCircuitBreaker';
+
+export const telegramHttpAgent = new http.Agent({ keepAlive: true });
+export const telegramHttpsAgent = new https.Agent({ keepAlive: true });
 
 export interface TelegramGatewayConfig {
   apiToken: string;
@@ -51,6 +61,9 @@ export class TelegramGatewayClient {
     this.test = config.test ?? false;
     this.client = axios.create({
       baseURL: config.baseUrl || DEFAULT_BASE_URL,
+      timeout: DEFAULT_OTP_REQUEST_TIMEOUT_MS,
+      httpAgent: telegramHttpAgent,
+      httpsAgent: telegramHttpsAgent,
       headers: {
         Authorization: `Bearer ${config.apiToken}`,
         'Content-Type': 'application/json',

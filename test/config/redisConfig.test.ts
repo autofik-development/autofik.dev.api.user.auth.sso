@@ -48,9 +48,14 @@ describe('redisConfig', () => {
     expect(hoisted.mockRedisCtor).not.toHaveBeenCalled();
   });
 
-  it('constructs a Redis client with the configured URL and lazyConnect', async () => {
+  it('constructs a Redis client with the configured URL, lazyConnect, and bounded timeouts', async () => {
     process.env.REDIS_URL = 'redis://localhost:6379';
-    const { getRedisClient } = await import('../../src/config/redisConfig');
+    const {
+      getRedisClient,
+      REDIS_CONNECT_TIMEOUT_MS,
+      REDIS_COMMAND_TIMEOUT_MS,
+      REDIS_MAX_RETRIES_PER_REQUEST,
+    } = await import('../../src/config/redisConfig');
 
     const client = getRedisClient();
 
@@ -58,7 +63,9 @@ describe('redisConfig', () => {
     expect(hoisted.mockRedisCtor).toHaveBeenCalledWith('redis://localhost:6379', {
       lazyConnect: true,
       enableReadyCheck: false,
-
+      connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
+      maxRetriesPerRequest: REDIS_MAX_RETRIES_PER_REQUEST,
     });
     expect(client).toBeDefined();
   });

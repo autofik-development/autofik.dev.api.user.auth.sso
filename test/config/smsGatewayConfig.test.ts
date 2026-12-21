@@ -24,12 +24,15 @@ describe('PlasgateSmsClient', () => {
     vi.unstubAllEnvs();
   });
 
-  it('configures axios with the correct baseURL and X-Secret header', () => {
+  it('configures axios with the correct baseURL, default timeout, keep-alive agents, and X-Secret header', () => {
     new PlasgateSmsClient({ privateKey: 'pk', secretKey: 'sk' });
 
     expect(hoisted.mockCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         baseURL: 'https://cloudapi.plasgate.com',
+        timeout: 6000,
+        httpAgent: expect.objectContaining({ keepAlive: true }),
+        httpsAgent: expect.objectContaining({ keepAlive: true }),
         headers: expect.objectContaining({ 'X-Secret': 'sk' }),
       }),
     );
