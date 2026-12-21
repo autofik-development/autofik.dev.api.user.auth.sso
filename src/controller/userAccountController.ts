@@ -6,7 +6,30 @@ export class UserAccountController {
   private accountService = new UserAccountService();
 
   constructor() {
+    this.getAccountAge = this.getAccountAge.bind(this);
     this.deleteAccount = this.deleteAccount.bind(this);
+  }
+
+  getAccountAge(req: Request, res: Response) {
+    const state = 'user_account_age';
+    try {
+      const user = req.authUser;
+      if (!user) {
+        const { message, code } = ErrorCodeUtiles.INVALID_TOKEN;
+        return ApiResponse.failure(res, message, code, 401, state);
+      }
+
+      return ApiResponse.success(
+        res,
+        this.accountService.getAccountAge(user),
+        'Account age retrieved successfully',
+        'ACCOUNT_AGE_SUCCESS',
+        200,
+        state,
+      );
+    } catch (err) {
+      return this.handleError(res, err, state);
+    }
   }
 
   async deleteAccount(req: Request, res: Response) {
@@ -49,19 +72,23 @@ export class UserAccountController {
         state,
       );
     } catch (err) {
-      if (err instanceof AuthError) {
-        return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
-      }
-      console.error(err);
-      return ApiResponse.error(
-        res,
-        'Internal server error',
-        'INTERNAL_SERVER_ERROR',
-        500,
-        undefined,
-        state,
-        err,
-      );
+      return this.handleError(res, err, state);
     }
+  }
+
+  private handleError(res: Response, err: unknown, state: string) {
+    if (err instanceof AuthError) {
+      return ApiResponse.failure(res, err.message, err.code, err.statusCode, state);
+    }
+    console.error(err);
+    return ApiResponse.error(
+      res,
+      'Internal server error',
+      'INTERNAL_SERVER_ERROR',
+      500,
+      undefined,
+      state,
+      err,
+    );
   }
 }

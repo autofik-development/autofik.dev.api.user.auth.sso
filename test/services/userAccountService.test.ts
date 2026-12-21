@@ -68,6 +68,49 @@ function expectNoCleanup() {
   expect(hoisted.mockDeleteUserImages).not.toHaveBeenCalled();
 }
 
+describe('UserAccountService.getAccountAge', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-31T00:00:00Z'));
+    vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('counts completed days and rounds a partial remaining day up', () => {
+    expect(new UserAccountService().getAccountAge(makeUser(29.5))).toEqual({
+      accountAgeDays: 29,
+      remainingDay: 1,
+      createAt: '2026-01-01T12:00:00.000Z',
+      canDeleteAt: '2026-01-31T12:00:00.000Z',
+    });
+  });
+
+  it.each([30, 45])('returns zero remaining days at age %i days', (age) => {
+    expect(new UserAccountService().getAccountAge(makeUser(age))).toMatchObject({
+      accountAgeDays: age,
+      remainingDay: 0,
+    });
+  });
+
+  it('uses the configured deletion time down to the last millisecond', () => {
+    vi.stubEnv('ACCOUNT_DELETE_MIN_AGE_MINUTES', '5');
+    const service = new UserAccountService();
+    const user = makeUser(0);
+    vi.advanceTimersByTime(5 * 60 * 1000 - 1);
+    expect(service.getAccountAge(user)).toMatchObject({
+      accountAgeDays: 0,
+      remainingDay: 1,
+      canDeleteAt: '2026-01-31T00:05:00.000Z',
+    });
+    vi.advanceTimersByTime(1);
+    expect(service.getAccountAge(user).remainingDay).toBe(0);
+  });
+});
+
 describe('UserAccountService.deleteAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -5,6 +5,7 @@ import { AuthError, AuthentikServiceUtiles, ErrorCodeUtiles, formatLocalTimestam
 
 export const MAX_DELETE_REASON_LENGTH = 500;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MIN_AGE_MINUTES = 30 * 24 * 60;
 
 // 30 days. ACCOUNT_DELETE_MIN_AGE_MINUTES can only shorten it, for testing; a
@@ -16,8 +17,30 @@ function minAccountAgeMinutes(): number {
   return usable ? minutes : DEFAULT_MIN_AGE_MINUTES;
 }
 
+function deletionTiming(createdAt: Date) {
+  const minutes = minAccountAgeMinutes();
+  const canDeleteAt = new Date(createdAt.getTime() + minutes * 60 * 1000);
+  return { minutes, canDeleteAt };
+}
+
 export class UserAccountService {
   private authentikService = new AuthentikServiceUtiles();
+
+  getAccountAge(user: User) {
+    const { createdAt } = user;
+    const { canDeleteAt } = deletionTiming(createdAt);
+    const now = Date.now();
+    const ageMs = Math.max(0, now - createdAt.getTime());
+    const remainingMs = Math.max(0, canDeleteAt.getTime() - now);
+
+    // Round the wait up so zero means deletion is already allowed.
+    return {
+      accountAgeDays: Math.floor(ageMs / DAY_MS),
+      remainingDay: Math.ceil(remainingMs / DAY_MS),
+      createAt: formatLocalTimestamp(createdAt),
+      canDeleteAt: formatLocalTimestamp(canDeleteAt),
+    };
+  }
 
   // Permanently removes the user from this app, keeping only a DeletedUser row
   // with the reason they gave.
@@ -56,8 +79,7 @@ export class UserAccountService {
   }
 
   private assertOldEnough(user: User): void {
-    const minutes = minAccountAgeMinutes();
-    const canDeleteAt = new Date(user.createdAt.getTime() + minutes * 60 * 1000);
+    const { minutes, canDeleteAt } = deletionTiming(user.createdAt);
     if (canDeleteAt.getTime() <= Date.now()) return;
     // A shortened test value is shown in minutes, so the message stays true.
     const minAge = minutes === DEFAULT_MIN_AGE_MINUTES ? `30 days` : `${minutes} minutes`;
